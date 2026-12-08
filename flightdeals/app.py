@@ -188,7 +188,7 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             continue
         if tg.send(format_deal(cfg, deal) + "\n\n" + FRESHNESS_NOTE):
             record(deal)
-            if confirmed_steal(cfg, deal):
+            if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
     # 👀 zbiorczo — osobna wiadomość dla każdej grupy (Azja, potem Europa), żeby się nie mieszały
     for gkey in dict.fromkeys(d.offer.group for d in goods):
@@ -279,7 +279,7 @@ def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
                 continue  # nie doszło — spróbujemy przy następnym przebiegu
             db.rss_mark_seen(item.guid, now)
             sent += 1
-            if info["error_fare"]:
+            if info["error_fare"] and rss.matches(f"{item.title} {item.summary}", rss_cfg.get("sms_keywords")):
                 send_sms(cfg, db, sms, f"BLAD TARYFOWY ({item.feed}): {item.title}"[:160], now)
         db.set(init_key, now.isoformat(timespec="seconds"))
     return sent, errors

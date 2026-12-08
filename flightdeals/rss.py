@@ -51,6 +51,11 @@ def _has_any(text: str, keywords: list[str]) -> bool:
     return any(re.search(r"(?<!\w)" + re.escape(k.lower()) + r"(?!\w)", low) for k in keywords)
 
 
+def matches(text: str, keywords: list[str] | None) -> bool:
+    """Brak listy = pasuje wszystko."""
+    return True if keywords is None else _has_any(text, keywords)
+
+
 def classify_item(rss_cfg: dict, feed_cfg: dict, item: FeedItem) -> dict | None:
     """None = nieinteresujące; inaczej {"business": bool, "error_fare": bool}."""
     text = f"{item.title} {item.summary}"

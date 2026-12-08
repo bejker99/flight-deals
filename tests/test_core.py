@@ -680,3 +680,26 @@ def test_business_link_and_google_gap(cfg):
     text = "\n".join(price_lines(biz, v))
     assert "Google Flights: 15289 zł na żywo (drożej o 7674 zł" in text and "o 101% więcej" in text
     assert "⚠️" not in "\n".join(price_lines(biz, Verification(price=7800.0)))   # +2% — w porządku
+
+
+def test_sms_only_for_asia(cfg, db, monkeypatch):
+    from flightdeals.notify import SmsApi, Telegram
+    sms_sent = []
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(Telegram, "send", lambda self, t: True)
+    monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    bcn = find_deal(cfg, "europe", "BCN", "economy", [offer(120, dest="BCN", group="europe")], None)
+    tyo = find_deal(cfg, "asia", "TYO", "economy", [offer(2000)], None)
+    assert bcn.level == tyo.level == "steal"
+    app.dispatch(cfg, db, [bcn, tyo], Telegram("t", "1", db), SmsApi("x", "y"), NOW)
+    assert len(sms_sent) == 1 and "Tokio" in sms_sent[0]
+    # RSS: błąd taryfowy do Europy — tylko Telegram; do Azji — także SMS
+    items = [rss.FeedItem("Fly4free", "e1", "Błąd taryfowy! Barcelona za 49 zł", "https://x", ""),
+             rss.FeedItem("Fly4free", "e2", "Błąd taryfowy! Tokio z Warszawy za 1500 zł", "https://y", "")]
+    monkeypatch.setattr(rss, "fetch", lambda feed, session=None: items if feed["name"] == "Fly4free" else [])
+    db.set("rss_init:Fly4free", "x")
+    db.set("rss_init:Travel Dealz", "x")
+    sms_sent.clear()
+    app.check_rss(cfg, db, Telegram("t", "1", db), SmsApi("x", "y"), NOW)
+    assert len(sms_sent) == 1 and "Tokio" in sms_sent[0]

@@ -3,6 +3,7 @@
   run   — zwykłe uruchomienie (RSS zawsze, skan cen co `scan_every_hours`, podsumowanie wieczorem)
   scan  — jak run, ale z wymuszonym skanem cen
   test  — wysyła testową wiadomość na Telegram (i SMS, jeśli skonfigurowany)
+  sms-przyklad — SMS dokładnie taki jak przy prawdziwym STEAL (na podstawie aktualnej oferty do Tokio)
 
 Zmienne środowiskowe (sekrety w GitHub → Settings → Secrets and variables → Actions):
   TRAVELPAYOUTS_TOKEN, TELEGRAM_BOT_TOKEN, [TELEGRAM_CHAT_ID], [SMSAPI_TOKEN, SMS_TO]
@@ -20,7 +21,8 @@ from zoneinfo import ZoneInfo
 
 from .app import run
 from .db import Database
-from .notify import SmsApi, Telegram
+from .models import Deal
+from .notify import SmsApi, Telegram, format_sms
 
 TZ = ZoneInfo("Europe/Warsaw")
 
@@ -47,6 +49,18 @@ def main(argv: list[str]) -> int:
             if sms.enabled:
                 sms.send("Test: tracker lotow ma polaczenie z SMSAPI.")
             print("Wysłano wiadomości testowe." if ok else "Telegram nie przyjął wiadomości — szczegóły w logu wyżej.")
+            return 0
+        if cmd == "sms-przyklad":
+            sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
+            prio = (cfg.get("priority") or ["TYO"])[0]
+            offers = db.latest_offers(prio, "economy")
+            if not sms.enabled or not offers:
+                print("Brak konfiguracji SMS albo ofert w bazie.")
+                return 1
+            o = offers[0]
+            text = format_sms(cfg, Deal(level="steal", offer=o, effective_price=o.price, baseline=None, reason=""))
+            sms.send(text)
+            print("Wysłano przykładowy SMS:", text)
             return 0
         if cmd not in ("run", "scan"):
             print(__doc__)

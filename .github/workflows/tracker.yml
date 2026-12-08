@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa"
+        description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa, sms-przyklad = SMS jak przy prawdziwej okazji"
         type: choice
-        options: [run, scan, test]
+        options: [run, scan, test, sms-przyklad]
         default: run
 
 permissions:

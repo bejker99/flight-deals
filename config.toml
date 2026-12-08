@@ -183,6 +183,7 @@ airports = ["BER", "VNO", "PRG", "VIE"]   # Berlin, Wilno, Praga, Wiedeń
 dashboard_url = "https://bejker99.github.io/flight-deals/"           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany
 daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)
 max_sms_per_day = 3         # bezpiecznik na koszty i spam
+sms_groups = ["asia"]       # SMS o STEAL tylko dla tych grup (Europa tylko na Telegramie)
 realert_drop = 0.05         # tę samą ofertę zgłaszamy ponownie tylko, gdy stanieje o >= 5%
 alternatives_per_deal = 2   # ile innych terminów dopisać do jednej oferty
 
@@ -211,6 +212,13 @@ destination_keywords = [
   "Alicante", "Walencja", "Valencia", "Teneryfa", "Tenerife", "Kanary", "Canary", "Gran Canaria",
   "Włochy", "Italy", "Rzym", "Rome", "Mediolan", "Milan", "Neapol", "Naples", "Sycylia", "Sicily",
   "Katania", "Catania", "Palermo", "Wenecja", "Venice", "Bolonia", "Bologna", "Bari", "Sardynia", "Sardinia",
+]
+# SMS o błędzie taryfowym z RSS tylko, gdy wpis dotyczy Azji (reszta tylko na Telegramie)
+sms_keywords = [
+  "Azja", "Asia", "Chiny", "China", "Pekin", "Beijing", "Szanghaj", "Shanghai", "Hongkong", "Hong Kong",
+  "Tajlandia", "Thailand", "Bangkok", "Phuket", "Krabi", "Koh Samui", "Chiang Mai",
+  "Korea", "Seul", "Seoul", "Busan", "Japonia", "Japan", "Tokio", "Tokyo", "Osaka", "Kioto", "Kyoto",
+  "Wietnam", "Vietnam", "Hanoi", "Ho Chi Minh", "Sajgon", "Saigon", "Da Nang",
 ]
 origin_keywords = ["Polska", "Poland", "Warszawa", "Warsaw", "Kraków", "Krakow", "Katowice",
                    "Gdańsk", "Gdansk", "Wrocław", "Wroclaw", "Poznań", "Poznan"]
