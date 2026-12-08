@@ -176,9 +176,9 @@ class Database:
                       price, airline, transfers, link, transfers_to, transfers_back, duration_to, duration_back,
                       seller, effective_price
                FROM observations WHERE destination = ? AND cabin = ?
-                 AND ts = (SELECT MAX(ts) FROM observations WHERE destination = ? AND cabin = ?)
+                 AND ts = (SELECT MAX(ts) FROM observations)
                ORDER BY effective_price, price""",
-            (destination, cabin, destination, cabin),
+            (destination, cabin),
         ).fetchall()
         return [
             Offer(r[0], r[1], r[2], r[3], r[4], r[5], r[6], date.fromisoformat(r[7]), date.fromisoformat(r[8]),

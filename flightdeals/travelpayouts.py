@@ -68,8 +68,13 @@ class TravelpayoutsClient:
                 continue
             if resp.status_code != 200:
                 raise TravelpayoutsError(f"{path}: HTTP {resp.status_code}: {resp.text[:200]}")
-            payload = resp.json()
-            if isinstance(payload, dict) and payload.get("success") is False:
+            try:
+                payload = resp.json()
+            except ValueError as exc:
+                raise TravelpayoutsError(f"{path}: odpowiedź nie jest JSON-em: {resp.text[:120]}") from exc
+            if not isinstance(payload, dict):
+                raise TravelpayoutsError(f"{path}: nieoczekiwany format odpowiedzi")
+            if payload.get("success") is False:
                 raise TravelpayoutsError(f"{path}: {payload.get('error') or payload}")
             return payload
         raise TravelpayoutsError(f"{path}: brak odpowiedzi")

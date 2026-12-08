@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from .airlines import FULL_BAG_LONGHAUL, LOWCOST, airline_name
 from .models import Deal, Offer
+from .route import total_minutes
 
 # Europejskie tanie linie — jeśli to "przewoźnik" lotu do Azji, to jest tylko pierwszy odcinek
 # biletów łączonych (przesiadka na własną rękę).
@@ -54,7 +55,8 @@ def baggage_text(cfg: dict, offer: Offer) -> str:
             return f"{name or 'tania linia'}: w cenie plecak pod siedzenie (ok. 40×30×20 cm)"
         return "w cenie podręczny 7–8 kg (plecak się zmieści)"
     if status == "included":
-        return f"w cenie: zwykle 1 bagaż rejestrowany 23 kg + podręczny 7–8 kg (typowo u {name})"
+        return f"walizka w cenie: zwykle 1 × 23 kg + podręczny 7–8 kg (tak ma {name})" if name else \
+            "walizka w cenie: zwykle 1 × 23 kg + podręczny 7–8 kg"
     if status == "lowcost":
         return (f"{name or 'tania linia'}: w cenie tylko mały bagaż pod siedzenie (ok. 40×30×20 cm); "
                 f"walizka rejestrowana dodatkowo, zwykle ~{extra:.0f} zł w obie strony")
@@ -91,7 +93,10 @@ def is_valid(cfg: dict, offer: Offer, today: date) -> bool:
         return False
     max_h = cfg["groups"][offer.group].get("max_travel_hours")
     if max_h:
-        for d in (offer.duration_to, offer.duration_back):
+        # całkowity czas podróży w każdą stronę (z przesiadkami) z linku; bez linku — sam czas lotu
+        totals = total_minutes(offer)
+        for total, air in zip(totals, (offer.duration_to, offer.duration_back)):
+            d = total or air
             if d and d > max_h * 60:
                 return False
     if offer.depart < today + timedelta(days=cfg["min_days_ahead"]):
@@ -142,5 +147,9 @@ def find_deal(cfg: dict, group: str, destination: str, cabin: str,
         # inne terminy — pomijamy prawie identyczne daty
         if all(abs((o.depart - x.depart).days) >= 3 for x in [best, *alts]):
             alts.append(o)
+    home_alt = (next((o for o in ranked if not from_elsewhere(cfg, o)), None)
+                if from_elsewhere(cfg, best) else None)
+    bag_alt = (next((o for o in ranked if not no_checked_bag(cfg, o)), None)
+               if no_checked_bag(cfg, best) else None)
     return Deal(level=level, offer=best, effective_price=eff, baseline=baseline,
-                reason=reason, alternatives=alts)
+                reason=reason, alternatives=alts, home_alt=home_alt, bag_alt=bag_alt)

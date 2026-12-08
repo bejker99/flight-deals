@@ -7,8 +7,10 @@ from pathlib import Path
 
 from . import links
 from .db import Database
-from .deals import bag_cost, baggage_text, from_elsewhere, no_checked_bag, thresholds
-from .notify import carrier_text, name, name_from, travel_text
+from .deals import baggage_text, from_elsewhere, no_checked_bag, thresholds
+from .models import Offer
+from .route import day
+from .notify import carrier_text, name, name_from, route_lines
 from .verify import Verification, summary_lines
 
 CSS = """
@@ -17,7 +19,10 @@ CSS = """
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;
 --surface-0:#111;--surface-1:#191919;--border:#2c2c2c;--text-primary:#efefef;--text-secondary:#9c9c9c;
 --series-1:#338ced;--ref:#6b6b6b;--good:#0aac23;--steal:#f47230;--grid:#262626}}
-*{box-sizing:border-box}body{margin:0}
+*{box-sizing:border-box}body{margin:0;background:#f4f4f2}
+@media (prefers-color-scheme:dark){body{background:#111}}
+.viz-root{--caution:#9a6700}@media (prefers-color-scheme:dark){.viz-root{--caution:#e3b341}}
+a{color:inherit}
 .viz-root{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--surface-0);
 color:var(--text-primary);padding:16px;max-width:1100px;margin:0 auto;min-height:100vh}
 h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:28px 0 10px}
@@ -29,8 +34,12 @@ h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:28px 0 10px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 8px;
 border:1px solid currentColor}
 .chip.steal{color:var(--steal)}.chip.good{color:var(--good)}
-.kv{font-size:13.5px;margin-top:4px}.verify{font-size:13.5px;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-0)}.warn{color:var(--steal)}details summary{cursor:pointer}
-.links{margin-top:6px}.links a{color:var(--series-1);text-decoration:none;margin-right:10px;font-size:13px}
+.kv{font-size:13.5px;margin-top:4px}.verify{font-size:13.5px;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-0)}.warn{color:var(--caution)}details summary{cursor:pointer}
+.links{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}.links a{color:var(--series-1);text-decoration:none;font-size:14px;
+padding:7px 11px;border:1px solid var(--border);border-radius:8px}
+.links a.primary{background:var(--series-1);border-color:var(--series-1);color:#fff;font-weight:600}
+a.rowlink{text-decoration:none;color:inherit;display:block}tr.hit td{background:color-mix(in srgb,var(--good) 10%,transparent)}
+.route{font-size:13.5px;margin-top:4px}.route div{margin-top:2px}
 svg{display:block;width:100%;height:auto;margin-top:6px}
 svg text{fill:var(--text-secondary);font-size:10px}
 .tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
@@ -38,7 +47,7 @@ padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15)
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border)}
 th{color:var(--text-secondary);font-weight:500}@media (max-width:480px){.pct{display:none}td,th{padding:6px 3px}}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:4px}
-.mo{border:1px solid var(--border);border-radius:6px;padding:2px 3px;text-align:center;font-size:11px;
+a.mo{text-decoration:none;display:block}.mo{border:1px solid var(--border);border-radius:6px;padding:2px 3px;text-align:center;font-size:11px;
 font-variant-numeric:tabular-nums;color:var(--text-secondary)}
 .mo b{display:block;font-size:12px;color:var(--text-primary);font-weight:500}
 .mo.best{border-color:var(--series-1);border-width:2px}.mo.best b{font-weight:700}
@@ -110,28 +119,37 @@ def _sparkline(series: list[tuple[str, float]], refs: list[tuple[float, str]]) -
             f'aria-label="Najniższa cena dnia, ostatnie {n} dni">{"".join(parts)}</svg>')
 
 
-HOWTO = """<details class="card" style="margin-top:12px"><summary><b>Jak czytać ten dashboard</b></summary>
+HOWTO = """<details class="card" style="margin-top:24px"><summary><b>Jak czytać ten dashboard</b></summary>
 <ul class="muted" style="padding-left:18px;margin:8px 0 0">
-<li><b>Cena</b> = najtańszy bilet w obie strony dla 1 osoby z ostatniego skanu (pobyt {stay}).</li>
-<li><b>Z progami porównuję sam bilet</b> — nic nie doliczam. Decyzja jest Twoja, a przy każdej ofercie widzisz:
-<b>🧳 bez walizki</b> = najtańsza taryfa prawdopodobnie nie ma bagażu rejestrowanego (do Azji zwykle +{bag_asia} zł w obie strony; Europa — lecisz z plecakiem, więc tego nie oznaczam),
-<b>📍 z innego miasta</b> = wylot nie z Warszawy (np. „z KRK”).</li>
-<li><b>Bagaż</b> to typowe zasady danej linii, nie dane z konkretnej taryfy — przy zakupie zawsze sprawdź.</li>
-<li><b>Przewoźnik</b>: linia pierwszego odcinka. Ryanair/Wizz w lotach do Azji = prawie na pewno bilety łączone
-(sam się przesiadasz, odbierasz i nadajesz bagaż). W klasie biznes źródło podaje tylko sprzedawcę (agencję).</li>
-<li><b>Czas</b> = czas samego lotu w każdą stronę i liczba przesiadek. Źródło nie podaje, ile trwa czekanie na przesiadce
-— sprawdzisz to w linkach (Google Flights pokazuje to najczytelniej).</li>
-<li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) są sprawdzane na żywo — aktualna cena,
-wszystkie linie, <b>czas każdej przesiadki</b> (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka). Cena i szczegóły — dla lotu tam i powrotu.</li>
-<li><b>📆 Miesiące</b>: najtańsza cena do oceny dla wylotu w danym miesiącu, z ostatniego skanu — od razu widać, kiedy lecieć najtaniej. Kolor = przekracza próg, ramka = najtańszy miesiąc; najedź/dotknij, żeby zobaczyć daty.</li><li><b>Wykres</b>: najniższa cena do oceny każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
-<li><b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
+<li><b>Cena</b> = najtańszy bilet w obie strony dla 1 osoby (pobyt {stay}). Pochodzi z wyszukiwań innych osób
+z ostatnich ~48 h, więc mogła się zmienić — przed zakupem sprawdź w linku. <b>▶ Ta oferta</b> otwiera dokładnie ten bilet,
+pozostałe linki szukają tych samych dat w innych wyszukiwarkach.</li>
+<li><b>Z progami porównuję sam bilet</b> — nic nie doliczam. Decyzja jest Twoja; przy ofercie widzisz:
+<b>🧳 bez walizki</b> = najtańsza taryfa prawdopodobnie nie ma bagażu rejestrowanego (do Azji zwykle +{bag_asia} zł
+w obie strony; do Europy lecisz z plecakiem, więc tego nie oznaczam), <b>📍 wylot z …</b> = nie z Warszawy.
+Obok jest wtedy najtańsza oferta z walizką w cenie / z Warszawy, do porównania.</li>
+<li><b>🛫 Tam / 🛬 Powrót</b> = trasa z lotniskami po drodze, cały czas podróży (z czekaniem na przesiadkach) i godzina
+przylotu (czas lokalny). ⚠️ ostrzega przed zmianą lotniska po drodze, podróżą ponad dobę i powrotem z innego lotniska.
+Oferty, gdzie podróż w jedną stronę trwa dłużej niż {max_h} h, pomijam.</li>
+<li><b>Bagaż</b> i <b>przewoźnik</b> to typowe zasady linii pierwszego odcinka, nie dane konkretnej taryfy.
+Ryanair/Wizz w locie do Azji = bilety łączone (sam się przesiadasz i nadajesz bagaż). W biznesie źródło podaje tylko sprzedawcę.</li>
+{google}<li><b>📆 Miesiące</b>: najtańszy bilet przy wylocie w danym miesiącu. Kolor = poniżej progu, ramka = najtańszy miesiąc.
+Dotknij miesiąca, żeby otworzyć Google Flights z tymi datami.</li>
+<li><b>Wykres</b>: najniższa cena każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.
+<b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""
+
+GOOGLE_HOWTO = """<li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) sprawdzam na żywo — aktualna cena,
+wszystkie linie, czas każdej przesiadki (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka).</li>
+"""
 
 
 MONTHS_PL = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"]
+MONTHS_IN = ["w styczniu", "w lutym", "w marcu", "w kwietniu", "w maju", "w czerwcu", "w lipcu", "w sierpniu",
+             "we wrześniu", "w październiku", "w listopadzie", "w grudniu"]
 
 
-def _months(rows: list[tuple], th: dict) -> str:
+def _months(rows: list[tuple], th: dict, dest_ap: str, cabin: str) -> str:
     """Pasek: najtańszy bilet wg miesiąca wylotu, z ostatniego skanu."""
     if len(rows) < 2:
         return ""
@@ -143,11 +161,16 @@ def _months(rows: list[tuple], th: dict) -> str:
         if eff == best:
             cls += " best"
         tip = (f"{MONTHS_PL[m - 1]} {y}: {price:.0f} zł{' · bez walizki' if nobag else ''} · "
-               f"{orig} {dep[8:10]}.{dep[5:7]}–{ret[8:10]}.{ret[5:7]}")
-        cells.append(f'<div class="mo {cls.strip()}" title="{html.escape(tip)}">{MONTHS_PL[m - 1]}'
-                     f'{"" if m != 1 else " " + str(y)[2:]}<b>{eff:.0f}</b></div>')
-    return ('<div class="kv">📆 Najtaniej wg miesiąca wylotu <span class="muted">(ramka = najtaniej)</span>'
+               f"z {orig} {dep[8:10]}.{dep[5:7]}–{ret[8:10]}.{ret[5:7]}")
+        href = links.google_flights(_stub(orig, dest_ap, dep, ret, cabin))
+        cells.append(f'<a class="mo {cls.strip()}" href="{html.escape(href)}" title="{html.escape(tip)}">{MONTHS_PL[m - 1]}'
+                     f'{"" if m != 1 else " " + str(y)[2:]}<b>{eff:.0f}</b></a>')
+    return ('<div class="kv">📆 Najtaniej wg miesiąca wylotu <span class="muted">(dotknij → te daty w Google Flights)</span>'
             f'<div class="months">{"".join(cells)}</div></div>')
+
+
+def _stub(origin: str, dest: str, dep: str, ret: str, cabin: str) -> Offer:
+    return Offer("", cabin, "", origin, origin, dest, dest, date.fromisoformat(dep), date.fromisoformat(ret), 0)
 
 
 def overview(cfg: dict, db: Database) -> list[dict]:
@@ -180,20 +203,27 @@ def gap_text(r: dict) -> str:
     if r["steal"] is not None and r["eff"] <= r["steal"]:
         return "🔥 poniżej progu steal"
     if r["gap"] <= 0:
-        return "👀 poniżej progu"
+        return "👀 poniżej progu warte uwagi"
     return f"brakuje {r['gap']:.0f} zł ({r['gap'] / r['good']:.0%})"
 
 
+def card_id(dest: str, cabin: str) -> str:
+    return f"c-{dest}-{cabin}"
+
+
 def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_key: dict,
-          today: date, since: str) -> str:
+          today: date, since: str, compare: dict | None = None) -> str:
     hist = cfg["history"]
+    abroad = bool(cfg.get("_abroad"))
     offers = db.latest_offers(dest, cabin)
     cab = " · biznes" if cabin == "business" else ""
     title = f'{html.escape(name(cfg, dest))}{cab}'
+    cid = card_id(dest, cabin)
     if not offers:
         if cabin == "business":
             return ""  # brak danych dla biznesu to norma — nie zaśmiecamy
-        return f'<div class="card"><div class="dest">{title}</div><div class="muted">Brak ofert w ostatnim skanie.</div></div>'
+        return (f'<div class="card" id="{cid}"><div class="dest">{title}</div>'
+                f'<div class="muted">Brak ofert w ostatnim skanie.</div></div>')
     best = offers[0]
     series = db.conn.execute(
         "SELECT day, price FROM daily_min WHERE destination=? AND cabin=? AND day>=? ORDER BY day",
@@ -207,65 +237,77 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
         chip = f'<span class="chip {alert[0]}">{"🔥 STEAL" if alert[0] == "steal" else "👀 Warte uwagi"}</span>'
 
     if no_checked_bag(cfg, best):
-        price_line = f'<span class="muted warn">🧳 bez walizki (zwykle +{bag_cost(cfg, best):.0f} zł)</span>'
+        flag = '<span class="muted warn">🧳 bez walizki</span>'
     elif cfg["groups"][gkey].get("carry_on_only") and best.cabin != "business":
-        price_line = '<span class="muted">plecak w cenie</span>'
+        flag = '<span class="muted">plecak w cenie</span>'
     else:
-        price_line = '<span class="muted">walizka w cenie</span>'
+        flag = '<span class="muted">walizka w cenie</span>'
     vrow = db.conn.execute(
         "SELECT ts, key, data FROM verifications WHERE destination = ? AND cabin = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
         (dest, cabin, (today - timedelta(days=3)).isoformat())).fetchone()
     vobj = Verification.from_json(vrow[2]) if vrow else None
     v_same = vobj if vrow and vrow[1] == best.key else None  # linia z Google tylko dla tych samych dat
+    e = html.escape
     rows = [
         f'<div class="row"><span class="dest">{title}</span>{chip}</div>',
-        f'<div class="row"><span class="price">{best.price:.0f} zł</span>{price_line}</div>',
-        f'<div class="kv">📅 {best.origin_airport} → {best.destination_airport} · '
-        f'{best.depart:%d.%m}–{best.ret:%d.%m.%Y} ({best.stay_days} dni)</div>',
-        f'<div class="kv">✈️ {html.escape(carrier_text(cfg, best, v_same))}</div>',
+        f'<div class="row"><span class="price">{best.price:.0f} zł</span>{flag}</div>',
+        f'<div class="kv">📅 {day(best.depart)} – {day(best.ret)}.{best.ret:%Y} ({best.stay_days} dni) · '
+        f'{e(best.origin_airport)} → {e(best.destination_airport)}</div>',
+        f'<div class="kv">✈️ {e(carrier_text(cfg, best, v_same))}</div>',
     ]
-    travel = travel_text(best)
-    if travel:
-        rows.append(f'<div class="kv">⏱ {html.escape(travel)}</div>')
-    rows.append(f'<div class="kv">🧳 {html.escape(baggage_text(cfg, best))}</div>')
+    rl = route_lines(best)
+    if rl:
+        rows.append('<div class="route">' + "".join(
+            f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in rl) + '</div>')
+    rows.append(f'<div class="kv">🧳 {e(baggage_text(cfg, best))}</div>')
     if from_elsewhere(cfg, best):
-        rows.append(f'<div class="kv warn">📍 wylot z {html.escape(name_from(cfg, best.origin))}, nie z Warszawy</div>')
+        tail = "" if abroad else ", nie z Warszawy"
+        rows.append(f'<div class="kv warn">📍 wylot z {e(name_from(cfg, best.origin))}{tail}</div>')
+    if compare is not None and (dest, cabin) in compare:
+        pl = compare[(dest, cabin)]
+        d = pl - best.price
+        rows.append(f'<div class="kv">🇵🇱 z Polski najtaniej {pl:.0f} zł → '
+                    + (f'<b style="color:var(--good)">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł')
+                    + '</div>')
     if vrow:
-        v = vobj
         _, _, _, vdep, vret = vrow[1].split("|")
         same = vrow[1] == best.key
-        cache_price = best.price if same else (v.price or best.price)
+        cache_price = best.price if same else (vobj.price or best.price)
         when = f"{vrow[0][8:10]}.{vrow[0][5:7]} {vrow[0][11:16]}"
         dates = "" if same else f" · dla {vdep[8:10]}.{vdep[5:7]}–{vret[8:10]}.{vret[5:7]}"
-        lines = summary_lines(v, cache_price)
+        lines = summary_lines(vobj, cache_price)
         rows.append(f'<div class="verify"><div class="muted" style="font-size:12px">sprawdzone {when}{dates}</div>'
-                    + "".join(f"<div>{html.escape(x)}</div>" for x in lines) + '</div>')
-    # alternatywy "bez kompromisów" — żebyś sam ocenił, ile kosztuje walizka / wylot z Warszawy
+                    + "".join(f"<div>{e(x)}</div>" for x in lines) + '</div>')
+    # do porównania: ile kosztuje wersja "bez kompromisów"
     if no_checked_bag(cfg, best):
         alt = next((o for o in offers if not no_checked_bag(cfg, o)), None)
         if alt:
-            rows.append(f'<div class="kv muted">🧳 Najtańszy z walizką w cenie: <b>{alt.price:.0f} zł</b> '
-                        f'(+{alt.price - best.price:.0f}) — {html.escape(carrier_text(cfg, alt))}, '
+            rows.append(f'<div class="kv muted">🧳 Z walizką w cenie najtaniej: <b>{alt.price:.0f} zł</b> '
+                        f'(+{alt.price - best.price:.0f}) — {e(carrier_text(cfg, alt))}, '
                         f'{alt.depart:%d.%m}–{alt.ret:%d.%m}'
-                        + (f', z {alt.origin_airport}' if from_elsewhere(cfg, alt) else '') + '</div>')
-    if from_elsewhere(cfg, best):
+                        + (f', z {e(alt.origin_airport)}' if from_elsewhere(cfg, alt) else '') + '</div>')
+    if from_elsewhere(cfg, best) and not abroad:
         alt = next((o for o in offers if not from_elsewhere(cfg, o)), None)
         if alt:
-            rows.append(f'<div class="kv muted">🏠 Najtańszy z Warszawy: <b>{alt.price:.0f} zł</b> '
-                        f'(+{alt.price - best.price:.0f}) — {html.escape(carrier_text(cfg, alt))}, '
+            rows.append(f'<div class="kv muted">🏠 Z Warszawy najtaniej: <b>{alt.price:.0f} zł</b> '
+                        f'(+{alt.price - best.price:.0f}) — {e(carrier_text(cfg, alt))}, '
                         f'{alt.depart:%d.%m}–{alt.ret:%d.%m}</div>')
-    rows.append(_months(db.month_min(dest, cabin), th))
-    refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
-    rows.append(_sparkline(series, refs) if len(series) >= 2 else
-                '<div class="muted" style="font-size:12px;margin-top:6px">📈 Wykres cen pojawi się od drugiego dnia.</div>')
-    ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł" for k, lbl in (("steal", "🔥 steal"), ("good", "👀 uwaga")) if k in th)
-    typ = f" · typowo {base:.0f} zł" if base else " · typowa cena: po tygodniu"
-    rows.append(f'<div class="muted" style="font-size:12px">Progi (sam bilet): {html.escape(ref_note)}{typ}</div>')
-    rows.append(f'<div class="links"><a href="{html.escape(links.kiwi(best))}">Kiwi</a>'
-                f'<a href="{html.escape(links.skyscanner(best))}">Skyscanner</a>'
-                f'<a href="{html.escape(links.google_flights(best))}">Google Flights</a>'
-                + (f'<a href="{html.escape(best.link)}">Aviasales</a>' if best.link else "") + '</div>')
-    return '<div class="card">' + "".join(rows) + '</div>'
+    rows.append(_months(db.month_min(dest, cabin), th, best.destination_airport, cabin))
+    if len(series) >= 2:
+        refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
+        rows.append(_sparkline(series, refs))
+    ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł" for k, lbl in (("steal", "🔥 steal"), ("good", "👀 warte uwagi"))
+                          if k in th)
+    typ = f" · typowo {base:.0f} zł" if base else ""
+    rows.append(f'<div class="muted" style="font-size:12px;margin-top:4px">Progi: {e(ref_note)}{typ}</div>')
+    btns = []
+    if best.link:
+        btns.append(f'<a class="primary" href="{e(best.link)}">▶ Ta oferta</a>')
+    btns += [f'<a href="{e(links.google_flights(best))}">Google Flights</a>',
+             f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
+             f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
+    rows.append(f'<div class="links">{"".join(btns)}</div>')
+    return f'<div class="card" id="{cid}">' + "".join(rows) + '</div>'
 
 
 ABROAD_PAGE = "zagranica.html"
@@ -311,89 +353,94 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     prio = cfg.get("priority", [])
     bag_asia = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("bag_cost", 0)
 
+    last_scan = (db.get("last_scan", "") or "")
+    scan_when = f"{last_scan[8:10]}.{last_scan[5:7]} {last_scan[11:16]}" if last_scan else "—"
+    google = GOOGLE_HOWTO if cfg.get("_verifier_enabled") else ""
+    max_h = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("max_travel_hours", "?")
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>Tracker lotów</title><style>{CSS}</style></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
            f'<div class="tip"></div>{_nav(cfg, page)}'
            f'<h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1><div class="stale"></div>'
-           f'<div class="muted">Aktualizacja: {now:%d.%m.%Y %H:%M} · ostatni skan: '
-           f'{html.escape((db.get("last_scan", "—") or "—")[:16].replace("T", " "))} · '
-           f'{html.escape(db.get("last_scan_info", "") or "")}</div>',
-           HOWTO.format(stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia)]
+           f'<div class="muted">Ceny z ostatniego skanu ({scan_when}) — bilety w obie strony, znalezione w ostatnich '
+           f'~48 h. Przed zakupem sprawdź w linku.</div>']
     if abroad:
         airports = ", ".join(html.escape(name(cfg, k)) for k in cfg["origins"]["secondary"])
-        out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Ceny to sam bilet — dojazd '
-                   f'na lotnisko jest po Twojej stronie. Kolumna <b>vs 🇵🇱</b> porównuje z najtańszym biletem z Polski '
-                   f'(na zielono = taniej z zagranicy).</p>')
-
-    out.append('<h2>Okazje z ostatnich 7 dni</h2>')
-    if recent_alerts:
-        out.append('<table><tr><th>Kiedy</th><th>Kierunek</th><th>Cena</th><th>Ocena</th></tr>')
-        for key, lvl, price, ts in sorted(recent_alerts, key=lambda r: r[0].split("|", 1)[1] not in prio):
-            cabin, dest = key.split("|", 1)
-            chip = "🔥 STEAL" if lvl == "steal" else "👀 Warte uwagi"
-            biz = " (biznes)" if cabin == "business" else ""
-            out.append(f'<tr><td>{ts[8:10]}.{ts[5:7]} {ts[11:16]}</td><td>{html.escape(name(cfg, dest))}{biz}</td>'
-                       f'<td>{price:.0f}&nbsp;zł</td><td><span class="chip {lvl}">{chip}</span></td></tr>')
-        out.append('</table>')
-    else:
-        out.append('<div class="muted">Brak — nic nie przekroczyło progów.</div>')
+        out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Dojazd na lotnisko jest po Twojej '
+                   f'stronie. Kolumna <b>vs 🇵🇱</b> porównuje z najtańszym biletem z Polski (na zielono = taniej z zagranicy).</p>')
 
     ov = overview(cfg, db)
+    order = {(r["dest"], r["cabin"]): i for i, r in enumerate(ov)}
     if ov:
-        out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańsza cena '
-                   + 'biletu w obie strony z ostatniego skanu vs próg 👀. „bez walizki” i „z KRK” to tylko informacja. '
-                   'Najbliżej okazji na górze.</div>')
+        out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańszy bilet '
+                   'na każdym kierunku vs próg 👀 warte uwagi. Najbliżej okazji na górze; dotknij wiersza, '
+                   'żeby zobaczyć szczegóły.</div>')
 
         def ov_rows(rows):
             res = []
             for r in rows:
                 biz = " biznes" if r["cabin"] == "business" else ""
                 star = "⭐ " if r["prio"] else ""
-                frm = "" if r["origin"] in cfg["origins"]["main"] or r["origin"] in ("WMI", "WAW") else f'<br>z {r["origin"]}'
+                frm = "" if r["origin"] in ("WMI", "WAW") else f'<br>z {html.escape(r["origin"])}'
+                hit = r["gap"] is not None and r["gap"] <= 0
                 if r["gap"] is not None and r["gap"] > 0:
                     gap = f'{r["gap"]:.0f}&nbsp;zł <span class="muted pct">{r["gap"] / r["good"]:.0%}</span>'
                 else:
-                    gap = html.escape(gap_text(r))
+                    gap = "🔥 steal" if r["steal"] is not None and r["eff"] <= r["steal"] else "👀 tak"
                 vs = ""
                 if compare is not None:
                     pl = compare.get((r["dest"], r["cabin"]))
-                    if pl is None:
-                        vs = '<td class="num muted">—</td>'
-                    else:
+                    if pl is not None:
                         d = r["eff"] - pl
-                        vs = (f'<td class="num" style="color:var(--good)" title="z Polski {pl:.0f} zł">'
-                              f'<b>−{-d:.0f}&nbsp;zł</b></td>' if d < 0 else
-                              f'<td class="num muted" title="z Polski {pl:.0f} zł">+{d:.0f}&nbsp;zł</td>')
-                nb = '<br><span class="muted warn" style="font-size:11px">bez walizki</span>' if r["nobag"] else ""
-                res.append(f'<tr><td>{star}{html.escape(name(cfg, r["dest"]))}<span class="muted">{biz}</span></td>'
-                           f'<td class="num"><b>{r["eff"]:.0f}&nbsp;zł</b>{nb}</td><td class="num">{gap}</td>{vs}'
+                        vs = (f'<br><span style="color:var(--good);font-size:11px">−{-d:.0f} vs 🇵🇱</span>' if d < 0
+                              else f'<br><span class="muted" style="font-size:11px">+{d:.0f} vs 🇵🇱</span>')
+                nb = '<br><span class="warn" style="font-size:11px">bez walizki</span>' if r["nobag"] else ""
+                href = f'#{card_id(r["dest"], r["cabin"])}'
+                res.append(f'<tr{" class=\"hit\"" if hit else ""}>'
+                           f'<td><a class="rowlink" href="{href}">{star}{html.escape(name(cfg, r["dest"]))}'
+                           f'<span class="muted">{biz}</span></a></td>'
+                           f'<td class="num"><a class="rowlink" href="{href}"><b>{r["eff"]:.0f}&nbsp;zł</b>{nb}{vs}</a></td>'
+                           f'<td class="num">{gap}</td>'
                            f'<td class="nw">{r["depart"][8:10]}.{r["depart"][5:7]}–{r["ret"][8:10]}.{r["ret"][5:7]}'
                            f'<span class="muted">{frm}</span></td></tr>')
             return "".join(res)
 
-        head = ('<table><tr><th>Kierunek</th><th>Cena</th><th>Brakuje</th>'
-                + ('<th>vs 🇵🇱</th>' if compare is not None else '') + '<th>Kiedy</th></tr>')
+        head = '<table><tr><th>Kierunek</th><th>Cena</th><th>Brakuje</th><th>Kiedy</th></tr>'
         out.append('<div style="overflow-x:auto">' + head + ov_rows(ov[:10]) + '</table></div>')
         if len(ov) > 10:
             out.append(f'<details><summary class="muted" style="padding:6px 0">Pokaż pozostałe ({len(ov) - 10})</summary>'
                        + '<div style="overflow-x:auto">' + head + ov_rows(ov[10:]) + '</table></div></details>')
 
+    if recent_alerts:
+        out.append('<h2>Wysłane okazje (7 dni)</h2>')
+        out.append('<table><tr><th>Kiedy</th><th>Kierunek</th><th>Cena</th><th>Ocena</th></tr>')
+        for key, lvl, price, ts in sorted(recent_alerts, key=lambda r: r[0].split("|", 1)[1] not in prio):
+            cabin, dest = key.split("|", 1)
+            chip = "🔥 STEAL" if lvl == "steal" else "👀 Warte uwagi"
+            biz = " (biznes)" if cabin == "business" else ""
+            out.append(f'<tr><td>{ts[8:10]}.{ts[5:7]} {ts[11:16]}</td>'
+                       f'<td><a class="rowlink" href="#{card_id(dest, cabin)}">{html.escape(name(cfg, dest))}{biz}</a></td>'
+                       f'<td>{price:.0f}&nbsp;zł</td><td><span class="chip {lvl}">{chip}</span></td></tr>')
+        out.append('</table>')
+
     def cards_for(pairs):
-        return "".join(_card(cfg, db, g, d, c, alert_by_key, today, since) for g, d, c in pairs)
+        pairs = sorted(pairs, key=lambda p: order.get((p[1], p[2]), 999))  # najbliżej okazji pierwsze
+        return "".join(_card(cfg, db, g, d, c, alert_by_key, today, since, compare) for g, d, c in pairs)
 
     all_pairs = [(g, d, c) for g, grp in cfg["groups"].items() for d in grp["destinations"] for c in grp["cabins"]]
     top = [p for p in all_pairs if p[1] in prio]
-    top.sort(key=lambda p: prio.index(p[1]))
     if top:
         out.append(f'<h2>⭐ Priorytet</h2><div class="grid">{cards_for(top)}</div>')
     for gkey, group in cfg["groups"].items():
         pairs = [p for p in all_pairs if p[0] == gkey and p[1] not in prio]
         out.append(f'<h2>{html.escape(group["name"])}</h2><div class="grid">{cards_for(pairs)}</div>')
 
-    out.append('<p class="muted" style="margin-top:24px">Źródło: Travelpayouts/Aviasales — ceny znalezione przez '
-               'użytkowników w ostatnich ~2 dniach, więc mogły się zmienić. Aktualną cenę sprawdź w linkach.</p>')
+    out.append(HOWTO.format(stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
+                            google=google, max_h=max_h))
+    out.append(f'<p class="muted" style="margin-top:16px;font-size:12px">Źródło: Travelpayouts/Aviasales. '
+               f'Strona wygenerowana {now:%d.%m.%Y %H:%M}. Ostatni skan: '
+               f'{html.escape(db.get("last_scan_info", "") or "—")}.</p>')
     out.append(f'<script>{JS}</script></div></body></html>')
     return "".join(out)
 

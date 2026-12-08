@@ -168,7 +168,7 @@ class FakeClient:
 
 def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     sent, sms_sent = [], []
-    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t) or True)
     monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "send", lambda self, t: sms_sent.append(t))
@@ -187,10 +187,14 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     assert len(sms_sent) == 1
     assert "Tokio" in status.read_text()
 
-    # godzinę później: skan niewymagany, nic nowego
+    # 15 minut później: skan jeszcze niewymagany (co pół godziny), nic nowego
     sent.clear()
+    before = fake.requests_made
+    app.run(cfg, db, env, NOW + timedelta(minutes=5), status)
+    assert fake.requests_made == before and sent == []
+    # godzinę później: skan jest, ale te same okazje nie wracają
     app.run(cfg, db, env, NOW + timedelta(hours=1), status)
-    assert sent == []
+    assert fake.requests_made > before and sent == []
 
     # wieczorem: podsumowanie dnia
     app.run(cfg, db, env, NOW.replace(hour=20, minute=30), status)
@@ -212,7 +216,8 @@ def test_dashboard_renders(cfg, db, tmp_path, monkeypatch):
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
     app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "STATUS.md")
     page = (tmp_path / "index.html").read_text()
-    assert "Tokio" in page and "1700 zł" in page and "Wykres cen pojawi" in page and "kiwi.com" in page
+    assert "Tokio" in page and "1700 zł" in page and "kiwi.com" in page and "id=\"c-TYO-economy\"" in page
+    assert page.index("Jak daleko do okazji") < page.index("Priorytet") < page.index("Jak czytać")
     assert page.count('class="card"') >= len(cfg["groups"]["asia"]["destinations"])
 
 
@@ -258,7 +263,7 @@ def test_verification_gates_sms_and_caches(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     from flightdeals.verify import Verifier
     sent, sms_sent = [], []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
@@ -280,7 +285,7 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     from flightdeals.notify import SmsApi, Telegram
     from flightdeals.verify import Verifier
     sms_sent = []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: None)
+    monkeypatch.setattr(Telegram, "send", lambda self, t: True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
@@ -360,13 +365,13 @@ def test_overview_and_summary(cfg, db):
     assert [r["dest"] for r in ov] == ["TYO", "BCN", "SEL", "BKK"]  # priorytet, potem najbliżej progu
     assert dashboard.gap_text(ov[0]) == "brakuje 518 zł (20%)" and "steal" in dashboard.gap_text(ov[1])
     text = app.daily_summary(cfg, db, NOW)
-    assert "⭐ Priorytet" in text and "Tokio: <b>3118 zł</b>" in text and "najtaniej kwi" in text
-    assert "Bangkok: <b>3000 zł</b> · 🧳 bez walizki" in text and "Najbliżej okazji" in text
+    assert "⭐ Priorytet" in text and "Tokio: <b>3118 zł</b>" in text and "najtaniej w kwietniu" in text
+    assert "Bangkok: <b>3000 zł</b> · 🧳 bez walizki" in text and "najbliżej okazji" in text
 
 
 def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t) or True)
     monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
     # Tokio: z Polski 3100 (brak okazji), z Berlina 2000 → okazja, taniej o 1100.
@@ -375,7 +380,7 @@ def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
                        ("WAW", "SEL", "economy"): 2000, ("VNO", "SEL", "economy"): 2100})
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
     adb = Database(tmp_path / "abroad.db")
-    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": "t"}, NOW, tmp_path / "STATUS.md",
+    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "1"}, NOW, tmp_path / "STATUS.md",
             abroad_db=adb)
     abroad_msgs = [m for m in sent if "🌍" in m]
     assert len(abroad_msgs) == 1
@@ -405,3 +410,92 @@ def test_business_carrier_from_google(cfg):
     biz = replace(offer(7000, cabin="business"), airline="", seller="Gotogate")
     assert "Gotogate" in carrier_text(cfg, biz) and "Google Flights" in carrier_text(cfg, biz)
     assert carrier_text(cfg, biz, parse(SERP)) == "Air China (wg Google Flights)"
+
+
+# --- trasa z linku, odporność --------------------------------------------------------
+
+TYO_COMBO = ("https://www.aviasales.com/search/WAW1001TYO20011?t=FR18034163001803592500002755WMIMXPBGYCRLBRUPEKNRT"
+             "18042837001804450200002910HNDCANBUDWAW_abc_3070&search_date=06122026")
+SEL_LINK = ("https://www.aviasales.com/search/WAW2001SEL28011?t=SK18010962001801422000001200WAWCPHICN"
+            "18016446001801644600001070ICNCPHWAW_x_2503")
+
+
+def test_route_from_link(cfg):
+    from dataclasses import replace
+    from flightdeals.notify import route_lines
+    from flightdeals.route import parse_route
+    o = replace(offer(3070, d0=date(2027, 1, 10)), link=TYO_COMBO, transfers_to=4, transfers_back=2,
+                duration_to=985, duration_back=1100)
+    r = parse_route(o)
+    assert r.out.total_minutes == 2755 and r.out.airports == ["WMI", "MXP", "BGY", "CRL", "BRU", "PEK", "NRT"]
+    assert r.out.airport_changes == [("MXP", "BGY"), ("CRL", "BRU")] and r.return_from_other_airport == "HND"
+    text = "\n".join(route_lines(o))
+    assert "45h 55m w podróży (lot 16h 25m, czekanie 29h 30m)" in text
+    assert "zmiana lotniska po drodze (MXP→BGY, CRL→BRU)" in text and "powrót z innego lotniska: HND" in text
+    assert not is_valid(cfg, o, NOW.date())          # 46 h w jedną stronę > 36 h — odpada
+    ok = replace(offer(2503, dest="SEL", d0=date(2027, 1, 20), stay=8), link=SEL_LINK, transfers_to=1,
+                 transfers_back=1, duration_to=785, duration_back=900)
+    assert is_valid(cfg, ok, NOW.date())
+    assert "20h 00m w podróży (lot 13h 05m, czekanie 6h 55m)" in "\n".join(route_lines(ok))
+    assert parse_route(offer(100)) is None           # bez linku — bez trasy, bez błędu
+
+
+def test_failed_telegram_send_does_not_lose_deals_or_rss(cfg, db, monkeypatch):
+    from flightdeals.notify import SmsApi, Telegram
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(Telegram, "send", lambda self, t: False)       # Telegram nie odpowiada
+    good = find_deal(cfg, "asia", "SEL", "economy", [offer(2500, dest="SEL")], None)
+    assert good.level == "good"
+    app.dispatch(cfg, db, [good], Telegram("t", "1", db), SmsApi(None, None), NOW)
+    assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0   # spróbujemy znowu
+    item = rss.FeedItem("Fly4free", "g1", "Tanie loty do Tokio z Warszawy", "https://x", "")
+    monkeypatch.setattr(rss, "fetch", lambda feed, session=None: [item] if feed["name"] == "Fly4free" else [])
+    db.set("rss_init:Fly4free", "x")
+    db.set("rss_init:Travel Dealz", "x")
+    app.check_rss(cfg, db, Telegram("t", "1", db), SmsApi(None, None), NOW)
+    assert not db.rss_is_seen("g1")
+
+
+def test_telegram_send_errors_are_caught(db):
+    from flightdeals.notify import Telegram
+
+    class Boom:
+        def post(self, *a, **k):
+            raise ConnectionError("down")
+    assert Telegram("t", "1", db, session=Boom()).send("x") is False
+
+
+def test_chunks_split_between_deals():
+    from flightdeals.notify import _chunks
+    deal = "\n".join(["linia"] * 40)
+    parts = _chunks("\n\n".join([deal] * 20), 1000)
+    assert all(len(p) <= 1000 for p in parts) and all(p.startswith("linia") for p in parts)
+
+
+def test_bad_api_response_does_not_stop_scan(cfg, db):
+    class Flaky(FakeClient):
+        def economy_round_trips(self, origin, dest, group):
+            if dest == "BJS":
+                raise ValueError("zepsuta odpowiedź")
+            return super().economy_round_trips(origin, dest, group)
+    deals, errors, found = app.scan(cfg, db, Flaky({("WAW", "TYO", "economy"): 1700}), NOW)
+    assert any("BJS" in e for e in errors) and any(d.offer.destination == "TYO" for d in deals)
+
+
+def test_travelpayouts_non_json(monkeypatch):
+    from flightdeals.travelpayouts import TravelpayoutsClient, TravelpayoutsError
+
+    class R:
+        status_code, text = 200, "<html>oops</html>"
+
+        def json(self):
+            raise ValueError("no json")
+
+    class S:
+        headers: dict = {}
+
+        def get(self, *a, **k):
+            return R()
+    c = TravelpayoutsClient("t", "pln", session=S(), pause=0)
+    with pytest.raises(TravelpayoutsError):
+        c.economy_round_trips("WAW", "TYO", "asia")

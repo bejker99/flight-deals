@@ -50,3 +50,5 @@ class Deal:
     reason: str
     alternatives: list[Offer] = field(default_factory=list)
     verification: object | None = None  # verify.Verification (Google Flights), jeśli sprawdzono
+    home_alt: Offer | None = None       # najtańsza z Warszawy, gdy najlepsza jest z innego miasta
+    bag_alt: Offer | None = None        # najtańsza z walizką w cenie, gdy najlepsza jest bez

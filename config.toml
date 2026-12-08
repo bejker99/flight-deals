@@ -24,7 +24,7 @@ name = "Azja"
 cabins = ["economy", "business"]
 bag_cost = 500                   # tylko informacja: typowa dopłata za walizkę w obie strony (NIE doliczamy do ceny)
 longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
-max_travel_hours = 30            # pomijamy oferty, gdzie sam lot w jedną stronę trwa dłużej (absurdalne trasy)
+max_travel_hours = 36            # pomijamy oferty, gdzie podróż w jedną stronę (z przesiadkami) trwa dłużej
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
@@ -43,7 +43,7 @@ cabins = ["economy"]
 bag_cost = 0                     # do Europy latamy z samym plecakiem
 carry_on_only = true             # mały bagaż pod siedzenie (ok. 40×30×20 cm) jest w cenie każdego biletu
 longhaul = false
-max_travel_hours = 10
+max_travel_hours = 14            # cała podróż w jedną stronę, z przesiadkami
 destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
                 "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
 

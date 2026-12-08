@@ -72,7 +72,11 @@ jobs:
           git add -A
           git -c user.name="flight-deals bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "Dane $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+          for i in 1 2 3 4; do
+            git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data && break
+            [ "$i" = 4 ] && exit 1
+            sleep $((i * 5))
+          done
 
       # GitHub wyłącza harmonogram w publicznym repo po 60 dniach bez commitów.
       # Ponowne "włączenie" workflow przez API resetuje ten licznik.
