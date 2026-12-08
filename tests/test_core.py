@@ -393,3 +393,12 @@ def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     text = app.daily_summary(cfg, db, NOW, (app.abroad_config(cfg), adb))
     assert "🌍 Z zagranicy" in text and "Tokio z Berlina: <b>2350 zł</b> — taniej o 750 zł" in text
     adb.close()
+
+
+def test_business_carrier_from_google(cfg):
+    from dataclasses import replace
+    from flightdeals.notify import carrier_text
+    from flightdeals.verify import parse
+    biz = replace(offer(7000, cabin="business"), airline="", seller="Gotogate")
+    assert "Gotogate" in carrier_text(cfg, biz) and "Google Flights" in carrier_text(cfg, biz)
+    assert carrier_text(cfg, biz, parse(SERP)) == "Air China (wg Google Flights)"

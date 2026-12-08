@@ -212,12 +212,17 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     extra = bag_cost(cfg, best)
     price_line = (f'<span class="muted">z bagażem ≈ <b>{best.price + extra:.0f} zł</b> (+{extra:.0f})</span>'
                   if extra else f'<span class="muted">{"plecak" if cfg["groups"][gkey].get("carry_on_only") else "bagaż"} w cenie</span>')
+    vrow = db.conn.execute(
+        "SELECT ts, key, data FROM verifications WHERE destination = ? AND cabin = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+        (dest, cabin, (today - timedelta(days=3)).isoformat())).fetchone()
+    vobj = Verification.from_json(vrow[2]) if vrow else None
+    v_same = vobj if vrow and vrow[1] == best.key else None  # linia z Google tylko dla tych samych dat
     rows = [
         f'<div class="row"><span class="dest">{title}</span>{chip}</div>',
         f'<div class="row"><span class="price">{best.price:.0f} zł</span>{price_line}</div>',
         f'<div class="kv">📅 {best.origin_airport} → {best.destination_airport} · '
         f'{best.depart:%d.%m}–{best.ret:%d.%m.%Y} ({best.stay_days} dni)</div>',
-        f'<div class="kv">✈️ {html.escape(carrier_text(cfg, best))}</div>',
+        f'<div class="kv">✈️ {html.escape(carrier_text(cfg, best, v_same))}</div>',
     ]
     travel = travel_text(best)
     if travel:
@@ -227,11 +232,8 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     if pen:
         rows.append(f'<div class="kv">🚆 wylot z {html.escape(name_from(cfg, best.origin))}: do oceny doliczam ~{pen:.0f} zł '
                     f'za dojazd w obie strony (razem ≈ {best.price + extra + pen:.0f} zł)</div>')
-    vrow = db.conn.execute(
-        "SELECT ts, key, data FROM verifications WHERE destination = ? AND cabin = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
-        (dest, cabin, (today - timedelta(days=3)).isoformat())).fetchone()
     if vrow:
-        v = Verification.from_json(vrow[2])
+        v = vobj
         _, _, _, vdep, vret = vrow[1].split("|")
         same = vrow[1] == best.key
         cache_price = best.price if same else (v.price or best.price)

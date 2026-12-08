@@ -167,7 +167,7 @@ max_calls_per_day = 8     # = 4 sprawdzenia dziennie
 max_calls_per_month = 240
 cache_hours = 20          # ten sam lot nie jest sprawdzany ponownie przez tyle godzin
 priority_daily = true     # codziennie sprawdzaj najlepszą ofertę do Tokio (i innych z priority)
-priority_daily_cabins = ["economy"]   # dodaj "business", jeśli chcesz (zużywa 2 zapytania dziennie więcej)
+priority_daily_cabins = ["economy", "business"]   # Tokio eko + biznes: 4 zapytania dziennie (~120/mies.)
 sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi cenę (jeśli SerpApi skonfigurowane)
 
 [rss]

@@ -164,9 +164,15 @@ def travel_text(o: Offer) -> str:
     return f"tam {there} · z powrotem {back}"
 
 
-def carrier_text(cfg: dict, o: Offer) -> str:
+def carrier_text(cfg: dict, o: Offer, verification=None) -> str:
     if o.cabin == "business" and not o.airline:
-        return f"linia nieznana (sprzedawca: {o.seller})" if o.seller else "linia nieznana"
+        airlines = list(dict.fromkeys((getattr(verification, "airlines", None) or [])
+                                      + (getattr(verification, "ret_airlines", None) or [])))
+        if airlines:
+            return " + ".join(airlines) + " (wg Google Flights)"
+        seller = f" Sprzedawca biletu: {o.seller}." if o.seller else ""
+        return ("linia nieznana — przy biznesie źródło podaje tylko, kto sprzedaje bilet, nie kto leci."
+                f"{seller} Linię pokaże Google Flights (link niżej).")
     name = airline_name(o.airline)
     label = f"{name} ({o.airline})" if name and name != o.airline else o.airline
     if is_combo(cfg, o):
@@ -196,7 +202,7 @@ def format_deal(cfg: dict, deal: Deal) -> str:
         f"{icon} · {dest} ({o.destination_airport}) · {CABIN_PL[o.cabin]}",
         f"<b>{o.price:.0f} zł</b> w obie strony · z {html.escape(name_from(cfg, o.origin))} ({o.origin_airport})",
         f"📅 {o.depart:%d.%m} – {o.ret:%d.%m.%Y} ({o.stay_days} dni)",
-        f"✈️ {html.escape(carrier_text(cfg, o))}",
+        f"✈️ {html.escape(carrier_text(cfg, o, deal.verification))}",
     ]
     travel = travel_text(o)
     if travel:
