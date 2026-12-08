@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import rss
+from . import dashboard, rss
 from .db import Database
 from .deals import LEVEL_ORDER, effective_price, find_deal, is_valid
 from .models import Deal
@@ -174,6 +174,8 @@ def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
         "SELECT COUNT(*), SUM(ok) FROM runs WHERE kind = 'scan' AND ts >= ?", (today.isoformat(),)
     ).fetchone()
     lines.append(f"\nSkany dziś: {runs[1] or 0}/{runs[0] or 0} udane.")
+    if cfg["notify"].get("dashboard_url"):
+        lines.append(f'<a href="{html.escape(cfg["notify"]["dashboard_url"])}">📈 Dashboard</a>')
     if len(lines) == 2:
         lines.insert(1, "Brak danych z dzisiejszych skanów.")
     return "\n".join(lines)
@@ -288,3 +290,4 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         db.set("summary_day", today)
 
     write_status(cfg, db, status_path, now, deals)
+    dashboard.write(cfg, db, status_path.parent / "index.html", now)

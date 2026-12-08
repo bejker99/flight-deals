@@ -201,3 +201,14 @@ def test_no_alerts_recorded_without_telegram(cfg, db, tmp_path, monkeypatch):
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
     app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "S.md")
     assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+
+
+def test_dashboard_renders(cfg, db, tmp_path, monkeypatch):
+    from flightdeals import dashboard
+    monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
+    fake = FakeClient({("WAW", "TYO", "economy"): 1700, ("WAW", "BCN", "economy"): 600})
+    monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
+    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "STATUS.md")
+    page = (tmp_path / "index.html").read_text()
+    assert "Tokio" in page and "1700 zł" in page and "<svg" in page and "kiwi.com" in page
+    assert page.count('class="card"') >= len(cfg["groups"]["asia"]["destinations"])
