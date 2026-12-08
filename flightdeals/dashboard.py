@@ -108,7 +108,7 @@ tylko „płacą” za walizkę w ocenie. Karta pokazuje ofertę najlepszą <i>z
 <li><b>Czas</b> = czas samego lotu w każdą stronę i liczba przesiadek. Źródło nie podaje, ile trwa czekanie na przesiadce
 — sprawdzisz to w linkach (Google Flights pokazuje to najczytelniej).</li>
 <li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) są sprawdzane na żywo — aktualna cena,
-wszystkie linie, <b>czas każdej przesiadki</b> (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka). Szczegóły dotyczą lotu tam.</li>
+wszystkie linie, <b>czas każdej przesiadki</b> (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka). Cena i szczegóły — dla lotu tam i powrotu.</li>
 <li><b>Wykres</b>: najniższa cena (z bagażem) każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
 <li><b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""

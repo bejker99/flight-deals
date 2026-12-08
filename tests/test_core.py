@@ -298,3 +298,29 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     assert session.calls == 2
     page = dashboard.render(cfg, db, NOW)
     assert "Google Flights" in page and "w PEK" in page
+
+
+def test_verify_round_trip_details(cfg, db):
+    import copy
+    from flightdeals.verify import Verifier, summary_lines
+    out = copy.deepcopy(SERP)
+    out["best_flights"][0]["departure_token"] = "tok"
+    ret = {"best_flights": [{"flights": [{"airline": "Air China"}],
+                             "layovers": [{"duration": 1260, "name": "Beijing", "id": "PEK"}],
+                             "total_duration": 1980, "price": 3290}]}
+
+    class TwoStep:
+        calls = 0
+
+        def get(self, url, params=None, timeout=None):
+            self.calls += 1
+            return FakeResp(ret if params.get("departure_token") else out)
+
+    s = TwoStep()
+    v = Verifier("key", cfg, db, s).verify(offer(3133), NOW)
+    assert s.calls == 2 and v.has_return and v.price == 3290
+    text = "\n".join(summary_lines(v, 3133))
+    assert "🛫 Tam: Air China · 14h 05m" in text
+    assert "🛬 Powrót: Air China · 33h w podróży · przesiadka 21h w PEK ⚠️" in text
+    calls = db.conn.execute("SELECT calls FROM verifications").fetchone()[0]
+    assert calls == 2

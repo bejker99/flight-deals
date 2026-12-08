@@ -129,7 +129,7 @@ def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) 
     if db.get("priority_verify_day") == now.date().isoformat():
         return
     for dest in cfg.get("priority", []):
-        for cabin in ("economy", "business"):
+        for cabin in cfg.get("verify", {}).get("priority_daily_cabins", ["economy"]):
             offers = db.latest_offers(dest, cabin)
             if offers:
                 verifier.verify(offers[0], now)

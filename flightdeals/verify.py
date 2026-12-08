@@ -3,7 +3,8 @@
 Daje to, czego nie ma w danych z cache: aktualną cenę, wszystkie linie na trasie, czas KAŻDEJ
 przesiadki (i czy nocna), ocenę Google (cena niska/typowa/wysoka + typowy przedział).
 
-Jedno zapytanie = lot w obie strony; szczegóły dostajemy dla lotu TAM (powrót kosztowałby drugie zapytanie).
+Ceny są zawsze za lot w obie strony. Google zwraca szczegóły lotu TAM w pierwszym zapytaniu, a szczegóły
+POWROTU (dla wybranego lotu tam) w drugim — dlatego jedno sprawdzenie = 2 zapytania SerpApi.
 """
 from __future__ import annotations
 
@@ -41,6 +42,10 @@ class Verification:
     layovers: list[Layover] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # np. "Self transfer", "Checked baggage for a fee"
     ts: str = ""
+    ret_airlines: list[str] = field(default_factory=list)
+    ret_total_minutes: int | None = None
+    ret_layovers: list[Layover] = field(default_factory=list)
+    has_return: bool = False
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -49,7 +54,54 @@ class Verification:
     def from_json(s: str) -> "Verification":
         d = json.loads(s)
         d["layovers"] = [Layover(**x) for x in d.get("layovers", [])]
+        d["ret_layovers"] = [Layover(**x) for x in d.get("ret_layovers", [])]
         return Verification(**d)
+
+
+def _cheapest(payload: dict) -> dict | None:
+    options = (payload.get("best_flights") or []) + (payload.get("other_flights") or [])
+    options = [o for o in options if o.get("price")]
+    return min(options, key=lambda o: o["price"]) if options else None
+
+
+def _airlines(option: dict) -> list[str]:
+    out: list[str] = []
+    for seg in option.get("flights") or []:
+        a = seg.get("airline")
+        if a and a not in out:
+            out.append(a)
+    return out
+
+
+def _layovers(option: dict) -> list[Layover]:
+    return [Layover(airport=l.get("name", ""), code=l.get("id", ""), minutes=int(l.get("duration") or 0),
+                    overnight=bool(l.get("overnight"))) for l in option.get("layovers") or []]
+
+
+def _notes(option: dict) -> list[str]:
+    notes: list[str] = []
+    for ext in (option.get("extensions") or []) + [e for s in option.get("flights") or [] for e in (s.get("extensions") or [])]:
+        low = str(ext).lower()
+        if any(k in low for k in ("bag", "self transfer", "separate ticket")) and ext not in notes:
+            notes.append(str(ext))
+    return notes
+
+
+def apply_return(v: Verification, payload: dict) -> None:
+    """Uzupełnij o lot POWROTNY (odpowiedź na zapytanie z departure_token)."""
+    if payload.get("error"):
+        raise RuntimeError(f"SerpApi: {payload['error']}")
+    best = _cheapest(payload)
+    if not best:
+        return
+    v.has_return = True
+    v.price = float(best["price"])  # cena łączna tam + powrót dla wybranych lotów
+    v.ret_airlines = _airlines(best)
+    v.ret_total_minutes = best.get("total_duration")
+    v.ret_layovers = _layovers(best)
+    for n in _notes(best):
+        if n not in v.notes:
+            v.notes.append(n)
 
 
 def parse(payload: dict) -> Verification | None:
@@ -62,30 +114,18 @@ def parse(payload: dict) -> Verification | None:
     if not options:
         return Verification(price=None, price_level=insights.get("price_level", ""))
     best = min(options, key=lambda o: o["price"])
-    airlines: list[str] = []
-    for seg in best.get("flights") or []:
-        a = seg.get("airline")
-        if a and a not in airlines:
-            airlines.append(a)
-    notes = []
-    for ext in (best.get("extensions") or []) + [e for s in best.get("flights") or [] for e in (s.get("extensions") or [])]:
-        low = str(ext).lower()
-        if any(k in low for k in ("bag", "self transfer", "separate ticket")) and ext not in notes:
-            notes.append(str(ext))
-    return Verification(
+    v = Verification(
         price=float(best["price"]),
         price_level=insights.get("price_level", ""),
         typical_low=float(rng[0]) if rng and rng[0] else None,
         typical_high=float(rng[1]) if len(rng) > 1 and rng[1] else None,
-        airlines=airlines,
+        airlines=_airlines(best),
         total_minutes=best.get("total_duration"),
-        layovers=[
-            Layover(airport=l.get("name", ""), code=l.get("id", ""), minutes=int(l.get("duration") or 0),
-                    overnight=bool(l.get("overnight")))
-            for l in best.get("layovers") or []
-        ],
-        notes=notes,
+        layovers=_layovers(best),
+        notes=_notes(best),
     )
+    v._token = best.get("departure_token")  # type: ignore[attr-defined]  # do zapytania o powrót
+    return v
 
 
 class Verifier:
@@ -101,9 +141,12 @@ class Verifier:
 
     def _budget_ok(self, now: datetime) -> bool:
         day, month = now.date().isoformat(), now.strftime("%Y-%m")
-        used_day = self.db.conn.execute("SELECT COUNT(*) FROM verifications WHERE substr(ts,1,10) = ?", (day,)).fetchone()[0]
-        used_month = self.db.conn.execute("SELECT COUNT(*) FROM verifications WHERE substr(ts,1,7) = ?", (month,)).fetchone()[0]
-        return used_day < self.cfg.get("max_per_day", 7) and used_month < self.cfg.get("max_per_month", 230)
+        q = "SELECT COALESCE(SUM(COALESCE(calls, 1)), 0) FROM verifications WHERE substr(ts,1,{n}) = ?"
+        used_day = self.db.conn.execute(q.format(n=10), (day,)).fetchone()[0]
+        used_month = self.db.conn.execute(q.format(n=7), (month,)).fetchone()[0]
+        # sprawdzenie = 2 zapytania (tam + powrót)
+        return (used_day + 2 <= self.cfg.get("max_calls_per_day", 8)
+                and used_month + 2 <= self.cfg.get("max_calls_per_month", 240))
 
     def cached(self, offer: Offer, max_age_hours: float, now: datetime) -> Verification | None:
         row = self.db.conn.execute(
@@ -138,16 +181,23 @@ class Verifier:
             "gl": "pl",
             "api_key": self.key,
         }
+        calls = 0
         try:
-            resp = self.session.get(URL, params=params, timeout=60)
-            result = parse(resp.json())
+            calls += 1
+            result = parse(self.session.get(URL, params=params, timeout=60).json())
+            token = getattr(result, "_token", None)
+            if token:
+                calls += 1
+                ret_payload = self.session.get(URL, params={**params, "departure_token": token}, timeout=60).json()
+                apply_return(result, ret_payload)
         except Exception as exc:  # noqa: BLE001
             log.warning("Google Flights (SerpApi) %s: %s", offer.key, exc)
-            return None
+            if calls == 0 or "result" not in locals():
+                return None
         result.ts = now.isoformat(timespec="seconds")
         self.db.conn.execute(
-            "INSERT INTO verifications (ts, key, destination, cabin, data) VALUES (?, ?, ?, ?, ?)",
-            (result.ts, offer.key, offer.destination, offer.cabin, result.to_json()),
+            "INSERT INTO verifications (ts, key, destination, cabin, data, calls) VALUES (?, ?, ?, ?, ?, ?)",
+            (result.ts, offer.key, offer.destination, offer.cabin, result.to_json(), calls),
         )
         self.db.conn.commit()
         return result
@@ -172,11 +222,11 @@ def _h(minutes: int | None) -> str:
     return f"{h}h {m:02d}m" if m else f"{h}h"
 
 
-def layover_text(v: Verification) -> str:
-    if not v.layovers:
-        return "bez przesiadek" if v.price else ""
+def layover_text(layovers: list[Layover]) -> str:
+    if not layovers:
+        return "bez przesiadek"
     parts = []
-    for l in v.layovers:
+    for l in layovers:
         warn = " ⚠️" if l.minutes >= 8 * 60 else ""
         night = " 🌙" if l.overnight else ""
         parts.append(f"{_h(l.minutes)} w {l.code or l.airport}{night}{warn}")
@@ -200,12 +250,12 @@ def summary_lines(v: Verification, cache_price: float) -> list[str]:
         lvl = (lvl + " · " if lvl else "") + f"typowo {v.typical_low:.0f}–{v.typical_high:.0f} zł"
     if lvl:
         lines.append(lvl)
-    tam = f"Tam: {', '.join(v.airlines)}" if v.airlines else "Tam"
-    tam += f" · {_h(v.total_minutes)} w podróży"
-    lt = layover_text(v)
-    if lt:
-        tam += f" · {lt}"
-    lines.append(tam)
+    lines.append(f"🛫 Tam: {', '.join(v.airlines) or '?'} · {_h(v.total_minutes)} w podróży · {layover_text(v.layovers)}")
+    if v.has_return:
+        lines.append(f"🛬 Powrót: {', '.join(v.ret_airlines) or '?'} · {_h(v.ret_total_minutes)} w podróży · "
+                     f"{layover_text(v.ret_layovers)}")
+    else:
+        lines.append("🛬 Powrót: szczegółów nie udało się pobrać — sprawdź w linku")
     if v.notes:
         lines.append("ℹ️ " + "; ".join(v.notes))
     return lines

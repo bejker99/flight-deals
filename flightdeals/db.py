@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS sms_log (ts TEXT, day TEXT, text TEXT);
 CREATE TABLE IF NOT EXISTS rss_seen (guid TEXT PRIMARY KEY, ts TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS runs (ts TEXT, kind TEXT, ok INTEGER, info TEXT);
-CREATE TABLE IF NOT EXISTS verifications (ts TEXT, key TEXT, destination TEXT, cabin TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS verifications (ts TEXT, key TEXT, destination TEXT, cabin TEXT, data TEXT, calls INTEGER);
 """
 
 OBSERVATION_RETENTION_DAYS = 30
@@ -43,6 +43,8 @@ class Database:
                          ("duration_back", "INTEGER"), ("seller", "TEXT")]:
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE observations ADD COLUMN {col} {typ}")
+        if "calls" not in {r[1] for r in self.conn.execute("PRAGMA table_info(verifications)")}:
+            self.conn.execute("ALTER TABLE verifications ADD COLUMN calls INTEGER")
 
     def close(self) -> None:
         self.conn.commit()
