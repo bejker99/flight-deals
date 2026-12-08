@@ -7,7 +7,7 @@ import pytest
 
 from flightdeals import app, rss
 from flightdeals.db import Database
-from flightdeals.deals import classify, find_deal, is_valid
+from flightdeals.deals import classify, effective_price, find_deal, is_valid
 from flightdeals.models import Offer
 from flightdeals.notify import format_deal, format_sms
 from flightdeals.travelpayouts import parse_v2_latest, parse_v3
@@ -79,9 +79,25 @@ def test_classify_thresholds_and_baseline(cfg):
 
 
 def test_secondary_origin_penalty(cfg):
-    # 1600 z KRK + 300 kary = 1900 -> nie steal, tylko good
-    d = find_deal(cfg, "asia", "TYO", "economy", [offer(1600, origin="KRK")], None)
-    assert d.level == "good" and d.effective_price == 1900
+    # 2000 z KRK + 300 kary = 2300 -> nie steal, tylko good
+    d = find_deal(cfg, "asia", "TYO", "economy", [offer(2000, origin="KRK")], None)
+    assert d.level == "good" and d.effective_price == 2300
+
+
+def test_baggage(cfg):
+    from dataclasses import replace
+    legacy = offer(2000)                                  # LO do Azji: bagaż w cenie
+    lowcost = replace(offer(2000), airline="VJ")          # VietJet: +500
+    eu_legacy = offer(300, dest="BCN", group="europe")    # LO w Europie: +250
+    eu_fr = replace(offer(300, dest="BCN", group="europe"), airline="FR")
+    biz = offer(7000, cabin="business")
+    assert effective_price(cfg, legacy) == 2000
+    assert effective_price(cfg, lowcost) == 2500
+    assert effective_price(cfg, eu_legacy) == 550
+    assert effective_price(cfg, eu_fr) == 550
+    assert effective_price(cfg, biz) == 7000
+    d = find_deal(cfg, "asia", "TYO", "economy", [lowcost], None)
+    assert d.level == "good" and "z bagażem ok. <b>2500 zł</b>" in format_deal(cfg, d)
 
 
 def test_find_deal_alternatives(cfg):

@@ -8,6 +8,7 @@ import unicodedata
 import requests
 
 from . import links
+from .deals import bag_cost, baggage_status
 from .db import Database
 from .models import Deal, Offer
 
@@ -120,6 +121,16 @@ def _transfers(o: Offer) -> str:
     return "bezpośredni" if o.transfers == 0 else f"przesiadki: {o.transfers}"
 
 
+def _bag_line(cfg: dict, o: Offer) -> str:
+    status = baggage_status(cfg, o)
+    if status == "included":
+        why = "biznes" if o.cabin == "business" else "linia tradycyjna, zwykle w cenie"
+        return f"🧳 Bagaż rejestrowany: {why}"
+    extra = bag_cost(cfg, o)
+    who = "tania linia" if status == "lowcost" else "najtańsza taryfa zwykle bez bagażu"
+    return f"🧳 {who} — z bagażem ok. <b>{o.price + extra:.0f} zł</b> (+{extra:.0f})"
+
+
 def format_deal(cfg: dict, deal: Deal) -> str:
     o = deal.offer
     icon = "🔥 <b>STEAL</b>" if deal.level == "steal" else "👀 Warte uwagi"
@@ -130,6 +141,7 @@ def format_deal(cfg: dict, deal: Deal) -> str:
         f"{icon} · {dest} ({o.destination_airport}) · {CABIN_PL[o.cabin]}",
         f"<b>{o.price:.0f} zł</b> w obie strony · z {origin} ({o.origin_airport})",
         f"📅 {o.depart:%d.%m} – {o.ret:%d.%m.%Y} ({o.stay_days} dni)" + (f" · {html.escape(details)}" if details else ""),
+        _bag_line(cfg, o),
         f"💡 {html.escape(deal.reason)}",
     ]
     if deal.alternatives:

@@ -14,11 +14,29 @@ def thresholds(cfg: dict, group: str, destination: str, cabin: str) -> dict:
     return base
 
 
+def baggage_status(cfg: dict, offer: Offer) -> str:
+    """"included" | "lowcost" | "legacy_no_bag" — czy bagaż rejestrowany jest prawdopodobnie w cenie."""
+    if offer.cabin == "business":
+        return "included"
+    if offer.airline.upper() in cfg.get("baggage", {}).get("lowcost_airlines", []):
+        return "lowcost"
+    if cfg["groups"][offer.group].get("legacy_bag_included", True):
+        return "included"
+    return "legacy_no_bag"
+
+
+def bag_cost(cfg: dict, offer: Offer) -> float:
+    if baggage_status(cfg, offer) == "included":
+        return 0.0
+    return float(cfg["groups"][offer.group].get("bag_cost", 0))
+
+
 def effective_price(cfg: dict, offer: Offer) -> float:
-    """Cena + "kara" za wylot z lotniska innego niż główne (dojazd)."""
-    if offer.origin in cfg["origins"]["main"]:
-        return offer.price
-    return offer.price + float(cfg["groups"][offer.group].get("secondary_origin_penalty", 0))
+    """Cena do porównań: bilet + szacowany bagaż + "kara" za wylot spoza głównego lotniska."""
+    price = offer.price + bag_cost(cfg, offer)
+    if offer.origin not in cfg["origins"]["main"]:
+        price += float(cfg["groups"][offer.group].get("secondary_origin_penalty", 0))
+    return price
 
 
 def is_valid(cfg: dict, offer: Offer, today: date) -> bool:

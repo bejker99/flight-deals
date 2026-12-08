@@ -48,6 +48,7 @@ Wszystko jest w **`config.toml`**: lotniska, kierunki, progi cenowe (STEAL / war
 - Ceny z Travelpayouts to **cache wyszukiwań z ostatnich dni**, a nie ceny na żywo. W powiadomieniu są linki do Kiwi, Skyscannera i Google Flights z wpisanymi datami, żeby od razu sprawdzić aktualną cenę.
 - Przez pierwszy tydzień nie ma jeszcze historii, więc działają tylko progi kwotowe z `config.toml`.
 - Klasa biznes w darmowych danych bywa uboga. Dużo okazji w biznesie przyjdzie z RSS.
+- **Bagaż**: ceny porównujemy „z bagażem rejestrowanym”. Gdy bilet prawdopodobnie go nie obejmuje (tania linia, a w Europie także najtańsze taryfy linii tradycyjnych), do oceny doliczamy szacunek (`bag_cost`: 500 zł Azja / 250 zł Europa, w obie strony). W powiadomieniu widać cenę biletu i cenę z bagażem. To heurystyka na podstawie linii lotniczej, a nie dane o konkretnej taryfie.
 - Do ceny z lotniska innego niż Warszawa doliczana jest „kara” za dojazd (300 zł Azja / 100 zł Europa), żeby nie zgłaszać okazji tylko o grosze tańszych.
 - Historia cen jest na gałęzi `data` (zawsze 1 commit, nadpisywany).
 

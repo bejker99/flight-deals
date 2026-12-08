@@ -22,11 +22,14 @@ secondary = ["KRK", "KTW", "GDN", "WRO", "POZ"] # liczone z "karą" za dojazd (p
 name = "Azja"
 cabins = ["economy", "business"]
 secondary_origin_penalty = 300   # do ceny z innego lotniska doliczamy tyle (dojazd) przy porównaniach
+bag_cost = 500                   # szac. koszt bagażu rejestrowanego w obie strony w tanich liniach (AirAsia, VietJet...)
+legacy_bag_included = true       # linie tradycyjne na trasach do Azji: bagaż rejestrowany zwykle w cenie
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
-steal = 1800    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
-good = 2400     # zawsze WARTE UWAGI, jeśli cena <= tyle
+# progi liczone z bagażem: tania linia 1700 zł + bagaż 500 = 2200 → STEAL
+steal = 2200    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
+good = 2600     # zawsze WARTE UWAGI, jeśli cena <= tyle
 
 [groups.asia.thresholds.business]
 steal = 6000
@@ -36,12 +39,24 @@ good = 8000
 name = "Hiszpania / Włochy"
 cabins = ["economy"]
 secondary_origin_penalty = 100
+bag_cost = 250                   # Ryanair/Wizz: bagaż rejestrowany w obie strony to zwykle 200-300 zł
+legacy_bag_included = false      # LOT/Iberia/ITA w Europie: najtańsze taryfy zwykle tylko z bagażem podręcznym
 destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
                 "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
 
 [groups.europe.thresholds.economy]
-steal = 250
-good = 400
+steal = 500     # UWAGA: progi liczone Z BAGAŻEM rejestrowanym (np. bilet 250 + bagaż 250)
+good = 650
+
+# Ceny porównujemy "z bagażem rejestrowanym": jeśli bilet go prawdopodobnie nie obejmuje
+# (tania linia albo linia tradycyjna w grupie z legacy_bag_included = false), do oceny doliczamy
+# bag_cost z grupy. Klasa biznes = bagaż zawsze w cenie. W powiadomieniu widać obie ceny.
+[baggage]
+lowcost_airlines = [
+  "FR", "RK", "W6", "W4", "W9", "5W", "U2", "EC", "VY", "V7", "HV", "TO", "LS", "EW", "PC",
+  "DY", "D8", "BT", "AK", "D7", "FD", "Z2", "XJ", "QZ", "VJ", "TR", "MM", "7C", "LJ", "TW",
+  "ZE", "BX", "9C", "HO", "IT", "G9", "3L", "XY", "F3", "J9", "OV", "6E", "SL", "DD", "VZ",
+]
 
 # Progi dla pojedynczych kierunków (nadpisują progi grupy). Przykład:
 # [overrides.TYO.economy]
