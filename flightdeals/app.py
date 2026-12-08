@@ -79,7 +79,8 @@ def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
 
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime) -> list[Deal]:
     sent = []
-    deals = sorted(deals, key=lambda d: (-LEVEL_ORDER[d.level], d.effective_price))
+    prio = cfg.get("priority", [])
+    deals = sorted(deals, key=lambda d: (d.offer.destination not in prio, -LEVEL_ORDER[d.level], d.effective_price))
     goods = []
     if not tg.enabled:
         # bez Telegrama nic nie wysyłamy — i nie zapamiętujemy, żeby okazje przyszły, gdy go podłączysz
@@ -161,7 +162,18 @@ def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
     hist = cfg["history"]
     lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze dziś (w obie strony):"]
     current_group = None
-    for dest, cabin, price, eff, origin_ap, depart, ret, grp in db.best_today(today):
+    prio = cfg.get("priority", [])
+    rows = db.best_today(today)
+    top = [r for r in rows if r[0] in prio]
+    if top:
+        lines.append("\n<b>⭐ Priorytet</b>")
+        for dest, cabin, price, eff, origin_ap, depart, ret, grp in top:
+            base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+            vs = f" (zwykle ~{base:.0f})" if base else ""
+            cab = " biznes" if cabin == "business" else ""
+            lines.append(f"{html.escape(name(cfg, dest))}{cab}: {price:.0f} zł{vs} · {origin_ap} "
+                         f"{depart[8:10]}.{depart[5:7]}–{ret[8:10]}.{ret[5:7]}")
+    for dest, cabin, price, eff, origin_ap, depart, ret, grp in [r for r in rows if r[0] not in prio]:
         if grp != current_group:
             current_group = grp
             lines.append(f"\n<b>{html.escape(cfg['groups'][grp]['name'])}</b>")

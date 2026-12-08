@@ -134,6 +134,10 @@ def parse_v3(payload: dict, origin: str, destination: str, group: str) -> list[O
                 airline=item.get("airline") or "",
                 transfers=_max_transfers(item.get("transfers"), item.get("return_transfers")),
                 link=("https://www.aviasales.com" + link) if link.startswith("/") else link,
+                transfers_to=_int(item.get("transfers")),
+                transfers_back=_int(item.get("return_transfers")),
+                duration_to=_int(item.get("duration_to")),
+                duration_back=_int(item.get("duration_back")),
             )
         )
     return offers
@@ -160,11 +164,15 @@ def parse_v2_latest(payload: dict, origin: str, destination: str, group: str, ca
                 depart=depart,
                 ret=ret,
                 price=float(price),
-                airline=item.get("gate") or "",
-                transfers=item.get("number_of_changes"),
+                transfers=_int(item.get("number_of_changes")),
+                seller=item.get("gate") or "",
             )
         )
     return offers
+
+
+def _int(v) -> int | None:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _max_transfers(a, b) -> int | None:

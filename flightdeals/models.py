@@ -19,8 +19,13 @@ class Offer:
     ret: date
     price: float
     airline: str = ""
-    transfers: int | None = None
+    transfers: int | None = None      # max(przesiadki tam, przesiadki z powrotem)
     link: str = ""
+    transfers_to: int | None = None
+    transfers_back: int | None = None
+    duration_to: int | None = None    # minuty, łącznie z przesiadkami
+    duration_back: int | None = None
+    seller: str = ""                  # agencja (dla biznesu API podaje sprzedawcę, nie linię)
 
     @property
     def stay_days(self) -> int:

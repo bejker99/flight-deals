@@ -2,6 +2,7 @@
 # Zmieniasz progi / kierunki tutaj — kod czyta ten plik przy każdym uruchomieniu.
 
 currency = "pln"
+priority = ["TYO"]          # te kierunki zawsze na górze (dashboard, powiadomienia, podsumowanie)
 scan_every_hours = 3        # pełny skan cen co ~3 h (RSS sprawdzany co godzinę)
 stay_min_days = 5           # długość pobytu: od...
 stay_max_days = 14          # ...do
@@ -22,8 +23,9 @@ secondary = ["KRK", "KTW", "GDN", "WRO", "POZ"] # liczone z "karą" za dojazd (p
 name = "Azja"
 cabins = ["economy", "business"]
 secondary_origin_penalty = 300   # do ceny z innego lotniska doliczamy tyle (dojazd) przy porównaniach
-bag_cost = 500                   # szac. koszt bagażu rejestrowanego w obie strony w tanich liniach (AirAsia, VietJet...)
-legacy_bag_included = true       # linie tradycyjne na trasach do Azji: bagaż rejestrowany zwykle w cenie
+bag_cost = 500                   # szac. koszt bagażu rejestrowanego w obie strony, gdy nie ma go w taryfie
+longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
+max_travel_hours = 30            # pomijamy oferty, gdzie podróż w jedną stronę trwa dłużej (absurdalne przesiadki)
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
@@ -41,7 +43,8 @@ name = "Hiszpania / Włochy"
 cabins = ["economy"]
 secondary_origin_penalty = 100
 bag_cost = 250                   # Ryanair/Wizz: bagaż rejestrowany w obie strony to zwykle 200-300 zł
-legacy_bag_included = false      # LOT/Iberia/ITA w Europie: najtańsze taryfy zwykle tylko z bagażem podręcznym
+longhaul = false                 # w Europie najtańsze taryfy (także LOT/Lufthansa) zwykle są bez bagażu
+max_travel_hours = 10
 destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
                 "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
 
@@ -57,11 +60,9 @@ good = 360      # bilet ~110 zł
 # (tania linia albo linia tradycyjna w grupie z legacy_bag_included = false), do oceny doliczamy
 # bag_cost z grupy. Klasa biznes = bagaż zawsze w cenie. W powiadomieniu widać obie ceny.
 [baggage]
-lowcost_airlines = [
-  "FR", "RK", "W6", "W4", "W9", "5W", "U2", "EC", "VY", "V7", "HV", "TO", "LS", "EW", "PC",
-  "DY", "D8", "BT", "AK", "D7", "FD", "Z2", "XJ", "QZ", "VJ", "TR", "MM", "7C", "LJ", "TW",
-  "ZE", "BX", "9C", "HO", "IT", "G9", "3L", "XY", "F3", "J9", "OV", "6E", "SL", "DD", "VZ",
-]
+# Domyślne listy linii są w flightdeals/airlines.py. Tu możesz je rozszerzyć kodami IATA:
+extra_lowcost = []     # dodatkowe tanie linie (tylko mały bagaż w cenie)
+extra_full_bag = []    # dodatkowe linie z bagażem rejestrowanym w cenie na trasach dalekich
 
 # Progi dla pojedynczych kierunków (nadpisują progi grupy).
 # Kanary są droższe (pierwszy skan: Teneryfa 446 zł, Gran Canaria 552 zł za bilet).

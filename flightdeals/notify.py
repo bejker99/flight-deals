@@ -8,7 +8,8 @@ import unicodedata
 import requests
 
 from . import links
-from .deals import bag_cost, baggage_status
+from .airlines import airline_name
+from .deals import bag_cost, baggage_status, baggage_text, is_combo
 from .db import Database
 from .models import Deal, Offer
 
@@ -127,6 +128,38 @@ def name(cfg: dict, code: str) -> str:
     return cfg.get("names", {}).get(code, code)
 
 
+def fmt_duration(minutes: int | None) -> str:
+    if not minutes:
+        return "?"
+    h, m = divmod(int(minutes), 60)
+    return f"{h}h {m:02d}m" if m else f"{h}h"
+
+
+def _stops(n: int | None) -> str:
+    if n is None:
+        return ""
+    return "bez przesiadek" if n == 0 else ("1 przesiadka" if n == 1 else f"{n} przesiadki")
+
+
+def travel_text(o: Offer) -> str:
+    """'tam 13h 40m, 1 przesiadka · z powrotem 21h, 1 przesiadka'."""
+    if o.duration_to is None and o.duration_back is None:
+        return _stops(o.transfers) if o.transfers is not None else ""
+    there = ", ".join(x for x in [fmt_duration(o.duration_to), _stops(o.transfers_to)] if x)
+    back = ", ".join(x for x in [fmt_duration(o.duration_back), _stops(o.transfers_back)] if x)
+    return f"tam {there} · z powrotem {back}"
+
+
+def carrier_text(cfg: dict, o: Offer) -> str:
+    if o.cabin == "business" and not o.airline:
+        return f"linia nieznana (sprzedawca: {o.seller})" if o.seller else "linia nieznana"
+    name = airline_name(o.airline)
+    label = f"{name} ({o.airline})" if name and name != o.airline else o.airline
+    if is_combo(cfg, o):
+        return f"{label} na 1. odcinku — prawdopodobnie bilety łączone (przesiadka i bagaż na własną rękę)"
+    return label
+
+
 def _transfers(o: Offer) -> str:
     if o.transfers is None:
         return ""
@@ -134,13 +167,9 @@ def _transfers(o: Offer) -> str:
 
 
 def _bag_line(cfg: dict, o: Offer) -> str:
-    status = baggage_status(cfg, o)
-    if status == "included":
-        why = "biznes" if o.cabin == "business" else "linia tradycyjna, zwykle w cenie"
-        return f"🧳 Bagaż rejestrowany: {why}"
     extra = bag_cost(cfg, o)
-    who = "tania linia" if status == "lowcost" else "najtańsza taryfa zwykle bez bagażu"
-    return f"🧳 {who} — z bagażem ok. <b>{o.price + extra:.0f} zł</b> (+{extra:.0f})"
+    total = f" → z bagażem ok. <b>{o.price + extra:.0f} zł</b>" if extra else ""
+    return f"🧳 {html.escape(baggage_text(cfg, o))}{total}"
 
 
 def format_deal(cfg: dict, deal: Deal) -> str:
@@ -148,14 +177,16 @@ def format_deal(cfg: dict, deal: Deal) -> str:
     icon = "🔥 <b>STEAL</b>" if deal.level == "steal" else "👀 Warte uwagi"
     dest = html.escape(name(cfg, o.destination))
     origin = html.escape(name(cfg, o.origin))
-    details = ", ".join(x for x in [o.airline, _transfers(o)] if x)
     lines = [
         f"{icon} · {dest} ({o.destination_airport}) · {CABIN_PL[o.cabin]}",
         f"<b>{o.price:.0f} zł</b> w obie strony · z {origin} ({o.origin_airport})",
-        f"📅 {o.depart:%d.%m} – {o.ret:%d.%m.%Y} ({o.stay_days} dni)" + (f" · {html.escape(details)}" if details else ""),
-        _bag_line(cfg, o),
-        f"💡 {html.escape(deal.reason)}",
+        f"📅 {o.depart:%d.%m} – {o.ret:%d.%m.%Y} ({o.stay_days} dni)",
+        f"✈️ {html.escape(carrier_text(cfg, o))}",
     ]
+    travel = travel_text(o)
+    if travel:
+        lines.append(f"⏱ {html.escape(travel)}")
+    lines += [_bag_line(cfg, o), f"💡 {html.escape(deal.reason)}"]
     if deal.alternatives:
         alts = ", ".join(
             f"{a.depart:%d.%m}–{a.ret:%d.%m} {a.price:.0f} zł"

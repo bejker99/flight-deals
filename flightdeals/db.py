@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS observations (
     ts TEXT NOT NULL, day TEXT NOT NULL, source TEXT, cabin TEXT, grp TEXT,
     origin TEXT, origin_airport TEXT, destination TEXT, destination_airport TEXT,
     depart TEXT, ret TEXT, price REAL, effective_price REAL,
-    airline TEXT, transfers INTEGER, link TEXT
+    airline TEXT, transfers INTEGER, link TEXT,
+    transfers_to INTEGER, transfers_back INTEGER, duration_to INTEGER, duration_back INTEGER, seller TEXT
 );
 CREATE INDEX IF NOT EXISTS obs_dest ON observations (destination, cabin, day);
 
@@ -36,6 +37,11 @@ class Database:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path))
         self.conn.executescript(SCHEMA)
+        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(observations)")}
+        for col, typ in [("transfers_to", "INTEGER"), ("transfers_back", "INTEGER"), ("duration_to", "INTEGER"),
+                         ("duration_back", "INTEGER"), ("seller", "TEXT")]:
+            if col not in cols:
+                self.conn.execute(f"ALTER TABLE observations ADD COLUMN {col} {typ}")
 
     def close(self) -> None:
         self.conn.commit()
@@ -54,11 +60,15 @@ class Database:
     def add_observations(self, now: datetime, items: list[tuple[Offer, float]]) -> None:
         ts, day = now.isoformat(timespec="seconds"), now.date().isoformat()
         self.conn.executemany(
-            "INSERT INTO observations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            """INSERT INTO observations (ts, day, source, cabin, grp, origin, origin_airport, destination,
+                   destination_airport, depart, ret, price, effective_price, airline, transfers, link,
+                   transfers_to, transfers_back, duration_to, duration_back, seller)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             [
                 (ts, day, o.source, o.cabin, o.group, o.origin, o.origin_airport,
                  o.destination, o.destination_airport, o.depart.isoformat(), o.ret.isoformat(),
-                 o.price, eff, o.airline, o.transfers, o.link)
+                 o.price, eff, o.airline, o.transfers, o.link,
+                 o.transfers_to, o.transfers_back, o.duration_to, o.duration_back, o.seller)
                 for o, eff in items
             ],
         )
@@ -131,6 +141,23 @@ class Database:
         return self.conn.execute(
             "SELECT ts, ok, info FROM runs WHERE kind = ? ORDER BY ts DESC LIMIT ?", (kind, limit)
         ).fetchall()
+
+    def latest_offers(self, destination: str, cabin: str) -> list[Offer]:
+        """Oferty (najtańsze zapisane) z ostatniego skanu dla kierunku + klasy, od najtańszej "do oceny"."""
+        rows = self.conn.execute(
+            """SELECT source, cabin, grp, origin, origin_airport, destination, destination_airport, depart, ret,
+                      price, airline, transfers, link, transfers_to, transfers_back, duration_to, duration_back,
+                      seller, effective_price
+               FROM observations WHERE destination = ? AND cabin = ?
+                 AND ts = (SELECT MAX(ts) FROM observations WHERE destination = ? AND cabin = ?)
+               ORDER BY effective_price, price""",
+            (destination, cabin, destination, cabin),
+        ).fetchall()
+        return [
+            Offer(r[0], r[1], r[2], r[3], r[4], r[5], r[6], date.fromisoformat(r[7]), date.fromisoformat(r[8]),
+                  r[9], r[10] or "", r[11], r[12] or "", r[13], r[14], r[15], r[16], r[17] or "")
+            for r in rows
+        ]
 
     def best_today(self, day: date) -> list[tuple]:
         """Najtańsza oferta dzisiaj dla każdego kierunku + klasy."""
