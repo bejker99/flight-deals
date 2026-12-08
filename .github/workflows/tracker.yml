@@ -1,0 +1,71 @@
+name: Tracker lotów
+
+on:
+  schedule:
+    - cron: "23 * * * *"   # co godzinę (RSS); skan cen sam pilnuje odstępu ~3 h
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa"
+        type: choice
+        options: [run, scan, test]
+        default: run
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tracker
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # Historia cen żyje na osobnej gałęzi "data" (jeden commit, nadpisywany),
+      # żeby nie zaśmiecać historii kodu.
+      - name: Pobierz dane
+        id: load
+        run: |
+          mkdir -p data
+          set +e
+          git ls-remote --exit-code --heads origin data > /dev/null
+          rc=$?
+          set -e
+          if [ "$rc" = "0" ]; then
+            git fetch --depth 1 origin data
+            git archive FETCH_HEAD | tar -x -C data
+          elif [ "$rc" = "2" ]; then
+            echo "Brak gałęzi data — pierwsze uruchomienie."
+          else
+            echo "Nie udało się sprawdzić gałęzi data (kod $rc)"; exit 1
+          fi
+
+      - name: Uruchom tracker
+        env:
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMSAPI_TOKEN: ${{ secrets.SMSAPI_TOKEN }}
+          SMS_TO: ${{ secrets.SMS_TO }}
+        run: python -m flightdeals "${{ inputs.mode || 'run' }}"
+
+      - name: Zapisz dane
+        if: always() && steps.load.outcome == 'success'
+        run: |
+          cd data
+          git init -q -b data
+          git add -A
+          git -c user.name="flight-deals bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Dane $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data

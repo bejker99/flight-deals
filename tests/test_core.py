@@ -1,0 +1,177 @@
+import tomllib
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from flightdeals import app, rss
+from flightdeals.db import Database
+from flightdeals.deals import classify, find_deal, is_valid
+from flightdeals.models import Offer
+from flightdeals.notify import format_deal, format_sms
+from flightdeals.travelpayouts import parse_v2_latest, parse_v3
+
+ROOT = Path(__file__).resolve().parents[1]
+TZ = ZoneInfo("Europe/Warsaw")
+NOW = datetime(2026, 12, 8, 12, 0, tzinfo=TZ)
+
+
+@pytest.fixture
+def cfg():
+    with open(ROOT / "config.toml", "rb") as f:
+        return tomllib.load(f)
+
+
+@pytest.fixture
+def db(tmp_path):
+    d = Database(tmp_path / "t.db")
+    yield d
+    d.close()
+
+
+def offer(price, dest="TYO", origin="WAW", cabin="economy", group="asia", d0=date(2027, 2, 1), stay=10):
+    return Offer("travelpayouts", cabin, group, origin, origin, dest, dest, d0,
+                 d0 + timedelta(days=stay), price, "LO", 1)
+
+
+def test_parse_v3():
+    payload = {"success": True, "data": [
+        {"origin": "WAW", "destination": "TYO", "origin_airport": "WMI", "destination_airport": "HND",
+         "price": 2100, "airline": "LO", "departure_at": "2027-02-01T10:25:00+01:00",
+         "return_at": "2027-02-11T12:00:00+09:00", "transfers": 1, "return_transfers": 2,
+         "link": "/search/WAW0102TYO1102?t=x"},
+        {"price": 999, "departure_at": "2027-02-01T10:25:00+01:00"},  # bez powrotu -> pomijamy
+    ]}
+    out = parse_v3(payload, "WAW", "TYO", "asia")
+    assert len(out) == 1
+    o = out[0]
+    assert (o.origin_airport, o.destination_airport, o.stay_days, o.transfers) == ("WMI", "HND", 10, 2)
+    assert o.link.startswith("https://www.aviasales.com/search/")
+
+
+def test_parse_v2_business():
+    payload = {"success": True, "data": [
+        {"value": 7000, "trip_class": 1, "origin": "WAW", "destination": "BKK",
+         "depart_date": "2027-03-01", "return_date": "2027-03-12", "number_of_changes": 1, "gate": "X"},
+        {"value": 2000, "trip_class": 0, "origin": "WAW", "destination": "BKK",
+         "depart_date": "2027-03-01", "return_date": "2027-03-12"},
+    ]}
+    out = parse_v2_latest(payload, "WAW", "BKK", "asia", "business")
+    assert [o.price for o in out] == [7000]
+
+
+def test_validity(cfg):
+    today = NOW.date()
+    assert is_valid(cfg, offer(2000), today)
+    assert not is_valid(cfg, offer(2000, stay=3), today)
+    assert not is_valid(cfg, offer(2000, stay=20), today)
+    assert not is_valid(cfg, offer(2000, d0=today + timedelta(days=1)), today)
+
+
+def test_classify_thresholds_and_baseline(cfg):
+    assert classify(cfg, "asia", "TYO", "economy", 1700, None)[0] == "steal"
+    assert classify(cfg, "asia", "TYO", "economy", 2300, None)[0] == "good"
+    assert classify(cfg, "asia", "TYO", "economy", 3000, None)[0] is None
+    # względnie: typowo 4000, 2500 = -37.5% -> steal
+    assert classify(cfg, "asia", "TYO", "economy", 2500, 4000)[0] == "steal"
+    assert classify(cfg, "asia", "TYO", "economy", 3100, 4000)[0] == "good"
+
+
+def test_secondary_origin_penalty(cfg):
+    # 1600 z KRK + 300 kary = 1900 -> nie steal, tylko good
+    d = find_deal(cfg, "asia", "TYO", "economy", [offer(1600, origin="KRK")], None)
+    assert d.level == "good" and d.effective_price == 1900
+
+
+def test_find_deal_alternatives(cfg):
+    offers = [offer(1700), offer(1750, d0=date(2027, 2, 2)), offer(1760, d0=date(2027, 3, 5)),
+              offer(2300, d0=date(2027, 4, 5)), offer(5000, d0=date(2027, 5, 5))]
+    d = find_deal(cfg, "asia", "TYO", "economy", offers, None)
+    assert d.offer.price == 1700
+    assert [a.price for a in d.alternatives] == [1760, 2300]  # 1750 zbyt blisko daty
+    msg = format_deal(cfg, d)
+    assert "STEAL" in msg and "kiwi.com" in msg and "skyscanner.pl" in msg
+    assert len(format_sms(cfg, d)) <= 160
+
+
+def test_baseline_and_dedupe(cfg, db):
+    for i in range(1, 11):
+        db.update_daily_min(NOW.date() - timedelta(days=i), "TYO", "economy", 3000 + i)
+    assert db.baseline("TYO", "economy", NOW.date(), 60, 7) == pytest.approx(3005.5)
+    d = find_deal(cfg, "asia", "TYO", "economy", [offer(2350)], 3005.5)
+    assert d.level == "good"
+    assert app.should_alert(cfg, db, d, NOW)
+    db.record_alert("economy|TYO", d.level, 2350, NOW)
+    assert not app.should_alert(cfg, db, d, NOW + timedelta(hours=3))  # ta sama cena
+    cheaper = find_deal(cfg, "asia", "TYO", "economy", [offer(2200)], 3005.5)
+    assert app.should_alert(cfg, db, cheaper, NOW)                    # -6%
+    steal = find_deal(cfg, "asia", "TYO", "economy", [offer(1790)], 3005.5)
+    assert app.should_alert(cfg, db, steal, NOW)                      # awans na steal
+    assert app.should_alert(cfg, db, d, NOW + timedelta(days=8))      # po tygodniu
+
+
+RSS_XML = """<?xml version="1.0"?><rss version="2.0"><channel>
+<item><title>Tanie loty do Tokio z Warszawy za 1899 PLN</title><link>https://x/1</link><guid>g1</guid>
+<description>&lt;p&gt;Japonia w super cenie&lt;/p&gt;</description></item>
+<item><title>Lisbon from London</title><link>https://x/2</link><guid>g2</guid><description>cheap</description></item>
+<item><title>Error fare: Business class to Bangkok from Warsaw</title><link>https://x/3</link><guid>g3</guid></item>
+<item><title>Business class to Seoul from Paris</title><link>https://x/4</link><guid>g4</guid></item>
+</channel></rss>"""
+
+
+def test_rss_classify(cfg):
+    items = rss.parse_feed("F", RSS_XML)
+    pl_feed = {"require_origin_keyword": False}
+    intl_feed = {"require_origin_keyword": True}
+    r = cfg["rss"]
+    assert rss.classify_item(r, pl_feed, items[0]) == {"business": False, "error_fare": False}
+    assert rss.classify_item(r, pl_feed, items[1]) is None
+    assert rss.classify_item(r, intl_feed, items[2]) == {"business": True, "error_fare": True}
+    assert rss.classify_item(r, intl_feed, items[3]) is None  # nie z Polski
+
+
+class FakeClient:
+    requests_made = 0
+
+    def __init__(self, prices):
+        self.prices = prices
+
+    def economy_round_trips(self, origin, dest, group):
+        self.requests_made += 1
+        p = self.prices.get((origin, dest, "economy"))
+        return [offer(p, dest=dest, origin=origin, group=group)] if p else []
+
+    def business_round_trips(self, origin, dest, group):
+        self.requests_made += 1
+        p = self.prices.get((origin, dest, "business"))
+        return [offer(p, dest=dest, origin=origin, cabin="business", group=group)] if p else []
+
+
+def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
+    sent, sms_sent = [], []
+    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(app.SmsApi, "enabled", property(lambda self: True))
+    monkeypatch.setattr(app.SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
+    fake = FakeClient({("WAW", "TYO", "economy"): 1700, ("WAW", "BKK", "business"): 7500,
+                       ("WAW", "BCN", "economy"): 600})
+    monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
+    env = {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": ""}
+    status = tmp_path / "STATUS.md"
+
+    app.run(cfg, db, env, NOW, status)
+    text = "\n".join(sent)
+    assert "Tokio" in text and "STEAL" in text
+    assert "Bangkok" in text and "biznes" in text      # 7500 < 8000 -> warte uwagi
+    assert "Barcelona" not in text                      # 600 zł to nie okazja
+    assert len(sms_sent) == 1
+    assert "Tokio" in status.read_text()
+
+    # godzinę później: skan niewymagany, nic nowego
+    sent.clear()
+    app.run(cfg, db, env, NOW + timedelta(hours=1), status)
+    assert sent == []
+    # wieczorem: podsumowanie dnia
+    app.run(cfg, db, env, NOW.replace(hour=20, minute=30), status)
+    assert any("Podsumowanie" in s for s in sent)

@@ -1,0 +1,124 @@
+# Konfiguracja śledzenia lotów. Ceny w PLN, za 1 osobę, lot w obie strony.
+# Zmieniasz progi / kierunki tutaj — kod czyta ten plik przy każdym uruchomieniu.
+
+currency = "pln"
+scan_every_hours = 3        # pełny skan cen co ~3 h (RSS sprawdzany co godzinę)
+stay_min_days = 5           # długość pobytu: od...
+stay_max_days = 14          # ...do
+min_days_ahead = 3          # pomijamy wyloty wcześniejsze niż za X dni
+max_days_ahead = 300        # i późniejsze niż za Y dni
+
+[history]
+window_days = 60            # z ilu dni liczymy "typową najniższą cenę" (mediana dziennych minimów)
+min_days = 7                # ile dni historii potrzeba, zanim zaczną działać progi procentowe
+steal_drop = 0.35           # STEAL: cena >= 35% poniżej typowej
+good_drop = 0.20            # WARTE UWAGI: cena >= 20% poniżej typowej
+
+[origins]
+main = ["WAW"]                                  # WAW = Chopin + Modlin
+secondary = ["KRK", "KTW", "GDN", "WRO", "POZ"] # liczone z "karą" za dojazd (patrz niżej)
+
+[groups.asia]
+name = "Azja"
+cabins = ["economy", "business"]
+secondary_origin_penalty = 300   # do ceny z innego lotniska doliczamy tyle (dojazd) przy porównaniach
+destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
+
+[groups.asia.thresholds.economy]
+steal = 1800    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
+good = 2400     # zawsze WARTE UWAGI, jeśli cena <= tyle
+
+[groups.asia.thresholds.business]
+steal = 6000
+good = 8000
+
+[groups.europe]
+name = "Hiszpania / Włochy"
+cabins = ["economy"]
+secondary_origin_penalty = 100
+destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
+                "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
+
+[groups.europe.thresholds.economy]
+steal = 250
+good = 400
+
+# Progi dla pojedynczych kierunków (nadpisują progi grupy). Przykład:
+# [overrides.TYO.economy]
+# steal = 2000
+# good = 2700
+
+[names]
+BJS = "Pekin"
+SHA = "Szanghaj"
+HKG = "Hongkong"
+BKK = "Bangkok"
+HKT = "Phuket"
+SEL = "Seul"
+TYO = "Tokio"
+OSA = "Osaka"
+SGN = "Ho Chi Minh"
+HAN = "Hanoi"
+DAD = "Da Nang"
+BCN = "Barcelona"
+MAD = "Madryt"
+AGP = "Malaga"
+PMI = "Majorka"
+ALC = "Alicante"
+VLC = "Walencja"
+TCI = "Teneryfa"
+LPA = "Gran Canaria"
+ROM = "Rzym"
+MIL = "Mediolan"
+NAP = "Neapol"
+CTA = "Katania"
+PMO = "Palermo"
+VCE = "Wenecja"
+BLQ = "Bolonia"
+BRI = "Bari"
+WAW = "Warszawa"
+KRK = "Kraków"
+KTW = "Katowice"
+GDN = "Gdańsk"
+WRO = "Wrocław"
+POZ = "Poznań"
+
+[notify]
+daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)
+max_sms_per_day = 3         # bezpiecznik na koszty i spam
+realert_drop = 0.05         # tę samą ofertę zgłaszamy ponownie tylko, gdy stanieje o >= 5%
+alternatives_per_deal = 2   # ile innych terminów dopisać do jednej oferty
+
+[rss]
+# Serwisy z okazjami. Wpis przechodzi filtr, jeśli wspomina któryś z naszych kierunków
+# (a dla zagranicznych serwisów — także polskie miasto/Polskę).
+destination_keywords = [
+  "Chiny", "China", "Pekin", "Beijing", "Szanghaj", "Shanghai", "Hongkong", "Hong Kong",
+  "Tajlandia", "Thailand", "Bangkok", "Phuket", "Krabi", "Koh Samui", "Chiang Mai",
+  "Korea", "Seul", "Seoul", "Busan",
+  "Japonia", "Japan", "Tokio", "Tokyo", "Osaka", "Kioto", "Kyoto",
+  "Wietnam", "Vietnam", "Hanoi", "Ho Chi Minh", "Sajgon", "Saigon", "Da Nang",
+  "Hiszpania", "Spain", "Barcelona", "Madryt", "Madrid", "Malaga", "Majorka", "Mallorca",
+  "Alicante", "Walencja", "Valencia", "Teneryfa", "Tenerife", "Kanary", "Canary", "Gran Canaria",
+  "Włochy", "Italy", "Rzym", "Rome", "Mediolan", "Milan", "Neapol", "Naples", "Sycylia", "Sicily",
+  "Katania", "Catania", "Palermo", "Wenecja", "Venice", "Bolonia", "Bologna", "Bari", "Sardynia", "Sardinia",
+]
+origin_keywords = ["Polska", "Poland", "Warszawa", "Warsaw", "Kraków", "Krakow", "Katowice",
+                   "Gdańsk", "Gdansk", "Wrocław", "Wroclaw", "Poznań", "Poznan"]
+business_keywords = ["business", "biznes"]
+error_fare_keywords = ["error fare", "błąd taryfowy", "błąd cenowy", "pomyłka", "mistake fare"]
+
+[[rss.feeds]]
+name = "Fly4free"
+url = "https://www.fly4free.pl/feed/"
+require_origin_keyword = false   # polski serwis — wszystko z Polski
+
+[[rss.feeds]]
+name = "Secret Flying"
+url = "https://www.secretflying.com/feed/"
+require_origin_keyword = true
+
+[[rss.feeds]]
+name = "Travel Dealz"
+url = "https://travel-dealz.com/feed/"
+require_origin_keyword = true

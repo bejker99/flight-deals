@@ -1,0 +1,271 @@
+"""Główna logika jednego uruchomienia (odpalane co godzinę przez GitHub Actions)."""
+from __future__ import annotations
+
+import html
+import logging
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from . import rss
+from .db import Database
+from .deals import LEVEL_ORDER, effective_price, find_deal, is_valid
+from .models import Deal
+from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name
+from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
+
+log = logging.getLogger(__name__)
+
+KEEP_PER_ROUTE = 20          # ile najtańszych ofert na kierunek+klasę zapisujemy w historii
+REALERT_AFTER_DAYS = 7       # po tylu dniach ta sama okazja może przyjść znowu
+WARNING_COOLDOWN_HOURS = 12
+
+
+class AuthError(RuntimeError):
+    pass
+
+
+# --- skan cen ----------------------------------------------------------------
+
+def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) -> tuple[list[Deal], list[str], int]:
+    today = now.date()
+    origins = list(cfg["origins"]["main"]) + list(cfg["origins"].get("secondary", []))
+    hist = cfg["history"]
+    deals: list[Deal] = []
+    errors: list[str] = []
+    found = 0
+    for gkey, group in cfg["groups"].items():
+        for dest in group["destinations"]:
+            for cabin in group["cabins"]:
+                fetch = client.economy_round_trips if cabin == "economy" else client.business_round_trips
+                offers = []
+                for origin in origins:
+                    try:
+                        offers += fetch(origin, dest, gkey)
+                    except TravelpayoutsError as exc:
+                        if "token" in str(exc):
+                            raise AuthError(str(exc)) from exc
+                        errors.append(f"{origin}-{dest} {cabin}: {exc}")
+                valid = [o for o in offers if is_valid(cfg, o, today)]
+                found += len(valid)
+                baseline = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+                if valid:
+                    ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
+                    db.add_observations(now, [(o, effective_price(cfg, o)) for o in ranked[:KEEP_PER_ROUTE]])
+                    db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
+                deal = find_deal(cfg, gkey, dest, cabin, valid, baseline)
+                if deal:
+                    deals.append(deal)
+    return deals, errors, found
+
+
+def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
+    key = f"{deal.offer.cabin}|{deal.offer.destination}"
+    row = db.conn.execute("SELECT level, price, ts FROM alerts WHERE key = ?", (key,)).fetchone()
+    if row is None:
+        return True
+    prev_level, prev_price, prev_ts = row
+    if now - datetime.fromisoformat(prev_ts) > timedelta(days=REALERT_AFTER_DAYS):
+        return True
+    if LEVEL_ORDER[deal.level] > LEVEL_ORDER.get(prev_level, 0):
+        return True
+    return deal.offer.price <= prev_price * (1 - cfg["notify"]["realert_drop"])
+
+
+def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime) -> list[Deal]:
+    sent = []
+    deals = sorted(deals, key=lambda d: (-LEVEL_ORDER[d.level], d.effective_price))
+    goods = []
+    for deal in deals:
+        if not should_alert(cfg, db, deal, now):
+            continue
+        if deal.level == "steal":
+            tg.send(format_deal(cfg, deal))
+            send_sms(cfg, db, sms, format_sms(cfg, deal), now)
+        else:
+            goods.append(deal)
+        db.record_alert(f"{deal.offer.cabin}|{deal.offer.destination}", deal.level, deal.offer.price, now)
+        sent.append(deal)
+    if goods:
+        tg.send(f"✈️ <b>Nowe okazje ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods))
+    return sent
+
+
+def send_sms(cfg: dict, db: Database, sms: SmsApi, text: str, now: datetime) -> None:
+    if not sms.enabled:
+        return
+    if db.sms_count(now.date()) >= cfg["notify"]["max_sms_per_day"]:
+        log.info("Limit SMS na dziś wyczerpany: %s", text)
+        return
+    try:
+        sms.send(text)
+        db.record_sms(now, text)
+    except Exception as exc:  # noqa: BLE001
+        log.error("SMS nie wysłany: %s", exc)
+
+
+# --- RSS -----------------------------------------------------------------------
+
+def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
+              session=None) -> tuple[int, list[str]]:
+    rss_cfg = cfg.get("rss", {})
+    errors, sent = [], 0
+    for feed in rss_cfg.get("feeds", []):
+        try:
+            items = rss.fetch(feed, session)
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"RSS {feed['name']}: {exc}")
+            continue
+        init_key = f"rss_init:{feed['name']}"
+        first_time = db.get(init_key) is None  # przy pierwszym odczycie nie zalewamy starymi wpisami
+        for item in items:
+            if db.rss_is_seen(item.guid):
+                continue
+            db.rss_mark_seen(item.guid, now)
+            if first_time:
+                continue
+            info = rss.classify_item(rss_cfg, feed, item)
+            if not info:
+                continue
+            tags = []
+            if info["error_fare"]:
+                tags.append("🚨 BŁĄD TARYFOWY")
+            if info["business"]:
+                tags.append("💺 biznes")
+            head = " · ".join(tags + [f"📰 {html.escape(item.feed)}"])
+            tg.send(f"{head}\n<b>{html.escape(item.title)}</b>\n{html.escape(item.link)}")
+            sent += 1
+            if info["error_fare"]:
+                send_sms(cfg, db, sms, f"BLAD TARYFOWY ({item.feed}): {item.title}"[:160], now)
+        db.set(init_key, now.isoformat(timespec="seconds"))
+    return sent, errors
+
+
+# --- podsumowania ------------------------------------------------------------------
+
+def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
+    today = now.date()
+    hist = cfg["history"]
+    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze dziś (w obie strony):"]
+    current_group = None
+    for dest, cabin, price, eff, origin_ap, depart, ret, grp in db.best_today(today):
+        if grp != current_group:
+            current_group = grp
+            lines.append(f"\n<b>{html.escape(cfg['groups'][grp]['name'])}</b>")
+        base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+        vs = f" (zwykle ~{base:.0f})" if base else ""
+        cab = " biznes" if cabin == "business" else ""
+        lines.append(
+            f"{html.escape(name(cfg, dest))}{cab}: {price:.0f} zł{vs} · {origin_ap} "
+            f"{depart[8:10]}.{depart[5:7]}–{ret[8:10]}.{ret[5:7]}"
+        )
+    runs = db.conn.execute(
+        "SELECT COUNT(*), SUM(ok) FROM runs WHERE kind = 'scan' AND ts >= ?", (today.isoformat(),)
+    ).fetchone()
+    lines.append(f"\nSkany dziś: {runs[1] or 0}/{runs[0] or 0} udane.")
+    if len(lines) == 2:
+        lines.insert(1, "Brak danych z dzisiejszych skanów.")
+    return "\n".join(lines)
+
+
+def write_status(cfg: dict, db: Database, path: Path, now: datetime, last_deals: list[Deal]) -> None:
+    today = now.date()
+    out = [
+        "# Status trackera lotów",
+        "",
+        f"- Ostatnie uruchomienie: {now:%Y-%m-%d %H:%M} (czas polski)",
+        f"- Ostatni skan cen: {db.get('last_scan', '—')}",
+        f"- Ostatni wynik skanu: {db.get('last_scan_info', '—')}",
+        "",
+        "## Najtańsze dziś",
+        "",
+        "| Kierunek | Klasa | Cena | Typowo | Skąd | Termin |",
+        "|---|---|---|---|---|---|",
+    ]
+    hist = cfg["history"]
+    for dest, cabin, price, eff, origin_ap, depart, ret, grp in db.best_today(today):
+        base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+        out.append(
+            f"| {name(cfg, dest)} | {CABIN_PL[cabin]} | {price:.0f} zł | "
+            f"{f'{base:.0f} zł' if base else '—'} | {origin_ap} | {depart} → {ret} |"
+        )
+    if last_deals:
+        out += ["", "## Okazje z ostatniego skanu", ""]
+        for d in last_deals:
+            o = d.offer
+            out.append(f"- **{d.level.upper()}** {name(cfg, o.destination)} ({CABIN_PL[o.cabin]}) "
+                       f"{o.price:.0f} zł, {o.origin_airport} {o.depart} → {o.ret} — {d.reason}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def warn(db: Database, tg: Telegram, text: str, now: datetime, kind: str) -> None:
+    """Ostrzeżenie o awarii — ten sam rodzaj nie częściej niż co kilka godzin."""
+    key = f"last_warning:{kind}"
+    last = db.get(key)
+    if last and now - datetime.fromisoformat(last) < timedelta(hours=WARNING_COOLDOWN_HOURS):
+        log.warning("(wyciszone) %s", text)
+        return
+    tg.send(f"⚠️ {html.escape(text)}")
+    db.set(key, now.isoformat(timespec="seconds"))
+
+
+# --- jedno uruchomienie ---------------------------------------------------------------
+
+def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
+        force_scan: bool = False) -> None:
+    tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
+    sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
+
+    first_run = db.get("hello_sent") is None
+    if first_run and tg.enabled:
+        tg.send("👋 Tracker lotów działa! Będę pisał, gdy trafi się okazja. "
+                "Codziennie wieczorem dostaniesz krótkie podsumowanie.")
+        db.set("hello_sent", now.isoformat(timespec="seconds"))
+
+    # 1) RSS — co uruchomienie
+    rss_sent, rss_errors = check_rss(cfg, db, tg, sms, now)
+    db.record_run(now, "rss", not rss_errors, f"wysłane: {rss_sent}; błędy: {len(rss_errors)}")
+    for e in rss_errors:
+        log.warning(e)
+    feeds = cfg.get("rss", {}).get("feeds", [])
+    if feeds and len(rss_errors) == len(feeds):
+        warn(db, tg, "Żaden kanał RSS nie odpowiada: " + "; ".join(rss_errors), now, "rss")
+
+    # 2) Skan cen — co `scan_every_hours`
+    last_scan = db.get("last_scan")
+    due = force_scan or not last_scan or (
+        now - datetime.fromisoformat(last_scan) >= timedelta(hours=cfg["scan_every_hours"]) - timedelta(minutes=20)
+    )
+    deals: list[Deal] = []
+    if due:
+        token = env.get("TRAVELPAYOUTS_TOKEN")
+        if not token:
+            warn(db, tg, "Brak sekretu TRAVELPAYOUTS_TOKEN — skan cen pominięty.", now, "token")
+        else:
+            client = TravelpayoutsClient(token, cfg.get("currency", "pln"))
+            try:
+                deals, errors, found = scan(cfg, db, client, now)
+            except AuthError as exc:
+                db.record_run(now, "scan", False, str(exc))
+                warn(db, tg, f"Travelpayouts odrzuca token: {exc}", now, "auth")
+            else:
+                info = f"zapytań: {client.requests_made}, ofert: {found}, okazji: {len(deals)}, błędów: {len(errors)}"
+                log.info("Skan: %s", info)
+                for e in errors[:20]:
+                    log.warning(e)
+                ok = found > 0
+                db.record_run(now, "scan", ok, info)
+                db.set("last_scan", now.isoformat(timespec="seconds"))
+                db.set("last_scan_info", info)
+                if not ok:
+                    warn(db, tg, f"Skan nie znalazł żadnych ofert ({info}). "
+                                 + ("Przykładowy błąd: " + errors[0] if errors else ""), now, "empty_scan")
+                dispatch(cfg, db, deals, tg, sms, now)
+                db.prune(now.date())
+
+    # 3) Codzienne podsumowanie
+    today = now.date().isoformat()
+    if now.hour >= cfg["notify"]["daily_summary_hour"] and db.get("summary_day") != today:
+        tg.send(daily_summary(cfg, db, now))
+        db.set("summary_day", today)
+
+    write_status(cfg, db, status_path, now, deals)
