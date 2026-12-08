@@ -1,7 +1,7 @@
 """Klient Travelpayouts / Aviasales Data API (ceny z cache wyszukiwań użytkowników Aviasales).
 
 Ekonomiczna: /aviasales/v3/prices_for_dates
-Biznes:      /v2/prices/latest z trip_class=1 (v3 nie obsługuje klasy)
+Biznes:      /aviasales/v3/get_latest_prices z trip_class=1 (prices_for_dates nie obsługuje klasy)
 
 API zwraca ceny z ostatnich dni, więc nie są to ceny "na żywo" — dlatego okazje
 warto potwierdzić (linki do Kiwi/Skyscanner/Google w powiadomieniu).
@@ -94,7 +94,7 @@ class TravelpayoutsClient:
 
     def business_round_trips(self, origin: str, destination: str, group: str) -> list[Offer]:
         payload = self._get(
-            "/v2/prices/latest",
+            "/aviasales/v3/get_latest_prices",
             {
                 "origin": origin,
                 "destination": destination,
