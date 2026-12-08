@@ -7,7 +7,7 @@ import pytest
 
 from flightdeals import app, rss
 from flightdeals.db import Database
-from flightdeals.deals import classify, effective_price, find_deal, is_valid
+from flightdeals.deals import baggage_text, classify, effective_price, find_deal, is_valid
 from flightdeals.models import Offer
 from flightdeals.notify import format_deal, format_sms
 from flightdeals.travelpayouts import parse_v2_latest, parse_v3
@@ -88,13 +88,17 @@ def test_baggage(cfg):
     from dataclasses import replace
     legacy = offer(2000)                                  # LO do Azji: bagaż w cenie
     lowcost = replace(offer(2000), airline="VJ")          # VietJet: +500
-    eu_legacy = offer(300, dest="BCN", group="europe")    # LO w Europie: +250
+    eu_legacy = offer(300, dest="BCN", group="europe")    # Europa: sam plecak, nic nie doliczamy
     eu_fr = replace(offer(300, dest="BCN", group="europe"), airline="FR")
     biz = offer(7000, cabin="business")
     assert effective_price(cfg, legacy) == 2000
     assert effective_price(cfg, lowcost) == 2500
-    assert effective_price(cfg, eu_legacy) == 550
-    assert effective_price(cfg, eu_fr) == 550
+    assert effective_price(cfg, eu_legacy) == 300
+    assert effective_price(cfg, eu_fr) == 300
+    assert "plecak pod siedzenie" in baggage_text(cfg, eu_fr) and "nic nie doliczam" in baggage_text(cfg, eu_legacy)
+    from flightdeals.deals import origin_penalty
+    assert origin_penalty(cfg, offer(300, dest="BCN", group="europe", origin="KRK")) == 100
+    assert origin_penalty({**cfg, "origin_penalty": {"BER": 350}}, offer(2000, origin="BER")) == 350
     assert effective_price(cfg, biz) == 7000
     d = find_deal(cfg, "asia", "TYO", "economy", [lowcost], None)
     assert d.level == "good" and "z bagażem ok. <b>2500 zł</b>" in format_deal(cfg, d)
@@ -353,10 +357,39 @@ def test_overview_and_summary(cfg, db):
     db.set_month_min("BKK", "economy", NOW, [("2027-02", 3500.0, 3000.0, "2027-02-02", "2027-02-12", "WAW")])
     db.set_month_min("TYO", "economy", NOW, [("2027-04", 3118.0, 3118.0, "2027-04-14", "2027-04-22", "WAW"),
                                              ("2027-06", 3195.0, 3195.0, "2027-06-01", "2027-06-09", "WAW")])
-    db.set_month_min("BCN", "economy", NOW, [("2027-03", 290.0, 140.0, "2027-03-02", "2027-03-07", "WAW")])
+    db.set_month_min("BCN", "economy", NOW, [("2027-03", 130.0, 130.0, "2027-03-02", "2027-03-07", "WAW")])
     ov = dashboard.overview(cfg, db)
     assert [r["dest"] for r in ov] == ["TYO", "BCN", "SEL", "BKK"]  # priorytet, potem najbliżej progu
     assert dashboard.gap_text(ov[0]) == "brakuje 518 zł (20%)" and "steal" in dashboard.gap_text(ov[1])
     text = app.daily_summary(cfg, db, NOW)
     assert "⭐ Priorytet" in text and "Tokio: <b>3118 zł</b>" in text and "najtaniej kwi" in text
     assert "(bilet 3000)" in text and "Najbliżej okazji" in text
+
+
+def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
+    # Tokio: z Polski 3100 (brak okazji), z Berlina 2000 + 350 dojazdu = 2350 → okazja, taniej o 750.
+    # Seul: z Polski 2000 (okazja), z Wilna 1900 + 300 = 2200 → poniżej progu, ale drożej niż z Polski → cisza.
+    fake = FakeClient({("WAW", "TYO", "economy"): 3100, ("BER", "TYO", "economy"): 2000,
+                       ("WAW", "SEL", "economy"): 2000, ("VNO", "SEL", "economy"): 1900})
+    monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
+    adb = Database(tmp_path / "abroad.db")
+    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": "t"}, NOW, tmp_path / "STATUS.md",
+            abroad_db=adb)
+    abroad_msgs = [m for m in sent if "🌍" in m]
+    assert len(abroad_msgs) == 1
+    m = abroad_msgs[0]
+    assert "Tokio" in m and "Seul" not in m and "z Berlina" in m
+    assert "doliczam ~350 zł za dojazd" in m and "taniej o 750 zł" in m
+    pl_msgs = [x for x in sent if "🌍" not in x and "Seul" in x]
+    assert pl_msgs and "Tokio" not in pl_msgs[0]  # z Polski: tylko Seul; Tokio z Berlina nie miesza się
+    assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
+    page = (tmp_path / "zagranica.html").read_text()
+    assert "Wylot z zagranicy" in page and "vs 🇵🇱" in page and "−750" in page and 'class="on"' in page
+    assert "Z zagranicy" in (tmp_path / "index.html").read_text()
+    text = app.daily_summary(cfg, db, NOW, (app.abroad_config(cfg), adb))
+    assert "🌍 Z zagranicy" in text and "Tokio z Berlina: <b>2350 zł</b> — taniej o 750 zł" in text
+    adb.close()

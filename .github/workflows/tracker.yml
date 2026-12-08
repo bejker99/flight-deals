@@ -89,7 +89,7 @@ jobs:
         if: always() && steps.load.outcome == 'success'
         run: |
           mkdir -p site
-          if [ -f data/index.html ]; then cp data/index.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+          if [ -f data/index.html ]; then cp data/*.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
 
       - uses: actions/upload-pages-artifact@v4
         if: always() && steps.site.outputs.ok == '1'

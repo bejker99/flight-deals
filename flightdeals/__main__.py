@@ -33,6 +33,7 @@ def main(argv: list[str]) -> int:
     data_dir = Path(os.environ.get("DATA_DIR", "data"))
     data_dir.mkdir(parents=True, exist_ok=True)
     db = Database(data_dir / "flightdeals.db")
+    adb = Database(data_dir / "flightdeals_abroad.db") if cfg.get("abroad", {}).get("enabled") else None
     now = datetime.now(TZ).replace(microsecond=0)
     env = dict(os.environ)
     try:
@@ -50,10 +51,12 @@ def main(argv: list[str]) -> int:
         if cmd not in ("run", "scan"):
             print(__doc__)
             return 2
-        run(cfg, db, env, now, data_dir / "STATUS.md", force_scan=(cmd == "scan"))
+        run(cfg, db, env, now, data_dir / "STATUS.md", force_scan=(cmd == "scan"), abroad_db=adb)
         return 0
     finally:
         db.close()
+        if adb is not None:
+            adb.close()
 
 
 if __name__ == "__main__":

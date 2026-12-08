@@ -49,6 +49,11 @@ def baggage_text(cfg: dict, offer: Offer) -> str:
     name = airline_name(offer.airline)
     if offer.cabin == "business":
         return "biznes: zwykle 2 bagaże rejestrowane (2×23–32 kg) + podręczny"
+    if cfg["groups"][offer.group].get("carry_on_only"):
+        if status == "lowcost":
+            return (f"{name or 'tania linia'}: plecak pod siedzenie (ok. 40×30×20 cm) w cenie — "
+                    "lecisz bez walizki, więc nic nie doliczam")
+        return "w cenie podręczny 7–8 kg (plecak się zmieści) — lecisz bez walizki, więc nic nie doliczam"
     if status == "included":
         return f"w cenie: zwykle 1 bagaż rejestrowany 23 kg + podręczny 7–8 kg (typowo u {name})"
     if status == "lowcost":
@@ -65,12 +70,24 @@ def bag_cost(cfg: dict, offer: Offer) -> float:
     return float(cfg["groups"][offer.group].get("bag_cost", 0))
 
 
-def effective_price(cfg: dict, offer: Offer) -> float:
-    """Cena do porównań: bilet + szacowany bagaż + "kara" za wylot spoza głównego lotniska."""
-    price = offer.price + bag_cost(cfg, offer)
+def origin_penalty(cfg: dict, offer: Offer) -> float:
+    """Dopłata "za dojazd": lotniska za granicą mają własny koszt, krajowe spoza Warszawy — z grupy."""
+    own = cfg.get("origin_penalty", {})
+    if offer.origin in own:
+        return float(own[offer.origin])
     if offer.origin not in cfg["origins"]["main"]:
-        price += float(cfg["groups"][offer.group].get("secondary_origin_penalty", 0))
-    return price
+        return float(cfg["groups"][offer.group].get("secondary_origin_penalty", 0))
+    return 0.0
+
+
+def effective_price(cfg: dict, offer: Offer) -> float:
+    """Cena do porównań: bilet + szacowany bagaż + dopłata za dojazd na lotnisko spoza Warszawy."""
+    return offer.price + bag_cost(cfg, offer) + origin_penalty(cfg, offer)
+
+
+def price_basis(cfg: dict, group: str) -> str:
+    """Jak opisać cenę "do oceny" w danej grupie."""
+    return "z plecakiem" if cfg["groups"][group].get("carry_on_only") else "z bagażem"
 
 
 def is_valid(cfg: dict, offer: Offer, today: date) -> bool:

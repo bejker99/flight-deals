@@ -9,7 +9,7 @@ import requests
 
 from . import links
 from .airlines import airline_name
-from .deals import bag_cost, baggage_status, baggage_text, is_combo
+from .deals import bag_cost, baggage_status, baggage_text, is_combo, origin_penalty
 from .db import Database
 from .models import Deal, Offer
 
@@ -128,6 +128,16 @@ def name(cfg: dict, code: str) -> str:
     return cfg.get("names", {}).get(code, code)
 
 
+# dopełniacz nazw lotnisk wylotu: "z Warszawy", "do Berlina"
+GENITIVE = {"WAW": "Warszawy", "WMI": "Warszawy-Modlina", "KRK": "Krakowa", "KTW": "Katowic", "GDN": "Gdańska",
+            "WRO": "Wrocławia", "POZ": "Poznania", "BER": "Berlina", "VNO": "Wilna", "PRG": "Pragi",
+            "VIE": "Wiednia"}
+
+
+def name_from(cfg: dict, code: str) -> str:
+    return GENITIVE.get(code) or name(cfg, code)
+
+
 def fmt_duration(minutes: int | None) -> str:
     if not minutes:
         return "?"
@@ -179,18 +189,29 @@ def _bag_line(cfg: dict, o: Offer) -> str:
 def format_deal(cfg: dict, deal: Deal) -> str:
     o = deal.offer
     icon = "🔥 <b>STEAL</b>" if deal.level == "steal" else "👀 Warte uwagi"
+    if cfg.get("_abroad"):
+        icon = "🌍 " + icon
     dest = html.escape(name(cfg, o.destination))
-    origin = html.escape(name(cfg, o.origin))
     lines = [
         f"{icon} · {dest} ({o.destination_airport}) · {CABIN_PL[o.cabin]}",
-        f"<b>{o.price:.0f} zł</b> w obie strony · z {origin} ({o.origin_airport})",
+        f"<b>{o.price:.0f} zł</b> w obie strony · z {html.escape(name_from(cfg, o.origin))} ({o.origin_airport})",
         f"📅 {o.depart:%d.%m} – {o.ret:%d.%m.%Y} ({o.stay_days} dni)",
         f"✈️ {html.escape(carrier_text(cfg, o))}",
     ]
     travel = travel_text(o)
     if travel:
         lines.append(f"⏱ {html.escape(travel)}")
-    lines += [_bag_line(cfg, o), f"💡 {html.escape(deal.reason)}"]
+    lines.append(_bag_line(cfg, o))
+    pen = origin_penalty(cfg, o)
+    if pen:
+        lines.append(f"🚆 doliczam ~{pen:.0f} zł za dojazd do {html.escape(name_from(cfg, o.origin))} i z powrotem → do oceny "
+                     f"<b>{deal.effective_price:.0f} zł</b>")
+    pl = cfg.get("_compare", {}).get((o.destination, o.cabin))
+    if pl is not None:
+        diff = pl - deal.effective_price
+        lines.append(f"🇵🇱 z Polski najlepiej {pl:.0f} zł → " +
+                     (f"<b>taniej o {diff:.0f} zł</b>" if diff > 0 else f"drożej o {-diff:.0f} zł"))
+    lines.append(f"💡 {html.escape(deal.reason)}")
     if deal.verification is not None:
         from .verify import summary_lines
         lines += [html.escape(x) for x in summary_lines(deal.verification, o.price)]

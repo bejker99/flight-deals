@@ -42,19 +42,18 @@ good = 7000
 name = "Hiszpania / Włochy"
 cabins = ["economy"]
 secondary_origin_penalty = 100
-bag_cost = 250                   # Ryanair/Wizz: bagaż rejestrowany w obie strony to zwykle 200-300 zł
-longhaul = false                 # w Europie najtańsze taryfy (także LOT/Lufthansa) zwykle są bez bagażu
+bag_cost = 0                     # do Europy latamy z samym plecakiem — walizki nie doliczamy
+carry_on_only = true             # mały bagaż pod siedzenie (ok. 40×30×20 cm) jest w cenie każdego biletu
+longhaul = false
 max_travel_hours = 10
 destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
                 "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
 
 [groups.europe.thresholds.economy]
-# UWAGA: progi liczone Z BAGAŻEM rejestrowanym (bilet + 250 zł).
-# Pierwszy skan (08.12.2026): Włochy najtaniej 134-207 zł za bilet (~385-460 z bagażem),
-# Hiszpania 158-282 zł (~410-530). To normalne ceny — progi kwotowe łapią tylko wyjątkowe
-# promocje, a resztę robią progi procentowe (po tygodniu zbierania historii).
-steal = 300     # bilet ~50 zł
-good = 360      # bilet ~110 zł
+# Sam bilet (z plecakiem) w obie strony. Skan z 08.12.2026: Włochy z Warszawy najtaniej 134-187 zł,
+# Hiszpania 187-282 zł, Kanary ~450-550 zł. Hiszpania i Kanary mają własne progi niżej (overrides).
+steal = 100     # Włochy
+good = 125
 
 # Ceny porównujemy "z bagażem rejestrowanym": jeśli bilet go prawdopodobnie nie obejmuje
 # (tania linia albo linia tradycyjna w grupie z legacy_bag_included = false), do oceny doliczamy
@@ -66,13 +65,39 @@ extra_full_bag = []    # dodatkowe linie z bagażem rejestrowanym w cenie na tra
 
 # Progi dla pojedynczych kierunków (nadpisują progi grupy).
 # Kanary są droższe (pierwszy skan: Teneryfa 446 zł, Gran Canaria 552 zł za bilet).
+# Hiszpania jest dalej niż Włochy — wyższe progi
+[overrides.BCN.economy]
+steal = 140
+good = 175
+
+[overrides.MAD.economy]
+steal = 140
+good = 175
+
+[overrides.AGP.economy]
+steal = 140
+good = 175
+
+[overrides.PMI.economy]
+steal = 140
+good = 175
+
+[overrides.ALC.economy]
+steal = 140
+good = 175
+
+[overrides.VLC.economy]
+steal = 140
+good = 175
+
+# Kanary: ok. 5 h lotu
 [overrides.TCI.economy]
-steal = 450
-good = 550
+steal = 300
+good = 380
 
 [overrides.LPA.economy]
-steal = 450
-good = 550
+steal = 300
+good = 380
 
 [names]
 BJS = "Pekin"
@@ -108,6 +133,23 @@ KTW = "Katowice"
 GDN = "Gdańsk"
 WRO = "Wrocław"
 POZ = "Poznań"
+BER = "Berlin"
+VNO = "Wilno"
+PRG = "Praga"
+VIE = "Wiedeń"
+
+# Wylot z lotnisk za granicą — osobna zakładka na dashboardzie, osobne alerty (z dopiskiem 🌍).
+# Do oceny doliczamy koszt dojazdu z Warszawy w obie strony (pociąg/autobus), a w Telegramie
+# i na dashboardzie widać porównanie z najtańszym wylotem z Polski.
+[abroad]
+enabled = true
+groups = ["asia"]
+
+[abroad.travel_cost]
+BER = 350       # Berlin: pociąg/Flixbus ~5,5 h
+VNO = 300       # Wilno: autobus ~8 h
+PRG = 450       # Praga: pociąg ~8,5 h
+VIE = 450       # Wiedeń: pociąg ~7,5 h
 
 [notify]
 dashboard_url = "https://bejker99.github.io/flight-deals/"           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany

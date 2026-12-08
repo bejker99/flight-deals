@@ -1,6 +1,7 @@
 """Główna logika jednego uruchomienia (odpalane co godzinę przez GitHub Actions)."""
 from __future__ import annotations
 
+import copy
 import html
 import logging
 from datetime import datetime, timedelta
@@ -10,7 +11,7 @@ from . import dashboard, rss
 from .db import Database
 from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid
 from .models import Deal, Offer
-from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name
+from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name, name_from
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
 from .verify import Verifier
 
@@ -124,7 +125,8 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     if goods:
         url = cfg["notify"].get("dashboard_url")
         footer = f'\n\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else ""
-        tg.send(f"✈️ <b>Nowe okazje ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods) + footer)
+        title = "🌍 <b>Z zagranicy: nowe okazje" if cfg.get("_abroad") else "✈️ <b>Nowe okazje"
+        tg.send(f"{title} ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods) + footer)
     return sent
 
 
@@ -194,7 +196,52 @@ def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
 
 # --- podsumowania ------------------------------------------------------------------
 
-def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
+def abroad_config(cfg: dict) -> dict | None:
+    """Konfiguracja "wylot z zagranicy": tylko wybrane grupy, lotniska z [abroad.travel_cost],
+    dojazd doliczany do oceny, bez SerpApi (oszczędzamy limit) i bez SMS."""
+    ab = cfg.get("abroad", {})
+    if not ab.get("enabled") or not ab.get("travel_cost"):
+        return None
+    c = copy.deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")})
+    c["groups"] = {k: v for k, v in cfg["groups"].items() if k in ab.get("groups", list(cfg["groups"]))}
+    c["origins"] = {"main": [], "secondary": list(ab["travel_cost"])}
+    c["origin_penalty"] = dict(ab["travel_cost"])
+    c["verify"] = {**cfg.get("verify", {}), "enabled": False}
+    url = cfg["notify"].get("dashboard_url")
+    if url:
+        c["notify"]["dashboard_url"] = url.rstrip("/") + "/" + dashboard.ABROAD_PAGE
+    c["_abroad"] = True
+    return c
+
+
+def poland_prices(cfg: dict, db: Database) -> dict:
+    """{(kierunek, klasa): najlepsza cena do oceny z Polski} — do porównań z wylotem z zagranicy."""
+    return {(r["dest"], r["cabin"]): r["eff"] for r in dashboard.overview(cfg, db)}
+
+
+def scan_abroad(cfg: dict, acfg: dict, db: Database, adb: Database, client: TravelpayoutsClient,
+                tg: Telegram, now: datetime) -> None:
+    before = client.requests_made
+    try:
+        deals, errors, found = scan(acfg, adb, client, now)
+    except AuthError as exc:
+        adb.record_run(now, "scan", False, str(exc))
+        return
+    info = (f"zapytań: {client.requests_made - before}, ofert: {found}, okazji: {len(deals)}, "
+            f"błędów: {len(errors)}")
+    log.info("Skan z zagranicy: %s", info)
+    adb.record_run(now, "scan", found > 0, info)
+    adb.set("last_scan", now.isoformat(timespec="seconds"))
+    adb.set("last_scan_info", info)
+    acfg["_compare"] = poland_prices(cfg, db)
+    # z zagranicy alarmujemy tylko, gdy po doliczeniu dojazdu wychodzi taniej niż z Polski
+    deals = [d for d in deals
+             if d.effective_price < acfg["_compare"].get((d.offer.destination, d.offer.cabin), float("inf"))]
+    dispatch(acfg, adb, deals, tg, SmsApi(None, None), now, None)
+    adb.prune(now.date())
+
+
+def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None = None) -> str:
     """Krótko: priorytet + 5 kierunków najbliżej okazji. Reszta na dashboardzie."""
     today = now.date()
     hist = cfg["history"]
@@ -221,6 +268,20 @@ def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
         lines += [line(r) for r in rest]
     if not ov:
         lines.append("Brak danych z ostatniego skanu.")
+    if abroad is not None:
+        acfg, adb = abroad
+        pl = poland_prices(cfg, db)
+        better = sorted(((r, pl[(r["dest"], r["cabin"])] - r["eff"]) for r in dashboard.overview(acfg, adb)
+                         if (r["dest"], r["cabin"]) in pl and r["eff"] < pl[(r["dest"], r["cabin"])]),
+                        key=lambda x: -x[1])[:3]
+        lines.append("\n<b>🌍 Z zagranicy</b> (z doliczonym dojazdem)")
+        if better:
+            for r, saving in better:
+                biz = " biznes" if r["cabin"] == "business" else ""
+                lines.append(f"{html.escape(name(acfg, r['dest']))}{biz} z {html.escape(name_from(acfg, r['origin']))}: "
+                             f"<b>{r['eff']:.0f} zł</b> — taniej o {saving:.0f} zł niż z Polski")
+        else:
+            lines.append("nic tańszego niż z Polski")
     runs = db.conn.execute(
         "SELECT COUNT(*), SUM(ok) FROM runs WHERE kind = 'scan' AND ts >= ?", (today.isoformat(),)
     ).fetchone()
@@ -276,7 +337,8 @@ def warn(db: Database, tg: Telegram, text: str, now: datetime, kind: str) -> Non
 # --- jedno uruchomienie ---------------------------------------------------------------
 
 def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
-        force_scan: bool = False) -> None:
+        force_scan: bool = False, abroad_db: Database | None = None) -> None:
+    acfg = abroad_config(cfg) if abroad_db is not None else None
     tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
     verifier = Verifier(env.get("SERPAPI_KEY"), cfg, db)
@@ -334,12 +396,16 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                 dispatch(cfg, db, deals, tg, sms, now, verifier)
                 verify_priority(cfg, db, verifier, now)
                 db.prune(now.date())
+                if acfg is not None:
+                    scan_abroad(cfg, acfg, db, abroad_db, client, tg, now)
 
     # 3) Codzienne podsumowanie
     today = now.date().isoformat()
     if now.hour >= cfg["notify"]["daily_summary_hour"] and db.get("summary_day") != today:
-        tg.send(daily_summary(cfg, db, now))
+        tg.send(daily_summary(cfg, db, now, (acfg, abroad_db) if acfg is not None else None))
         db.set("summary_day", today)
 
     write_status(cfg, db, status_path, now, deals)
     dashboard.write(cfg, db, status_path.parent / "index.html", now)
+    if acfg is not None:
+        dashboard.write(acfg, abroad_db, status_path.parent / dashboard.ABROAD_PAGE, now, poland_prices(cfg, db))
