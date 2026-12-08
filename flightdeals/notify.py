@@ -58,7 +58,12 @@ class Telegram:
                 self.db.set("telegram_chat_id", chat_id)
                 log.info("Zapamiętano czat Telegrama: %s", chat_id)
                 return chat_id
-        log.warning("Brak czatu z botem — napisz do bota /start na Telegramie.")
+        try:
+            bot = "@" + self._api("getMe")["result"]["username"]
+        except Exception:  # noqa: BLE001
+            bot = "swojego bota"
+        log.warning("Brak wiadomości do bota — otwórz %s (https://t.me/%s) i napisz /start.",
+                    bot, bot.lstrip("@"))
         return None
 
     def send(self, text: str) -> None:

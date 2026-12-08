@@ -52,6 +52,12 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
                     db.add_observations(now, [(o, effective_price(cfg, o)) for o in ranked[:KEEP_PER_ROUTE]])
                     db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
+                if valid:
+                    log.info("%s %-8s ofert: %4d (z %4d), najtaniej %.0f zł (efekt. %.0f)%s", dest, cabin,
+                             len(valid), len(offers), ranked[0].price, effective_price(cfg, ranked[0]),
+                             f", typowo {baseline:.0f}" if baseline else "")
+                else:
+                    log.info("%s %-8s brak ofert (surowych: %d)", dest, cabin, len(offers))
                 deal = find_deal(cfg, gkey, dest, cabin, valid, baseline)
                 if deal:
                     deals.append(deal)
