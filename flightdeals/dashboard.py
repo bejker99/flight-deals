@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import links
 from .db import Database
-from .deals import bag_cost, baggage_text, origin_penalty, price_basis, thresholds
+from .deals import bag_cost, baggage_text, effective_price, origin_penalty, price_basis, thresholds
 from .notify import carrier_text, name, name_from, travel_text
 from .verify import Verification, summary_lines
 
@@ -36,7 +36,7 @@ svg text{fill:var(--text-secondary);font-size:10px}
 .tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
 padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:9}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border)}
-th{color:var(--text-secondary);font-weight:500}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
+th{color:var(--text-secondary);font-weight:500}@media (max-width:480px){.pct{display:none}td,th{padding:6px 3px}}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:4px}
 .mo{border:1px solid var(--border);border-radius:6px;padding:2px 3px;text-align:center;font-size:11px;
 font-variant-numeric:tabular-nums;color:var(--text-secondary)}
@@ -148,7 +148,7 @@ def _months(rows: list[tuple], th: dict, basis: str = "z bagażem") -> str:
                f"{orig} {dep[8:10]}.{dep[5:7]}–{ret[8:10]}.{ret[5:7]}")
         cells.append(f'<div class="mo {cls.strip()}" title="{html.escape(tip)}">{MONTHS_PL[m - 1]}'
                      f'{"" if m != 1 else " " + str(y)[2:]}<b>{eff:.0f}</b></div>')
-    return ('<div class="kv">📆 Najtaniej wg miesiąca wylotu <span class="muted">({basis}, ramka = najtaniej)</span>'
+    return ('<div class="kv">📆 Najtaniej wg miesiąca wylotu <span class="muted">(' + basis + ', ramka = najtaniej)</span>'
             f'<div class="months">{"".join(cells)}</div></div>')
 
 
@@ -241,11 +241,11 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
         rows.append(f'<div class="verify"><div class="muted" style="font-size:12px">sprawdzone {when}{dates}</div>'
                     + "".join(f"<div>{html.escape(x)}</div>" for x in lines) + '</div>')
     if cheapest is not best and cheapest.price < best.price:
-        c_extra = bag_cost(cfg, cheapest)
+        c_eff = effective_price(cfg, cheapest)
         rows.append(
             f'<div class="kv muted">💸 Najtańszy sam bilet: <b>{cheapest.price:.0f} zł</b> — '
             f'{html.escape(carrier_text(cfg, cheapest))}, {cheapest.depart:%d.%m}–{cheapest.ret:%d.%m}'
-            + (f', z bagażem ≈ {cheapest.price + c_extra:.0f} zł' if c_extra else '') + '</div>')
+            + (f', do oceny ≈ {c_eff:.0f} zł' if c_eff != cheapest.price else '') + '</div>')
     rows.append(_months(db.month_min(dest, cabin), th, price_basis(cfg, gkey)))
     refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
     rows.append(_sparkline(series, refs) if len(series) >= 2 else
@@ -316,7 +316,8 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     ov = overview(cfg, db)
     if ov:
         out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańsza cena '
-                   'do oceny (Azja z bagażem, Europa z plecakiem, z dojazdem) z ostatniego skanu vs próg 👀. '
+                   + ('do oceny (z bagażem i dojazdem z Warszawy)' if abroad else
+                      'do oceny (Azja z bagażem, Europa z plecakiem, z dojazdem)') + ' z ostatniego skanu vs próg 👀. '
                    'Najbliżej okazji na górze.</div>')
 
         def ov_rows(rows):
@@ -324,9 +325,9 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
             for r in rows:
                 biz = " biznes" if r["cabin"] == "business" else ""
                 star = "⭐ " if r["prio"] else ""
-                frm = "" if r["origin"] in cfg["origins"]["main"] or r["origin"] in ("WMI", "WAW") else f' z {r["origin"]}'
+                frm = "" if r["origin"] in cfg["origins"]["main"] or r["origin"] in ("WMI", "WAW") else f'<br>z {r["origin"]}'
                 if r["gap"] is not None and r["gap"] > 0:
-                    gap = f'{r["gap"]:.0f}&nbsp;zł <span class="muted">{r["gap"] / r["good"]:.0%}</span>'
+                    gap = f'{r["gap"]:.0f}&nbsp;zł <span class="muted pct">{r["gap"] / r["good"]:.0%}</span>'
                 else:
                     gap = html.escape(gap_text(r))
                 vs = ""
@@ -347,10 +348,10 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
 
         head = ('<table><tr><th>Kierunek</th><th>Cena</th><th>Brakuje</th>'
                 + ('<th>vs 🇵🇱</th>' if compare is not None else '') + '<th>Kiedy</th></tr>')
-        out.append(head + ov_rows(ov[:10]) + '</table>')
+        out.append('<div style="overflow-x:auto">' + head + ov_rows(ov[:10]) + '</table></div>')
         if len(ov) > 10:
             out.append(f'<details><summary class="muted" style="padding:6px 0">Pokaż pozostałe ({len(ov) - 10})</summary>'
-                       + head + ov_rows(ov[10:]) + '</table></details>')
+                       + '<div style="overflow-x:auto">' + head + ov_rows(ov[10:]) + '</table></div></details>')
 
     def cards_for(pairs):
         return "".join(_card(cfg, db, g, d, c, alert_by_key, today, since) for g, d, c in pairs)

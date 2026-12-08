@@ -245,7 +245,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     """Krótko: priorytet + 5 kierunków najbliżej okazji. Reszta na dashboardzie."""
     today = now.date()
     hist = cfg["history"]
-    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — ceny w obie strony, z bagażem:"]
+    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — ceny w obie strony (Azja z bagażem, Europa z plecakiem):"]
     ov = dashboard.overview(cfg, db)
 
     def line(r):
