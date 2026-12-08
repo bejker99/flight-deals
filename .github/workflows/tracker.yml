@@ -2,7 +2,7 @@ name: Tracker lotów
 
 on:
   schedule:
-    - cron: "23 * * * *"   # co godzinę (RSS); skan cen sam pilnuje odstępu ~3 h
+            - cron: "17,47 * * * *"   # co 30 minut
   workflow_dispatch:
     inputs:
       mode:
