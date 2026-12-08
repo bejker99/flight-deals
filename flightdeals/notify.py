@@ -191,6 +191,9 @@ def format_deal(cfg: dict, deal: Deal) -> str:
     if travel:
         lines.append(f"⏱ {html.escape(travel)}")
     lines += [_bag_line(cfg, o), f"💡 {html.escape(deal.reason)}"]
+    if deal.verification is not None:
+        from .verify import summary_lines
+        lines += [html.escape(x) for x in summary_lines(deal.verification, o.price)]
     if deal.alternatives:
         alts = ", ".join(
             f"{a.depart:%d.%m}–{a.ret:%d.%m} {a.price:.0f} zł"

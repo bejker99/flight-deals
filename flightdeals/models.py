@@ -49,3 +49,4 @@ class Deal:
     baseline: float | None
     reason: str
     alternatives: list[Offer] = field(default_factory=list)
+    verification: object | None = None  # verify.Verification (Google Flights), jeśli sprawdzono

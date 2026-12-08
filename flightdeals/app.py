@@ -8,10 +8,11 @@ from pathlib import Path
 
 from . import dashboard, rss
 from .db import Database
-from .deals import LEVEL_ORDER, effective_price, find_deal, is_valid
+from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid
 from .models import Deal
 from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
+from .verify import Verifier
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,20 @@ def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
     return deal.offer.price <= prev_price * (1 - cfg["notify"]["realert_drop"])
 
 
-def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime) -> list[Deal]:
+def confirmed_steal(cfg: dict, deal: Deal) -> bool:
+    """Czy STEAL nadal jest STEAL po cenie z Google Flights (z bagażem i dopłatą za lotnisko)."""
+    v = deal.verification
+    if v is None:
+        return not (cfg.get("verify", {}).get("sms_requires_verification") and cfg.get("_verifier_enabled"))
+    if v.price is None:
+        return False
+    eff = deal.effective_price - deal.offer.price + v.price
+    level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline)
+    return level == "steal"
+
+
+def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
+             verifier: Verifier | None = None) -> list[Deal]:
     sent = []
     prio = cfg.get("priority", [])
     deals = sorted(deals, key=lambda d: (d.offer.destination not in prio, -LEVEL_ORDER[d.level], d.effective_price))
@@ -91,9 +105,12 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     for deal in deals:
         if not should_alert(cfg, db, deal, now):
             continue
+        if verifier is not None and verifier.enabled:
+            deal.verification = verifier.verify(deal.offer, now)
         if deal.level == "steal":
             tg.send(format_deal(cfg, deal))
-            send_sms(cfg, db, sms, format_sms(cfg, deal), now)
+            if confirmed_steal(cfg, deal):
+                send_sms(cfg, db, sms, format_sms(cfg, deal), now)
         else:
             goods.append(deal)
         db.record_alert(f"{deal.offer.cabin}|{deal.offer.destination}", deal.level, deal.offer.price, now)
@@ -103,6 +120,20 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         footer = f'\n\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else ""
         tg.send(f"✈️ <b>Nowe okazje ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods) + footer)
     return sent
+
+
+def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) -> None:
+    """Raz dziennie: sprawdź w Google Flights najlepszą ofertę dla kierunków priorytetowych (np. Tokio)."""
+    if not verifier.enabled or not cfg.get("verify", {}).get("priority_daily", True):
+        return
+    if db.get("priority_verify_day") == now.date().isoformat():
+        return
+    for dest in cfg.get("priority", []):
+        for cabin in ("economy", "business"):
+            offers = db.latest_offers(dest, cabin)
+            if offers:
+                verifier.verify(offers[0], now)
+    db.set("priority_verify_day", now.date().isoformat())
 
 
 def send_sms(cfg: dict, db: Database, sms: SmsApi, text: str, now: datetime) -> None:
@@ -244,6 +275,8 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         force_scan: bool = False) -> None:
     tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
+    verifier = Verifier(env.get("SERPAPI_KEY"), cfg, db)
+    cfg["_verifier_enabled"] = verifier.enabled
 
     if db.get("reset_alerts_v1") is None:
         # jednorazowo: alerty zapisane, zanim Telegram działał, nigdy nie zostały wysłane
@@ -294,7 +327,8 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                 if not ok:
                     warn(db, tg, f"Skan nie znalazł żadnych ofert ({info}). "
                                  + ("Przykładowy błąd: " + errors[0] if errors else ""), now, "empty_scan")
-                dispatch(cfg, db, deals, tg, sms, now)
+                dispatch(cfg, db, deals, tg, sms, now, verifier)
+                verify_priority(cfg, db, verifier, now)
                 db.prune(now.date())
 
     # 3) Codzienne podsumowanie

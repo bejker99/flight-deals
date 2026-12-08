@@ -9,6 +9,7 @@ from . import links
 from .db import Database
 from .deals import bag_cost, baggage_text, thresholds
 from .notify import carrier_text, name, travel_text
+from .verify import Verification, summary_lines
 
 CSS = """
 .viz-root{color-scheme:light;--surface-0:#f4f4f2;--surface-1:#fff;--border:#e2e2de;--text-primary:#191919;
@@ -28,7 +29,7 @@ h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:28px 0 10px}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 8px;
 border:1px solid currentColor}
 .chip.steal{color:var(--steal)}.chip.good{color:var(--good)}
-.kv{font-size:13.5px;margin-top:4px}.warn{color:var(--steal)}details summary{cursor:pointer}
+.kv{font-size:13.5px;margin-top:4px}.verify{font-size:13.5px;margin-top:8px;padding:8px 10px;border-radius:8px;background:var(--surface-0)}.warn{color:var(--steal)}details summary{cursor:pointer}
 .links{margin-top:6px}.links a{color:var(--series-1);text-decoration:none;margin-right:10px;font-size:13px}
 svg{display:block;width:100%;height:auto;margin-top:6px}
 svg text{fill:var(--text-secondary);font-size:10px}
@@ -106,6 +107,8 @@ tylko „płacą” za walizkę w ocenie. Karta pokazuje ofertę najlepszą <i>z
 (sam się przesiadasz, odbierasz i nadajesz bagaż). W klasie biznes źródło podaje tylko sprzedawcę (agencję).</li>
 <li><b>Czas</b> = czas samego lotu w każdą stronę i liczba przesiadek. Źródło nie podaje, ile trwa czekanie na przesiadce
 — sprawdzisz to w linkach (Google Flights pokazuje to najczytelniej).</li>
+<li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) są sprawdzane na żywo — aktualna cena,
+wszystkie linie, <b>czas każdej przesiadki</b> (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka). Szczegóły dotyczą lotu tam.</li>
 <li><b>Wykres</b>: najniższa cena (z bagażem) każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
 <li><b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""
@@ -148,6 +151,19 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     if travel:
         rows.append(f'<div class="kv">⏱ {html.escape(travel)}</div>')
     rows.append(f'<div class="kv">🧳 {html.escape(baggage_text(cfg, best))}</div>')
+    vrow = db.conn.execute(
+        "SELECT ts, key, data FROM verifications WHERE destination = ? AND cabin = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+        (dest, cabin, (today - timedelta(days=3)).isoformat())).fetchone()
+    if vrow:
+        v = Verification.from_json(vrow[2])
+        _, _, _, vdep, vret = vrow[1].split("|")
+        same = vrow[1] == best.key
+        cache_price = best.price if same else (v.price or best.price)
+        when = f"{vrow[0][8:10]}.{vrow[0][5:7]} {vrow[0][11:16]}"
+        dates = "" if same else f" · dla {vdep[8:10]}.{vdep[5:7]}–{vret[8:10]}.{vret[5:7]}"
+        lines = summary_lines(v, cache_price)
+        rows.append(f'<div class="verify"><div class="muted" style="font-size:12px">sprawdzone {when}{dates}</div>'
+                    + "".join(f"<div>{html.escape(x)}</div>" for x in lines) + '</div>')
     if cheapest is not best and cheapest.price < best.price:
         c_extra = bag_cost(cfg, cheapest)
         rows.append(

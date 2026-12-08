@@ -212,3 +212,89 @@ def test_dashboard_renders(cfg, db, tmp_path, monkeypatch):
     page = (tmp_path / "index.html").read_text()
     assert "Tokio" in page and "1700 zł" in page and "<svg" in page and "kiwi.com" in page
     assert page.count('class="card"') >= len(cfg["groups"]["asia"]["destinations"])
+
+
+SERP = {
+    "best_flights": [{
+        "flights": [{"airline": "Air China", "extensions": ["Average legroom"]},
+                    {"airline": "Air China", "extensions": []}],
+        "layovers": [{"duration": 135, "name": "Beijing Capital International Airport", "id": "PEK", "overnight": True}],
+        "total_duration": 845, "price": 3150, "extensions": ["Checked baggage for a fee"],
+    }],
+    "other_flights": [{"flights": [{"airline": "LOT"}], "layovers": [], "total_duration": 700, "price": 4100}],
+    "price_insights": {"lowest_price": 3150, "price_level": "low", "typical_price_range": [3300, 4800]},
+}
+
+
+def test_verify_parse_and_text():
+    from flightdeals.verify import parse, summary_lines
+    v = parse(SERP)
+    assert v.price == 3150 and v.airlines == ["Air China"] and v.layovers[0].code == "PEK"
+    text = "\n".join(summary_lines(v, 3133))
+    assert "potwierdzona" in text and "NISKA" in text and "2h 15m w PEK 🌙" in text and "14h 05m" in text
+    assert "Checked baggage for a fee" in text
+
+
+class FakeResp:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def json(self):
+        return self.payload
+
+
+class FakeSession:
+    def __init__(self, payload):
+        self.payload, self.calls = payload, 0
+
+    def get(self, *a, **k):
+        self.calls += 1
+        return FakeResp(self.payload)
+
+
+def test_verification_gates_sms_and_caches(cfg, db, monkeypatch):
+    from flightdeals.notify import SmsApi, Telegram
+    from flightdeals.verify import Verifier
+    sent, sms_sent = [], []
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    session = FakeSession(SERP)  # Google: 3150 zł -> to już nie STEAL (próg 2200)
+    verifier = Verifier("key", cfg, db, session)
+    cfg["_verifier_enabled"] = True
+    deal = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
+    app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi("x", "y"), NOW, verifier)
+    assert "Google Flights: 3150 zł (drożej o 1450 zł)" in sent[0]
+    assert sms_sent == []                       # nie potwierdzone -> bez SMS
+    # ponowne sprawdzenie tego samego lotu w ciągu cache_hours nie zużywa zapytania
+    verifier.verify(deal.offer, NOW + timedelta(hours=2))
+    assert session.calls == 1
+
+
+def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeypatch):
+    import copy
+    from flightdeals import dashboard
+    from flightdeals.notify import SmsApi, Telegram
+    from flightdeals.verify import Verifier
+    sms_sent = []
+    monkeypatch.setattr(Telegram, "send", lambda self, t: None)
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    cheap = copy.deepcopy(SERP)
+    cheap["best_flights"][0]["price"] = 1750
+    session = FakeSession(cheap)
+    verifier = Verifier("key", cfg, db, session)
+    cfg["_verifier_enabled"] = True
+    deal = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
+    app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi("x", "y"), NOW, verifier)
+    assert len(sms_sent) == 1
+
+    # priorytet: raz dziennie
+    db.add_observations(NOW, [(offer(3133, d0=date(2027, 4, 15)), 3133)])
+    app.verify_priority(cfg, db, verifier, NOW)
+    app.verify_priority(cfg, db, verifier, NOW + timedelta(hours=3))
+    assert session.calls == 2
+    page = dashboard.render(cfg, db, NOW)
+    assert "Google Flights" in page and "w PEK" in page

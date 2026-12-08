@@ -60,6 +60,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           SMSAPI_TOKEN: ${{ secrets.SMSAPI_TOKEN }}
           SMS_TO: ${{ secrets.SMS_TO }}
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
         run: python -m flightdeals "${{ inputs.mode || 'run' }}"
 
       - name: Zapisz dane

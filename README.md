@@ -1,56 +1,78 @@
 # flight-deals ✈️
 
-Prywatny tracker okazji lotniczych. Co godzinę (GitHub Actions, za darmo):
+Prywatny tracker okazji lotniczych z Polski do Azji (Chiny, Tajlandia, Korea, Japonia, Wietnam) oraz do Hiszpanii i Włoch.
 
-- **RSS**: sprawdza Fly4free, Secret Flying i Travel Dealz, filtruje po Twoich kierunkach i wyłapuje błędne taryfy oraz klasę biznes.
-- **Skan cen** (co ~3 h): Travelpayouts/Aviasales, kalendarze cen z WAW i innych polskich lotnisk do Azji, Hiszpanii i Włoch, pobyt 5–14 dni, klasa ekonomiczna + biznes (Azja).
-- **Ocena**: porównuje z progami z `config.toml` i z historią („typowa najniższa cena” = mediana dziennych minimów z 60 dni).
-- **Powiadomienia**:
-  - 🔥 STEAL: Telegram + SMS,
-  - 👀 Warte uwagi: Telegram,
-  - 📊 podsumowanie dnia na Telegramie po 20:00.
-- **Status**: plik `STATUS.md` na gałęzi `data` (najtańsze ceny dnia, ostatnie okazje).
+📈 **Dashboard:** https://bejker99.github.io/flight-deals/
+🤖 **Powiadomienia:** bot na Telegramie (+ opcjonalnie SMS)
 
-## Konfiguracja (jednorazowo, wszystko da się z telefonu)
+## Jak to działa
 
-### 1. Travelpayouts (ceny)
-1. Załóż konto na travelpayouts.com.
-2. Dołącz do programu **Aviasales**.
-3. W panelu: Profile → **API token**. Skopiuj go.
-
-### 2. Bot na Telegramie (powiadomienia)
-1. Na Telegramie napisz do **@BotFather** → `/newbot` → podaj dowolną nazwę. Dostaniesz **token**.
-2. Otwórz swojego nowego bota i napisz mu `/start`. Dzięki temu bot wie, do kogo pisać.
-
-### 3. Sekrety w GitHubie
-Repo → **Settings → Secrets and variables → Actions → New repository secret**:
-
-| Nazwa | Wartość | Wymagane |
+| Co | Jak często | Skąd |
 |---|---|---|
-| `TRAVELPAYOUTS_TOKEN` | token z Travelpayouts | tak |
-| `TELEGRAM_BOT_TOKEN` | token od BotFathera | tak |
-| `SMSAPI_TOKEN` | token OAuth z smsapi.pl | do SMS |
-| `SMS_TO` | Twój numer, np. `48600123456` | do SMS |
-| `TELEGRAM_CHAT_ID` | ID czatu (zwykle niepotrzebne, wykrywane samo) | nie |
+| Ceny lotów w obie strony (ekonomiczna + biznes do Azji) | co ~3 h | Travelpayouts / Aviasales: ceny znalezione przez ich użytkowników w ostatnich ~48 h |
+| Okazje z serwisów (Fly4free, Travel Dealz – biznes) | co godzinę | RSS |
+| Potwierdzenie okazji: aktualna cena, przesiadki, linie | przy każdej okazji + codziennie Tokio | Google Flights przez SerpApi |
+| Podsumowanie dnia | codziennie po 20:00 | Telegram |
+| Dashboard | po każdym uruchomieniu | GitHub Pages |
 
-### 4. Start
-Repo → **Actions → Tracker lotów → Run workflow**:
-- `test`: wiadomość testowa na Telegram (i SMS), sprawdza połączenie,
-- `scan`: wymusza skan cen od razu,
+**Lotniska:**
+- WAW (Chopin + Modlin) jako główne,
+- KRK, KTW, GDN, WRO, POZ z dopłatą „za dojazd” (300 zł Azja / 100 zł Europa) przy ocenie.
+
+**Pobyt:** 5–14 dni, wylot za 3–300 dni.
+
+### Ocena okazji
+Każdą ofertę liczymy „do oceny” = **bilet + szacowany bagaż + dopłata za lotnisko spoza Warszawy**. Taką cenę porównujemy z:
+- **progami kwotowymi** w `config.toml`:
+  - Azja eko: 🔥 ≤ 2200 / 👀 ≤ 2600,
+  - Azja biznes: ≤ 5500 / ≤ 7000,
+  - Europa: ≤ 300 / ≤ 360,
+  - Kanary: ≤ 450 / ≤ 550,
+- **historią**: 🔥 co najmniej 35% albo 👀 co najmniej 20% taniej niż typowo (mediana dziennych minimów z 60 dni). Działa po tygodniu zbierania danych.
+
+Ta sama okazja nie wraca, chyba że stanieje o 5% albo minie tydzień. Kierunki z `priority` (Tokio) są zawsze na górze.
+
+### Bagaż
+To typowe zasady najtańszej taryfy danej linii (`flightdeals/airlines.py`), nie dane konkretnej rezerwacji:
+- **w cenie**: linie z bagażem 23 kg w ekonomicznej na długich trasach (Air China, Qatar, Emirates, LOT, Turkish…),
+- **tania linia**: tylko mały bagaż pod siedzenie, doliczamy `bag_cost` (500 zł Azja / 250 zł Europa, w obie strony),
+- **taryfa Light/Basic** (Lufthansa, Finnair, SAS, KLM…, a w Europie wszystkie): zwykle bez walizki, doliczamy `bag_cost`.
+
+### Ograniczenia źródła cen
+- Podaje linię tylko **pierwszego odcinka**. Ryanair/Wizz w locie do Azji oznacza bilety łączone (dashboard ostrzega).
+- W klasie biznes podaje tylko sprzedawcę (agencję), a nie linię.
+- Czas to **sam czas lotu**, bez czekania na przesiadkach. Prawdziwe przesiadki pokazuje dopiero sprawdzenie w Google Flights.
+
+### Powiadomienia
+- **Telegram**:
+  - 🔥 każdy STEAL osobno,
+  - 👀 „warte uwagi” zbiorczo,
+  - 📰 wpisy z RSS,
+  - 📊 podsumowanie dnia,
+  - ⚠️ awarie źródeł.
+
+  Każda okazja zawiera cenę, daty, przewoźnika, czas lotu, bagaż, powód oceny, wynik z Google Flights i linki (Kiwi, Skyscanner, Google Flights).
+- **SMS**: tylko STEAL (potwierdzony w Google, jeśli SerpApi jest skonfigurowane) i błędy taryfowe, maks. 3 dziennie.
+
+## Konfiguracja
+
+Sekrety: repo → **Settings → Secrets and variables → Actions**:
+
+| Nazwa | Skąd | Do czego |
+|---|---|---|
+| `TRAVELPAYOUTS_TOKEN` | travelpayouts.com → Profile → API token | ceny (wymagane) |
+| `TELEGRAM_BOT_TOKEN` | @BotFather | powiadomienia (wymagane) |
+| `SERPAPI_KEY` | serpapi.com → darmowe konto → Your Private API Key | potwierdzanie w Google Flights (250 zapytań/mies. za darmo) |
+| `SMSAPI_TOKEN`, `SMS_TO` | smsapi.pl → token OAuth; numer `48…` | SMS |
+
+Wszystko inne (kierunki, progi, bagaż, priorytety, limity) jest w **`config.toml`**.
+
+Ręczne uruchomienie: **Actions → Tracker lotów → Run workflow**:
+- `test`: wiadomość testowa,
+- `scan`: skan cen teraz,
 - `run`: zwykłe uruchomienie.
 
-Potem wszystko dzieje się samo, co godzinę.
-
-## Dostosowanie
-Wszystko jest w **`config.toml`**: lotniska, kierunki, progi cenowe (STEAL / warte uwagi), długość pobytu, limit SMS. Plik da się edytować w aplikacji GitHub albo przez Claude.
-
-## Jak to działa i ograniczenia
-- Ceny z Travelpayouts to **cache wyszukiwań z ostatnich dni**, a nie ceny na żywo. W powiadomieniu są linki do Kiwi, Skyscannera i Google Flights z wpisanymi datami, żeby od razu sprawdzić aktualną cenę.
-- Przez pierwszy tydzień nie ma jeszcze historii, więc działają tylko progi kwotowe z `config.toml`.
-- Klasa biznes w darmowych danych bywa uboga. Dużo okazji w biznesie przyjdzie z RSS.
-- **Bagaż**: ceny porównujemy „z bagażem rejestrowanym”. Gdy bilet prawdopodobnie go nie obejmuje (tania linia, a w Europie także najtańsze taryfy linii tradycyjnych), do oceny doliczamy szacunek (`bag_cost`: 500 zł Azja / 250 zł Europa, w obie strony). W powiadomieniu widać cenę biletu i cenę z bagażem. To heurystyka na podstawie linii lotniczej, a nie dane o konkretnej taryfie.
-- Do ceny z lotniska innego niż Warszawa doliczana jest „kara” za dojazd (300 zł Azja / 100 zł Europa), żeby nie zgłaszać okazji tylko o grosze tańszych.
-- Historia cen jest na gałęzi `data` (zawsze 1 commit, nadpisywany).
+Historia cen jest na gałęzi `data` (`flightdeals.db`, `STATUS.md`).
 
 ## Lokalnie
 ```bash

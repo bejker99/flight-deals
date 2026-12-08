@@ -116,6 +116,16 @@ max_sms_per_day = 3         # bezpiecznik na koszty i spam
 realert_drop = 0.05         # tę samą ofertę zgłaszamy ponownie tylko, gdy stanieje o >= 5%
 alternatives_per_deal = 2   # ile innych terminów dopisać do jednej oferty
 
+[verify]
+# Potwierdzanie w Google Flights przez SerpApi (wymaga sekretu SERPAPI_KEY; darmowy plan = 250 zapytań/mies.).
+# Sprawdzamy tylko okazje przed wysłaniem + raz dziennie najlepszą ofertę dla kierunków z `priority`.
+enabled = true
+max_per_day = 7
+max_per_month = 230
+cache_hours = 20          # ten sam lot nie jest sprawdzany ponownie przez tyle godzin
+priority_daily = true     # codziennie sprawdzaj najlepszą ofertę do Tokio (i innych z priority)
+sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi cenę (jeśli SerpApi skonfigurowane)
+
 [rss]
 # Serwisy z okazjami. Wpis przechodzi filtr, jeśli wspomina któryś z naszych kierunków
 # (a dla zagranicznych serwisów — także polskie miasto/Polskę).
