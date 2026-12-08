@@ -320,9 +320,11 @@ def format_deal(cfg: dict, deal: Deal) -> str:
         lines.append(f"🇵🇱 z Polski najtaniej {pl:.0f} zł → " +
                      (f"<b>taniej o {diff:.0f} zł</b>" if diff > 0 else f"drożej o {-diff:.0f} zł"))
     lines.append(f"💡 {html.escape(deal.reason)}")
-    if deal.verification is not None:
+    v = deal.verification
+    lines += [html.escape(x) for x in price_lines(o, v, short=True)]
+    if v is not None and v.price is not None:
         from .verify import summary_lines
-        lines += [html.escape(x) for x in summary_lines(deal.verification, o.price)]
+        lines += [html.escape(x) for x in summary_lines(v, o.price)[1:]]  # linie, godziny przesiadek, ocena ceny
     if deal.alternatives:
         alts = ", ".join(
             f"{a.depart:%d.%m}–{a.ret:%d.%m} {a.price:.0f} zł"
@@ -331,14 +333,48 @@ def format_deal(cfg: dict, deal: Deal) -> str:
             for a in deal.alternatives
         )
         lines.append(f"📆 Inne terminy: {html.escape(alts)}")
-    first = (f'<a href="{html.escape(o.link)}">▶ Ta oferta (Aviasales)</a> · porównaj: ' if o.link else "Porównaj: ")
+    g_price = f" {v.price:.0f} zł" if v is not None and v.price is not None else ""
     lines.append(
-        first +
-        f'<a href="{html.escape(links.google_flights(o))}">Google Flights</a> · '
+        f'<a href="{html.escape(links.aviasales(o))}">▶ Aviasales {o.price:.0f} zł</a> · '
+        f'<a href="{html.escape(links.google_flights(o))}">Google Flights{g_price}</a> · bez ceny: '
         f'<a href="{html.escape(links.kiwi(o))}">Kiwi</a> · '
         f'<a href="{html.escape(links.skyscanner(o))}">Skyscanner</a>'
     )
     return "\n".join(lines)
+
+
+GOOGLE_GAP = 0.30  # Google drożej o >= 30% → tańsza cena ze źródła prawdopodobnie już nieaktualna
+
+
+def google_gap(o: Offer, v) -> float | None:
+    """O ile (ułamek) Google Flights jest drożej niż cena ze źródła; None, gdy nie sprawdzano."""
+    if v is None or getattr(v, "price", None) is None or not o.price:
+        return None
+    return v.price / o.price - 1
+
+
+def price_lines(o: Offer, v, short: bool = False) -> list[str]:
+    """Ceny dla tych dat według źródeł (bez HTML). `v` — sprawdzenie w Google Flights dla tej oferty albo None."""
+    seller = f", sprzedawca {o.seller}" if o.seller else ""
+    lines = [f"💰 Aviasales: {o.price:.0f} zł{seller} — z wyszukiwań do ~48 h wstecz"
+             + ("" if o.link else " (link otwiera wyszukiwanie tych dat)")]
+    if v is None:
+        if not short:
+            lines.append("🔎 Google Flights: nie sprawdzano (sprawdzam tylko 🔥 i codziennie Tokio)")
+    elif v.price is None:
+        lines.append("🔎 Google Flights: brak lotów dla tych dat — oferta mogła zniknąć")
+    else:
+        d = v.price - o.price
+        cmp = ("ta sama cena" if abs(d) < 0.03 * o.price
+               else f"drożej o {d:.0f} zł" if d > 0 else f"taniej o {-d:.0f} zł")
+        when = f", sprawdzone {v.ts[8:10]}.{v.ts[5:7]} {v.ts[11:16]}" if getattr(v, "ts", "") else ""
+        lines.append(f"🔎 Google Flights: {v.price:.0f} zł na żywo ({cmp}{when})")
+        gap = google_gap(o, v)
+        if gap is not None and gap >= GOOGLE_GAP:
+            lines.append(f"⚠️ Google pokazuje o {gap:.0%} więcej — cena {o.price:.0f} zł prawdopodobnie już nieaktualna")
+    if not short:
+        lines.append("🔗 Kiwi, Skyscanner: cen nie pobieram — przyciski tylko wyszukują te daty")
+    return lines
 
 
 FRESHNESS_NOTE = "ℹ️ Ceny pochodzą z wyszukiwań z ostatnich ~48 h — przed zakupem sprawdź w linku."

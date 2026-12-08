@@ -12,7 +12,7 @@ from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     too_long_for_steal, typical_price)
 from .models import Deal, Offer
-from .notify import (CABIN_PL, FRESHNESS_NOTE, SmsApi, Telegram, ascii_text, format_deal, format_sms, name,
+from .notify import (CABIN_PL, FRESHNESS_NOTE, GOOGLE_GAP, SmsApi, google_gap, Telegram, ascii_text, format_deal, format_sms, name,
                      name_from)
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
 from .verify import Verifier
@@ -137,6 +137,17 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
     return level == "steal"
 
 
+def apply_verification(cfg: dict, deal: Deal) -> None:
+    """STEAL, którego Google Flights nie potwierdza (tam wyraźnie drożej) → tylko 👀 z wyjaśnieniem."""
+    v = deal.verification
+    if deal.level != "steal" or v is None or v.price is None:
+        return
+    gap = google_gap(deal.offer, v)
+    if gap is not None and gap >= GOOGLE_GAP and not confirmed_steal(cfg, deal):
+        deal.level = "good"
+        deal.reason += f" — ale Google Flights pokazuje teraz {v.price:.0f} zł, więc STEAL niepotwierdzony"
+
+
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
              verifier: Verifier | None = None) -> list[Deal]:
     """Wysyła nowe okazje. Okazję zapisujemy jako wysłaną dopiero, gdy wiadomość faktycznie doszła."""
@@ -152,10 +163,19 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             log.info("Okazja (niewysłana): %s %s %.0f zł — %s", deal.level, deal.offer.destination,
                      deal.offer.price, deal.reason)
         return []
+    use_google = verifier is not None and verifier.enabled
+    if use_google:  # STEAL już sprawdzony w Google (ostatnie ~20 h): ocena jak po sprawdzeniu — bez nowych zapytań
+        for deal in deals:
+            if deal.level == "steal":
+                cached = verifier.cached(deal.offer, verifier.cfg.get("cache_hours", 20), now)
+                if cached is not None:
+                    deal.verification = cached
+                    apply_verification(cfg, deal)
     new = [d for d in deals if should_alert(cfg, db, d, now)]
     for deal in new:  # limit Google Flights tylko na STEAL (od SMS-a zależy, czy cena się potwierdza)
-        if deal.level == "steal" and verifier is not None and verifier.enabled:
+        if deal.level == "steal" and use_google and deal.verification is None:
             deal.verification = verifier.verify(deal.offer, now)
+            apply_verification(cfg, deal)
 
     def record(deal: Deal) -> None:
         db.record_alert(f"{deal.offer.cabin}|{deal.offer.destination}", deal.level, deal.offer.price, now)
@@ -200,7 +220,15 @@ def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) 
     for dest in cfg.get("priority", []):
         for cabin in cfg.get("verify", {}).get("priority_daily_cabins", ["economy"]):
             offers = db.latest_offers(dest, cabin)
-            if offers and verifier.verify(offers[0], now) is None and verifier.over_budget:
+            if not offers:
+                continue
+            gkey = next((g for g, grp in cfg["groups"].items() if dest in grp["destinations"]), None)
+            hist = cfg["history"]
+            deal = gkey and find_deal(cfg, gkey, dest, cabin, offers,
+                                      db.baseline(dest, cabin, now.date(), hist["window_days"], hist["min_days"]),
+                                      typical_price(cfg, db, dest, cabin, now.date()))
+            target = deal.offer if deal else offers[0]  # ta sama oferta, którą pokazuje karta i alert
+            if verifier.verify(target, now) is None and verifier.over_budget:
                 done = False  # limit — spróbujemy w następnym przebiegu (brak wyników w Google to też odpowiedź)
     if done:
         db.set("priority_verify_day", now.date().isoformat())

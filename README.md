@@ -67,6 +67,8 @@ To typowe zasady najtańszej taryfy danej linii (`flightdeals/airlines.py`), nie
 
   Pierwsza linia (widać ją na ekranie blokady) ma cenę, skąd, daty i najważniejsze haczyki: „⚠️ bez walizki, bilety łączone, 32 h w podróży”. Dalej: trasa, bagaż, tańsza opcja z walizką / z Warszawy, powód oceny, wynik z Google Flights i linki (Aviasales, Google Flights, Kiwi, Skyscanner).
   Spadek oceny (np. STEAL zniknął, została tańsza, ale długa 👀) nie daje nowego alertu.
+- **Ceny według źródeł** (w alercie i na karcie): 💰 Aviasales (cena ze źródła + sprzedawca; w biznesie link otwiera wyszukiwanie tych dat w klasie biznes), 🔎 Google Flights na żywo (gdy sprawdzone). Gdy Google jest droższy o ≥ 30%, pojawia się ⚠️, a STEAL spada do 👀 „niepotwierdzony” (bez SMS-a). Cen z Kiwi i Skyscannera nie pobieramy — te przyciski tylko wyszukują te daty.
+- **Strona**: ⭐ Tokio → 🔥 okazje teraz → 📊 jak daleko do okazji (5 kierunków, reszta po kliknięciu) → pozostałe kierunki. Przycisk 🌙/☀️ zmienia motyw.
 - **SMS**: tylko STEAL (potwierdzony w Google, jeśli SerpApi jest skonfigurowane) i błędy taryfowe, maks. 3 dziennie.
 
 ## Konfiguracja

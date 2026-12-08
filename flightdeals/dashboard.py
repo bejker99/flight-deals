@@ -10,7 +10,7 @@ from .db import Database
 from .deals import LEVEL_ORDER, baggage_text, classify, find_deal, from_elsewhere, no_checked_bag, thresholds, typical_price
 from .models import Offer
 from .route import day
-from .notify import carrier_text, name, name_from, price_diff, route_lines, via_home
+from .notify import carrier_text, name, name_from, price_diff, price_lines, route_lines, via_home
 from .verify import Verification, summary_lines
 
 # ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
@@ -137,8 +137,10 @@ def _sparkline(series: list[tuple[str, float]], refs: list[tuple[float, str]]) -
 HOWTO = """<details class="card" style="margin-top:24px"><summary><b>Jak czytać ten dashboard</b></summary>
 <ul class="muted" style="padding-left:18px;margin:8px 0 0">
 <li><b>Cena</b> = najtańszy bilet w obie strony dla 1 osoby (pobyt {stay}). Pochodzi z wyszukiwań innych osób
-z ostatnich ~48 h, więc mogła się zmienić — przed zakupem sprawdź w linku. <b>▶ Ta oferta</b> otwiera dokładnie ten bilet,
-pozostałe linki szukają tych samych dat w innych wyszukiwarkach.</li>
+z ostatnich ~48 h, więc mogła się zmienić — przed zakupem sprawdź w linku. <b>💰 Ceny dla tych dat</b> pokazują, co wiem z każdego źródła:
+<b>▶ Aviasales</b> otwiera ten bilet (w biznesie: wyszukiwanie tych dat — szukaj podanego sprzedawcy),
+<b>Google</b> — cena na żywo, jeśli sprawdzałem (⚠️ gdy wyraźnie drożej: tańsza cena pewnie zniknęła).
+Kiwi i Skyscanner tylko wyszukują te daty — ich cen nie pobieram, mogą być inne (inni sprzedawcy i opłaty).</li>
 <li><b>Z progami porównuję sam bilet</b> — nic nie doliczam. Decyzja jest Twoja; przy ofercie widzisz:
 <b>🧳 bez walizki</b> = najtańsza taryfa prawdopodobnie nie ma bagażu rejestrowanego (do Azji zwykle +{bag_asia} zł
 w obie strony; do Europy lecisz z plecakiem, więc tego nie oznaczam), <b>📍 wylot z …</b> = nie z Warszawy.
@@ -283,9 +285,12 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
         flag = '<span class="muted">plecak w cenie</span>'
     else:
         flag = '<span class="muted">walizka w cenie</span>'
-    vrow = db.conn.execute(
+    recent = (today - timedelta(days=3)).isoformat()
+    vrow = (db.conn.execute(  # najpierw sprawdzenie właśnie tej oferty, inaczej najnowsze dla kierunku
+        "SELECT ts, key, data FROM verifications WHERE key = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
+        (best.key, recent)).fetchone() or db.conn.execute(
         "SELECT ts, key, data FROM verifications WHERE destination = ? AND cabin = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
-        (dest, cabin, (today - timedelta(days=3)).isoformat())).fetchone()
+        (dest, cabin, recent)).fetchone())
     vobj = Verification.from_json(vrow[2]) if vrow else None
     v_same = vobj if vrow and vrow[1] == best.key else None  # linia z Google tylko dla tych samych dat
     e = html.escape
@@ -310,15 +315,19 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
         rows.append(f'<div class="kv">🇵🇱 z Polski najtaniej {pl:.0f} zł → '
                     + (f'<b style="color:var(--good)">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł')
                     + '</div>')
-    if vrow:
+    # ceny dla tych dat według źródeł (+ szczegóły z Google, jeśli sprawdzono właśnie tę ofertę)
+    plines = price_lines(best, v_same, short=True)  # Kiwi/Skyscanner i „nie sprawdzano” — wyjaśnione w pomocy
+    details = summary_lines(v_same, best.price)[1:] if v_same is not None and v_same.price is not None else []
+    rows.append('<div class="verify"><div class="muted" style="font-size:12px">Ceny dla tych dat</div>'
+                + "".join(f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in plines)
+                + "".join(f'<div class="muted">{e(x)}</div>' for x in details) + '</div>')
+    if vrow and v_same is None:  # Google sprawdzał inne daty (np. wczorajszą najtańszą)
         _, _, _, vdep, vret = vrow[1].split("|")
-        same = vrow[1] == best.key
-        cache_price = best.price if same else (vobj.price or best.price)
         when = f"{vrow[0][8:10]}.{vrow[0][5:7]} {vrow[0][11:16]}"
-        dates = "" if same else f" · dla {vdep[8:10]}.{vdep[5:7]}–{vret[8:10]}.{vret[5:7]}"
-        lines = summary_lines(vobj, cache_price)
-        rows.append(f'<div class="verify"><div class="muted" style="font-size:12px">sprawdzone {when}{dates}</div>'
-                    + "".join(f"<div>{e(x)}</div>" for x in lines) + '</div>')
+        lines = summary_lines(vobj, vobj.price or best.price)
+        rows.append(f'<div class="verify"><div class="muted" style="font-size:12px">Google Flights, sprawdzone {when} '
+                    f'dla innych dat: {vdep[8:10]}.{vdep[5:7]}–{vret[8:10]}.{vret[5:7]}</div>'
+                    + "".join(f"<div>{e(x)}</div>" for x in lines[:1]) + '</div>')
     # do porównania: ile kosztuje wersja "bez kompromisów"
     if best is not offers[0]:
         o0 = offers[0]
@@ -357,12 +366,11 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     if typical:
         typ += f" · okazja tylko ≥ {cfg['history']['typical_min_drop']:.0%} poniżej typowej"
     rows.append(f'<div class="muted" style="font-size:12px;margin-top:4px">Progi: {e(ref_note)}{typ}</div>')
-    btns = []
-    if best.link:
-        btns.append(f'<a class="primary" href="{e(best.link)}">▶ Ta oferta</a>')
-    btns += [f'<a href="{e(links.google_flights(best))}">Google Flights</a>',
-             f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
-             f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
+    g_price = f" {v_same.price:.0f} zł" if v_same is not None and v_same.price is not None else ""
+    btns = [f'<a class="primary" href="{e(links.aviasales(best))}">▶ Aviasales {best.price:.0f} zł</a>',
+            f'<a href="{e(links.google_flights(best))}">Google{g_price}</a>',
+            f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
+            f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
     rows.append(f'<div class="links">{"".join(btns)}</div>')
     return f'<div class="card" id="{cid}">' + "".join(rows) + '</div>'
 
@@ -432,10 +440,23 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
 
     ov = overview(cfg, db, today)
     order = {(r["dest"], r["cabin"]): i for i, r in enumerate(ov)}
+
+    def price_of(r):
+        a = r.get("alt_deal")
+        return a.price if a is not None else r["eff"]
+
+    def cheaper_at_home(r):  # strona "z zagranicy": z Polski taniej → to nie okazja (i alertu nie będzie)
+        pl = compare.get((r["dest"], r["cabin"])) if compare is not None else None
+        return pl is not None and price_of(r) >= pl
+
+    def is_hit(r):
+        return r["level"] is not None and not cheaper_at_home(r)
+
+    rank = []  # tabela "jak daleko do okazji" — trafia na stronę pod okazjami
     if ov:
-        out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańszy bilet '
-                   'na każdym kierunku vs próg 👀 warte uwagi. Najbliżej okazji na górze; dotknij wiersza, '
-                   'żeby zobaczyć szczegóły.</div>')
+        rank.append('<h2>📊 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańszy bilet '
+                    'na każdym kierunku vs próg 👀 warte uwagi. Najbliżej okazji na górze; dotknij wiersza, '
+                    'żeby zobaczyć szczegóły.</div>')
 
         def ov_rows(rows):
             res = []
@@ -447,10 +468,8 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
                 biz = " biznes" if r["cabin"] == "business" else ""
                 star = "⭐ " if r["prio"] else ""
                 frm = "" if r["origin"] in ("WMI", "WAW") else f'<br>z {html.escape(r["origin"])}'
-                hit = r["level"] is not None
-                pl_price = compare.get((r["dest"], r["cabin"])) if compare is not None else None
-                if hit and pl_price is not None and r["eff"] >= pl_price:
-                    hit = False  # z zagranicy, a z Polski taniej — to nie okazja (i alertu nie będzie)
+                hit = is_hit(r)
+                if r["level"] is not None and not hit:
                     gap = '<span class="muted">z 🇵🇱 taniej</span>'
                 elif hit:
                     gap = "🔥 steal" if r["level"] == "steal" else "👀 okazja"
@@ -479,34 +498,48 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
             return "".join(res)
 
         head = '<table><tr><th>Kierunek</th><th>Cena</th><th>Brakuje</th><th>Kiedy</th></tr>'
-        out.append('<div style="overflow-x:auto">' + head + ov_rows(ov[:10]) + '</table></div>')
-        if len(ov) > 10:
-            out.append(f'<details><summary class="muted" style="padding:6px 0">Pokaż pozostałe ({len(ov) - 10})</summary>'
-                       + '<div style="overflow-x:auto">' + head + ov_rows(ov[10:]) + '</table></div></details>')
+        rank.append('<div style="overflow-x:auto">' + head + ov_rows(ov[:5]) + '</table></div>')
+        if len(ov) > 5:
+            rank.append(f'<details><summary class="muted" style="padding:6px 0">Pokaż wszystkie ({len(ov)})</summary>'
+                        + '<div style="overflow-x:auto">' + head + ov_rows(ov[5:]) + '</table></div></details>')
 
+    sent_html = []
     if recent_alerts:
-        out.append('<h2>Wysłane okazje (7 dni)</h2>')
-        out.append('<table><tr><th>Kiedy</th><th>Kierunek</th><th>Cena</th><th>Ocena</th></tr>')
+        sent_html.append('<h2>Wysłane okazje (7 dni)</h2>')
+        sent_html.append('<table><tr><th>Kiedy</th><th>Kierunek</th><th>Cena</th><th>Ocena</th></tr>')
         for key, lvl, price, ts in sorted(recent_alerts, key=lambda r: r[0].split("|", 1)[1] not in prio):
             cabin, dest = key.split("|", 1)
             chip = "🔥 STEAL" if lvl == "steal" else "👀 Warte uwagi"
             biz = " (biznes)" if cabin == "business" else ""
-            out.append(f'<tr><td>{ts[8:10]}.{ts[5:7]} {ts[11:16]}</td>'
+            sent_html.append(f'<tr><td>{ts[8:10]}.{ts[5:7]} {ts[11:16]}</td>'
                        f'<td><a class="rowlink" href="#{card_id(dest, cabin)}">{html.escape(name(cfg, dest))}{biz}</a></td>'
                        f'<td>{price:.0f}&nbsp;zł</td><td><span class="chip {lvl}">{chip}</span></td></tr>')
-        out.append('</table>')
+        sent_html.append('</table>')
 
     def cards_for(pairs):
         pairs = sorted(pairs, key=lambda p: order.get((p[1], p[2]), 999))  # najbliżej okazji pierwsze
         return "".join(_card(cfg, db, g, d, c, alert_by_key, today, since, compare) for g, d, c in pairs)
 
     all_pairs = [(g, d, c) for g, grp in cfg["groups"].items() for d in grp["destinations"] for c in grp["cabins"]]
+    # układ: ⭐ priorytet → okazje teraz → tabela "jak daleko" → wysłane → pozostałe kierunki
     top = [p for p in all_pairs if p[1] in prio]
     if top:
         out.append(f'<h2>⭐ Priorytet</h2><div class="grid">{cards_for(top)}</div>')
+    hits = [(r["group"], r["dest"], r["cabin"]) for r in ov if not r["prio"] and is_hit(r)]
+    if hits:
+        out.append(f'<h2>🔥 Okazje teraz</h2><div class="grid">{cards_for(hits)}</div>')
+    elif ov:
+        near = next((r for r in ov if not r["prio"] and r["gap"] is not None and r["gap"] > 0), None)
+        hint = (f' Najbliżej: <b>{html.escape(name(cfg, near["dest"]))}'
+                f'{" biznes" if near["cabin"] == "business" else ""}</b>, brakuje {near["gap"]:.0f} zł.') if near else ""
+        out.append(f'<h2>🔥 Okazje teraz</h2><div class="muted">Teraz brak okazji.{hint}</div>')
+    out += rank
+    out += sent_html
     for gkey, group in cfg["groups"].items():
-        pairs = [p for p in all_pairs if p[0] == gkey and p[1] not in prio]
-        out.append(f'<h2>{html.escape(group["name"])}</h2><div class="grid">{cards_for(pairs)}</div>')
+        pairs = [p for p in all_pairs if p[0] == gkey and p[1] not in prio and p not in hits]
+        if pairs:
+            label = f"{group['name']} — pozostałe kierunki" if hits else group["name"]
+            out.append(f'<h2>{html.escape(label)}</h2><div class="grid">{cards_for(pairs)}</div>')
 
     out.append(HOWTO.format(stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
                             google=google, max_h=max_h,

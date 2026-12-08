@@ -220,7 +220,9 @@ def test_dashboard_renders(cfg, db, tmp_path, monkeypatch):
     app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "STATUS.md")
     page = (tmp_path / "index.html").read_text()
     assert "Tokio" in page and "1700 zł" in page and "kiwi.com" in page and "id=\"c-TYO-economy\"" in page
-    assert page.index("Jak daleko do okazji") < page.index("Priorytet") < page.index("Jak czytać")
+    # układ: ⭐ priorytet → okazje teraz → tabela "jak daleko" → pozostałe → pomoc
+    assert page.index("Priorytet") < page.index("Okazje teraz") < page.index("Jak daleko do okazji") < page.index("Jak czytać")
+    assert "💰 Aviasales" in page and "Kiwi i Skyscanner tylko wyszukują" in page
     assert page.count('class="card"') >= len(cfg["groups"]["asia"]["destinations"])
 
 
@@ -275,8 +277,14 @@ def test_verification_gates_sms_and_caches(cfg, db, monkeypatch):
     cfg["_verifier_enabled"] = True
     deal = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
     app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi("x", "y"), NOW, verifier)
-    assert "Google Flights: 3150 zł (drożej o 1450 zł)" in sent[0]
+    assert "Google Flights: 3150 zł na żywo (drożej o 1450 zł" in sent[0] and "o 85% więcej" in sent[0]
+    assert "STEAL niepotwierdzony" in sent[0] and "Nowe okazje" in sent[0]   # spada do 👀
     assert sms_sent == []                       # nie potwierdzone -> bez SMS
+    # kolejny skan: ta sama oferta znowu wygląda na STEAL, ale Google (z pamięci) mówi swoje — bez nowego alertu
+    sent.clear()
+    again = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
+    app.dispatch(cfg, db, [again], Telegram("t", "1", db), SmsApi("x", "y"), NOW + timedelta(minutes=30), verifier)
+    assert sent == [] and session.calls == 1
     # ponowne sprawdzenie tego samego lotu w ciągu cache_hours nie zużywa zapytania
     verifier.verify(deal.offer, NOW + timedelta(hours=2))
     assert session.calls == 1
@@ -659,3 +667,16 @@ def test_google_gets_airports_not_city_codes(cfg, db):
     biz = offer(7580, cabin="business")              # w biznesie źródło podaje tylko miasto: TYO
     assert v.verify(biz, NOW) is None and not v.over_budget
     assert seen[0]["arrival_id"] == "NRT,HND" and seen[0]["departure_id"] == "WAW"
+
+
+
+def test_business_link_and_google_gap(cfg):
+    from flightdeals import links
+    from flightdeals.notify import price_lines
+    from flightdeals.verify import Verification
+    biz = offer(7615, dest="HKT", cabin="business", d0=date(2027, 2, 27), stay=12)
+    assert links.aviasales(biz) == "https://www.aviasales.com/search/WAW2702HKT1103c1?currency=pln"
+    v = Verification(price=15289.0)
+    text = "\n".join(price_lines(biz, v))
+    assert "Google Flights: 15289 zł na żywo (drożej o 7674 zł" in text and "o 101% więcej" in text
+    assert "⚠️" not in "\n".join(price_lines(biz, Verification(price=7800.0)))   # +2% — w porządku
