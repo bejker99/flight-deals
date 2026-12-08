@@ -81,6 +81,12 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     sent = []
     deals = sorted(deals, key=lambda d: (-LEVEL_ORDER[d.level], d.effective_price))
     goods = []
+    if not tg.enabled:
+        # bez Telegrama nic nie wysyłamy — i nie zapamiętujemy, żeby okazje przyszły, gdy go podłączysz
+        for deal in deals:
+            log.info("Okazja (niewysłana): %s %s %.0f zł — %s", deal.level, deal.offer.destination,
+                     deal.offer.price, deal.reason)
+        return []
     for deal in deals:
         if not should_alert(cfg, db, deal, now):
             continue
@@ -184,16 +190,18 @@ def write_status(cfg: dict, db: Database, path: Path, now: datetime, last_deals:
         "",
         "## Najtańsze dziś",
         "",
-        "| Kierunek | Klasa | Cena | Typowo | Skąd | Termin |",
-        "|---|---|---|---|---|---|",
+        "| Kierunek | Klasa | Bilet | Do oceny* | Typowo* | Skąd | Termin |",
+        "|---|---|---|---|---|---|---|",
     ]
     hist = cfg["history"]
     for dest, cabin, price, eff, origin_ap, depart, ret, grp in db.best_today(today):
         base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
         out.append(
-            f"| {name(cfg, dest)} | {CABIN_PL[cabin]} | {price:.0f} zł | "
+            f"| {name(cfg, dest)} | {CABIN_PL[cabin]} | {price:.0f} zł | {eff:.0f} zł | "
             f"{f'{base:.0f} zł' if base else '—'} | {origin_ap} | {depart} → {ret} |"
         )
+    out += ["", "\\* „Do oceny” = bilet + szacowany bagaż + ewentualna dopłata za lotnisko spoza Warszawy. "
+                "„Typowo” = mediana najniższych cen z ostatnich 60 dni (pojawi się po tygodniu)."]
     if last_deals:
         out += ["", "## Okazje z ostatniego skanu", ""]
         for d in last_deals:
@@ -220,6 +228,11 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         force_scan: bool = False) -> None:
     tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
+
+    if db.get("reset_alerts_v1") is None:
+        # jednorazowo: alerty zapisane, zanim Telegram działał, nigdy nie zostały wysłane
+        db.conn.execute("DELETE FROM alerts")
+        db.set("reset_alerts_v1", now.isoformat(timespec="seconds"))
 
     first_run = db.get("hello_sent") is None
     if first_run and tg.enabled:

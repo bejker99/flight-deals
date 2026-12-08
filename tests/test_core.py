@@ -167,10 +167,11 @@ class FakeClient:
 def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     sent, sms_sent = [], []
     monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t))
+    monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "send", lambda self, t: sms_sent.append(t))
     monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
-    fake = FakeClient({("WAW", "TYO", "economy"): 1700, ("WAW", "BKK", "business"): 7500,
+    fake = FakeClient({("WAW", "TYO", "economy"): 1700, ("WAW", "BKK", "business"): 6800,
                        ("WAW", "BCN", "economy"): 600})
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
     env = {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": ""}
@@ -179,7 +180,7 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     app.run(cfg, db, env, NOW, status)
     text = "\n".join(sent)
     assert "Tokio" in text and "STEAL" in text
-    assert "Bangkok" in text and "biznes" in text      # 7500 < 8000 -> warte uwagi
+    assert "Bangkok" in text and "biznes" in text      # 6800 < 7000 -> warte uwagi
     assert "Barcelona" not in text                      # 600 zł to nie okazja
     assert len(sms_sent) == 1
     assert "Tokio" in status.read_text()
@@ -188,6 +189,15 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     sent.clear()
     app.run(cfg, db, env, NOW + timedelta(hours=1), status)
     assert sent == []
+
     # wieczorem: podsumowanie dnia
     app.run(cfg, db, env, NOW.replace(hour=20, minute=30), status)
     assert any("Podsumowanie" in s for s in sent)
+
+
+def test_no_alerts_recorded_without_telegram(cfg, db, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
+    fake = FakeClient({("WAW", "TYO", "economy"): 1700})
+    monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
+    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "S.md")
+    assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0

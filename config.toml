@@ -32,8 +32,9 @@ steal = 2200    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
 good = 2600     # zawsze WARTE UWAGI, jeśli cena <= tyle
 
 [groups.asia.thresholds.business]
-steal = 6000
-good = 8000
+# pierwszy skan (08.12.2026): najtaniej Tokio 7580, Phuket 7587, Bangkok 8001
+steal = 5500
+good = 7000
 
 [groups.europe]
 name = "Hiszpania / Włochy"
@@ -45,8 +46,12 @@ destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
                 "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
 
 [groups.europe.thresholds.economy]
-steal = 500     # UWAGA: progi liczone Z BAGAŻEM rejestrowanym (np. bilet 250 + bagaż 250)
-good = 650
+# UWAGA: progi liczone Z BAGAŻEM rejestrowanym (bilet + 250 zł).
+# Pierwszy skan (08.12.2026): Włochy najtaniej 134-207 zł za bilet (~385-460 z bagażem),
+# Hiszpania 158-282 zł (~410-530). To normalne ceny — progi kwotowe łapią tylko wyjątkowe
+# promocje, a resztę robią progi procentowe (po tygodniu zbierania historii).
+steal = 300     # bilet ~50 zł
+good = 360      # bilet ~110 zł
 
 # Ceny porównujemy "z bagażem rejestrowanym": jeśli bilet go prawdopodobnie nie obejmuje
 # (tania linia albo linia tradycyjna w grupie z legacy_bag_included = false), do oceny doliczamy
@@ -58,10 +63,15 @@ lowcost_airlines = [
   "ZE", "BX", "9C", "HO", "IT", "G9", "3L", "XY", "F3", "J9", "OV", "6E", "SL", "DD", "VZ",
 ]
 
-# Progi dla pojedynczych kierunków (nadpisują progi grupy). Przykład:
-# [overrides.TYO.economy]
-# steal = 2000
-# good = 2700
+# Progi dla pojedynczych kierunków (nadpisują progi grupy).
+# Kanary są droższe (pierwszy skan: Teneryfa 446 zł, Gran Canaria 552 zł za bilet).
+[overrides.TCI.economy]
+steal = 450
+good = 550
+
+[overrides.LPA.economy]
+steal = 450
+good = 550
 
 [names]
 BJS = "Pekin"
