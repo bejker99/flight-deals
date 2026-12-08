@@ -128,12 +128,22 @@ def parse(payload: dict) -> Verification | None:
     return v
 
 
+# kody miast (np. w klasie biznes źródło podaje tylko miasto) → lotniska, bo Google Flights nie zna "TYO"
+CITY_AIRPORTS = {"TYO": "NRT,HND", "OSA": "KIX,ITM", "SEL": "ICN,GMP", "BJS": "PEK,PKX", "SHA": "PVG,SHA",
+                 "MIL": "MXP,LIN,BGY", "ROM": "FCO,CIA", "TCI": "TFS,TFN"}
+
+
+def google_airports(code: str) -> str:
+    return CITY_AIRPORTS.get(code, code)
+
+
 class Verifier:
     def __init__(self, api_key: str | None, cfg: dict, db: Database, session: requests.Session | None = None):
         self.key = api_key
         self.cfg = cfg.get("verify", {})
         self.db = db
         self.session = session or requests.Session()
+        self.over_budget = False  # ostatnie verify() pominięte przez limit (a nie: Google nic nie znalazł)
 
     @property
     def enabled(self) -> bool:
@@ -159,6 +169,7 @@ class Verifier:
         return Verification.from_json(row[1])
 
     def verify(self, offer: Offer, now: datetime) -> Verification | None:
+        self.over_budget = False
         if not self.enabled:
             return None
         hit = self.cached(offer, self.cfg.get("cache_hours", 20), now)
@@ -166,11 +177,12 @@ class Verifier:
             return hit
         if not self._budget_ok(now):
             log.info("Limit zapytań do Google Flights wyczerpany — pomijam %s", offer.key)
+            self.over_budget = True
             return None
         params = {
             "engine": "google_flights",
-            "departure_id": offer.origin_airport,
-            "arrival_id": offer.destination_airport,
+            "departure_id": google_airports(offer.origin_airport),
+            "arrival_id": google_airports(offer.destination_airport),
             "outbound_date": offer.depart.isoformat(),
             "return_date": offer.ret.isoformat(),
             "type": 1,

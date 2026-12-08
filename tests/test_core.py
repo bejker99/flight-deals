@@ -641,3 +641,21 @@ def test_telegram_partial_send_and_retry_after(db, monkeypatch):
     text = "\n\n".join(["x" * 3000] * 3)
     assert tg.send(text) is True          # pierwsza część doszła → nie wysyłamy całości ponownie
     assert len(calls) == 4                # 1, 2 (429), 2 ponownie, 3 (błąd)
+
+
+def test_google_gets_airports_not_city_codes(cfg, db):
+    from flightdeals.verify import Verifier
+    seen = []
+
+    class S:
+        def get(self, url, params, timeout):
+            seen.append(params)
+
+            class R:
+                def json(self_inner):
+                    return {"error": "Google Flights hasn't returned any results for this query."}
+            return R()
+    v = Verifier("k", cfg, db, session=S())
+    biz = offer(7580, cabin="business")              # w biznesie źródło podaje tylko miasto: TYO
+    assert v.verify(biz, NOW) is None and not v.over_budget
+    assert seen[0]["arrival_id"] == "NRT,HND" and seen[0]["departure_id"] == "WAW"

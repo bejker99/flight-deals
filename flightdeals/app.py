@@ -200,8 +200,8 @@ def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) 
     for dest in cfg.get("priority", []):
         for cabin in cfg.get("verify", {}).get("priority_daily_cabins", ["economy"]):
             offers = db.latest_offers(dest, cabin)
-            if offers and verifier.verify(offers[0], now) is None:
-                done = False  # limit albo błąd — spróbujemy w następnym przebiegu
+            if offers and verifier.verify(offers[0], now) is None and verifier.over_budget:
+                done = False  # limit — spróbujemy w następnym przebiegu (brak wyników w Google to też odpowiedź)
     if done:
         db.set("priority_verify_day", now.date().isoformat())
 
