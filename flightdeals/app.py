@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import dashboard, rss
 from .db import Database
-from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid
+from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag
 from .models import Deal, Offer
 from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name, name_from
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
@@ -52,14 +52,20 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 baseline = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
                 if valid:
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
-                    db.add_observations(now, [(o, effective_price(cfg, o)) for o in ranked[:KEEP_PER_ROUTE]])
+                    keep = ranked[:KEEP_PER_ROUTE]
+                    # plus najtańsza z walizką w cenie i najtańsza z Warszawy — do porównań na dashboardzie
+                    for pick in (lambda o: not no_checked_bag(cfg, o), lambda o: o.origin in cfg["origins"]["main"]):
+                        extra = next((o for o in ranked if pick(o)), None)
+                        if extra is not None and extra not in keep:
+                            keep.append(extra)
+                    db.add_observations(now, [(o, effective_price(cfg, o)) for o in keep])
                     db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
                 by_month: dict[str, Offer] = {}
                 for o in sorted(valid, key=lambda o: effective_price(cfg, o)):  # pierwsza w miesiącu = najtańsza
                     by_month.setdefault(o.depart.strftime("%Y-%m"), o)
                 db.set_month_min(dest, cabin, now, [  # pusty skan czyści stare dane
                     (m, effective_price(cfg, o), o.price, o.depart.isoformat(), o.ret.isoformat(),
-                     o.origin_airport) for m, o in sorted(by_month.items())])
+                     o.origin_airport, int(no_checked_bag(cfg, o))) for m, o in sorted(by_month.items())])
                 if valid:
                     log.info("%s %-8s ofert: %4d (z %4d), najtaniej %.0f zł (efekt. %.0f)%s", dest, cabin,
                              len(valid), len(offers), ranked[0].price, effective_price(cfg, ranked[0]),
@@ -86,7 +92,7 @@ def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
 
 
 def confirmed_steal(cfg: dict, deal: Deal) -> bool:
-    """Czy STEAL nadal jest STEAL po cenie z Google Flights (z bagażem i dopłatą za lotnisko)."""
+    """Czy STEAL nadal jest STEAL po aktualnej cenie z Google Flights."""
     v = deal.verification
     if v is None:
         return not (cfg.get("verify", {}).get("sms_requires_verification") and cfg.get("_verifier_enabled"))
@@ -200,15 +206,14 @@ def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
 # --- podsumowania ------------------------------------------------------------------
 
 def abroad_config(cfg: dict) -> dict | None:
-    """Konfiguracja "wylot z zagranicy": tylko wybrane grupy, lotniska z [abroad.travel_cost],
-    dojazd doliczany do oceny, bez SerpApi (oszczędzamy limit) i bez SMS."""
+    """Konfiguracja "wylot z zagranicy": tylko wybrane grupy i lotniska z [abroad],
+    bez SerpApi (oszczędzamy limit) i bez SMS."""
     ab = cfg.get("abroad", {})
-    if not ab.get("enabled") or not ab.get("travel_cost"):
+    if not ab.get("enabled") or not ab.get("airports"):
         return None
     c = copy.deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")})
     c["groups"] = {k: v for k, v in cfg["groups"].items() if k in ab.get("groups", list(cfg["groups"]))}
-    c["origins"] = {"main": [], "secondary": list(ab["travel_cost"])}
-    c["origin_penalty"] = dict(ab["travel_cost"])
+    c["origins"] = {"main": [], "secondary": list(ab["airports"])}
     c["verify"] = {**cfg.get("verify", {}), "enabled": False}
     url = cfg["notify"].get("dashboard_url")
     if url:
@@ -219,7 +224,7 @@ def abroad_config(cfg: dict) -> dict | None:
 
 
 def poland_prices(cfg: dict, db: Database) -> dict:
-    """{(kierunek, klasa): najlepsza cena do oceny z Polski} — do porównań z wylotem z zagranicy."""
+    """{(kierunek, klasa): najtańszy bilet z Polski} — do porównań z wylotem z zagranicy."""
     return {(r["dest"], r["cabin"]): r["eff"] for r in dashboard.overview(cfg, db)}
 
 
@@ -238,7 +243,7 @@ def scan_abroad(cfg: dict, acfg: dict, db: Database, adb: Database, client: Trav
     adb.set("last_scan", now.isoformat(timespec="seconds"))
     adb.set("last_scan_info", info)
     acfg["_compare"] = poland_prices(cfg, db)
-    # z zagranicy alarmujemy tylko, gdy po doliczeniu dojazdu wychodzi taniej niż z Polski
+    # z zagranicy alarmujemy tylko, gdy bilet jest tańszy niż najtańszy z Polski
     deals = [d for d in deals
              if d.effective_price < acfg["_compare"].get((d.offer.destination, d.offer.cabin), float("inf"))]
     dispatch(acfg, adb, deals, tg, SmsApi(None, None), now, None)
@@ -249,13 +254,13 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     """Krótko: priorytet + 5 kierunków najbliżej okazji. Reszta na dashboardzie."""
     today = now.date()
     hist = cfg["history"]
-    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — ceny w obie strony (Azja z bagażem, Europa z plecakiem):"]
+    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze bilety w obie strony:"]
     ov = dashboard.overview(cfg, db)
 
     def line(r):
         biz = " biznes" if r["cabin"] == "business" else ""
         base = db.baseline(r["dest"], r["cabin"], today, hist["window_days"], hist["min_days"])
-        ticket = f" (bilet {r['price']:.0f})" if r["price"] != r["eff"] else ""
+        ticket = " · 🧳 bez walizki" if r["nobag"] else ""
         m = dashboard.MONTHS_PL[int(r["month"][5:7]) - 1]
         return (f"{html.escape(name(cfg, r['dest']))}{biz}: <b>{r['eff']:.0f} zł</b>{ticket} · "
                 f"{dashboard.gap_text(r)}" + (f" · zwykle ~{base:.0f}" if base else "") +
@@ -278,7 +283,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
         better = sorted(((r, pl[(r["dest"], r["cabin"])] - r["eff"]) for r in dashboard.overview(acfg, adb)
                          if (r["dest"], r["cabin"]) in pl and r["eff"] < pl[(r["dest"], r["cabin"])]),
                         key=lambda x: -x[1])[:3]
-        lines.append("\n<b>🌍 Z zagranicy</b> (z doliczonym dojazdem)")
+        lines.append("\n<b>🌍 Z zagranicy</b> (dojazd na lotnisko we własnym zakresie)")
         if better:
             for r, saving in better:
                 biz = " biznes" if r["cabin"] == "business" else ""

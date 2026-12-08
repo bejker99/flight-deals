@@ -19,20 +19,20 @@ Dashboard ma trzy zakładki: **🌏 Azja**, **☀️ Europa**, **🌍 Z zagranic
 
 **Lotniska:**
 - WAW (Chopin + Modlin) jako główne,
-- KRK, KTW, GDN, WRO, POZ z dopłatą „za dojazd” (300 zł Azja / 100 zł Europa) przy ocenie.
+- KRK, KTW, GDN, WRO, POZ — oferta dostaje dopisek „📍 wylot z …”, nic nie doliczamy.
 
-- **Z zagranicy** (osobna zakładka 🌍 na dashboardzie, osobne alerty): Berlin, Wilno, Praga, Wiedeń — tylko Azja, z doliczonym dojazdem z Warszawy (350 / 300 / 450 / 450 zł w obie strony). Alert przychodzi tylko wtedy, gdy po doliczeniu dojazdu wychodzi **taniej niż z Polski**.
+- **Z zagranicy** (osobna zakładka 🌍 na dashboardzie, osobne alerty): Berlin, Wilno, Praga, Wiedeń — tylko Azja. Alert przychodzi tylko wtedy, gdy bilet jest poniżej progu **i tańszy niż najtańszy z Polski**. Dojazd na lotnisko jest po Twojej stronie.
 
-**Bagaż:** Azja = cena z walizką rejestrowaną; Hiszpania/Włochy = sam bilet z plecakiem (bez walizki).
+**Bagaż:** do Azji oferty bez walizki rejestrowanej są oznaczone „🧳 bez walizki” (z typową dopłatą i najtańszą ofertą z walizką w cenie). Do Europy latasz z plecakiem, więc tego nie oznaczamy.
 
 **Pobyt:** 5–14 dni, wylot za 3–300 dni.
 
 ### Ocena okazji
-Każdą ofertę liczymy „do oceny” = **bilet + szacowany bagaż + dopłata za lotnisko spoza Warszawy**. Taką cenę porównujemy z:
+Z progami porównujemy **sam bilet w obie strony** — nic nie doliczamy. Brak walizki i wylot z innego miasta to tylko dopiski przy ofercie, decyzja jest Twoja. Cenę porównujemy z:
 - **progami kwotowymi** w `config.toml`:
   - Azja eko: 🔥 ≤ 2200 / 👀 ≤ 2600,
   - Azja biznes: ≤ 5500 / ≤ 7000,
-  - Włochy (sam bilet z plecakiem): ≤ 100 / ≤ 125,
+  - Włochy: ≤ 100 / ≤ 125,
   - Hiszpania: ≤ 140 / ≤ 175,
   - Kanary: ≤ 300 / ≤ 380,
 - **historią**: 🔥 co najmniej 35% albo 👀 co najmniej 20% taniej niż typowo (mediana dziennych minimów z 60 dni). Działa po tygodniu zbierania danych.
@@ -42,9 +42,9 @@ Ta sama okazja nie wraca, chyba że stanieje o 5% albo minie tydzień. Kierunki 
 ### Bagaż
 To typowe zasady najtańszej taryfy danej linii (`flightdeals/airlines.py`), nie dane konkretnej rezerwacji:
 - **w cenie**: linie z bagażem 23 kg w ekonomicznej na długich trasach (Air China, Qatar, Emirates, LOT, Turkish…),
-- **tania linia**: tylko mały bagaż pod siedzenie, doliczamy `bag_cost` (500 zł w obie strony, tylko Azja),
-- **taryfa Light/Basic** (Lufthansa, Finnair, SAS, KLM…): zwykle bez walizki, doliczamy `bag_cost`.
-- **Europa**: lecisz z plecakiem (`carry_on_only`), więc nic nie doliczamy — liczy się sam bilet.
+- **tania linia**: tylko mały bagaż pod siedzenie → dopisek „bez walizki” z typową dopłatą `bag_cost` (500 zł w obie strony),
+- **taryfa Light/Basic** (Lufthansa, Finnair, SAS, KLM…): zwykle bez walizki → ten sam dopisek.
+- **Europa**: lecisz z plecakiem (`carry_on_only`), więc bez dopisków.
 
 ### Ograniczenia źródła cen
 - Podaje linię tylko **pierwszego odcinka**. Ryanair/Wizz w locie do Azji oznacza bilety łączone (dashboard ostrzega).

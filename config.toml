@@ -17,19 +17,18 @@ good_drop = 0.20            # WARTE UWAGI: cena >= 20% poniżej typowej
 
 [origins]
 main = ["WAW"]                                  # WAW = Chopin + Modlin
-secondary = ["KRK", "KTW", "GDN", "WRO", "POZ"] # liczone z "karą" za dojazd (patrz niżej)
+secondary = ["KRK", "KTW", "GDN", "WRO", "POZ"] # też sprawdzane; oferta dostaje dopisek "📍 wylot z ..."
 
 [groups.asia]
 name = "Azja"
 cabins = ["economy", "business"]
-secondary_origin_penalty = 300   # do ceny z innego lotniska doliczamy tyle (dojazd) przy porównaniach
-bag_cost = 500                   # szac. koszt bagażu rejestrowanego w obie strony, gdy nie ma go w taryfie
+bag_cost = 500                   # tylko informacja: typowa dopłata za walizkę w obie strony (NIE doliczamy do ceny)
 longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
 max_travel_hours = 30            # pomijamy oferty, gdzie sam lot w jedną stronę trwa dłużej (absurdalne trasy)
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
-# progi liczone z bagażem: tania linia 1700 zł + bagaż 500 = 2200 → STEAL
+# progi = sam bilet w obie strony; brak walizki / inne miasto to tylko dopisek przy ofercie
 steal = 2200    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
 good = 2600     # zawsze WARTE UWAGI, jeśli cena <= tyle
 
@@ -41,8 +40,7 @@ good = 7000
 [groups.europe]
 name = "Hiszpania / Włochy"
 cabins = ["economy"]
-secondary_origin_penalty = 100
-bag_cost = 0                     # do Europy latamy z samym plecakiem — walizki nie doliczamy
+bag_cost = 0                     # do Europy latamy z samym plecakiem
 carry_on_only = true             # mały bagaż pod siedzenie (ok. 40×30×20 cm) jest w cenie każdego biletu
 longhaul = false
 max_travel_hours = 10
@@ -55,9 +53,8 @@ destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
 steal = 100     # Włochy
 good = 125
 
-# Ceny porównujemy "z bagażem rejestrowanym": jeśli bilet go prawdopodobnie nie obejmuje
-# (tania linia albo linia tradycyjna w grupie z legacy_bag_included = false), do oceny doliczamy
-# bag_cost z grupy. Klasa biznes = bagaż zawsze w cenie. W powiadomieniu widać obie ceny.
+# Bagaż: oznaczamy oferty, których najtańsza taryfa prawdopodobnie nie ma walizki rejestrowanej
+# (tanie linie, taryfy Light/Basic). Nic nie doliczamy — to tylko informacja. Biznes = zawsze z bagażem.
 [baggage]
 # Domyślne listy linii są w flightdeals/airlines.py. Tu możesz je rozszerzyć kodami IATA:
 extra_lowcost = []     # dodatkowe tanie linie (tylko mały bagaż w cenie)
@@ -139,17 +136,12 @@ PRG = "Praga"
 VIE = "Wiedeń"
 
 # Wylot z lotnisk za granicą — osobna zakładka na dashboardzie, osobne alerty (z dopiskiem 🌍).
-# Do oceny doliczamy koszt dojazdu z Warszawy w obie strony (pociąg/autobus), a w Telegramie
-# i na dashboardzie widać porównanie z najtańszym wylotem z Polski.
+# Ceny to sam bilet (dojazd po Twojej stronie). Alert tylko, gdy bilet jest poniżej progu
+# I tańszy niż najtańszy z Polski.
 [abroad]
 enabled = true
 groups = ["asia"]
-
-[abroad.travel_cost]
-BER = 350       # Berlin: pociąg/Flixbus ~5,5 h
-VNO = 300       # Wilno: autobus ~8 h
-PRG = 450       # Praga: pociąg ~8,5 h
-VIE = 450       # Wiedeń: pociąg ~7,5 h
+airports = ["BER", "VNO", "PRG", "VIE"]   # Berlin, Wilno, Praga, Wiedeń
 
 [notify]
 dashboard_url = "https://bejker99.github.io/flight-deals/"           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany

@@ -51,17 +51,16 @@ def baggage_text(cfg: dict, offer: Offer) -> str:
         return "biznes: zwykle 2 bagaże rejestrowane (2×23–32 kg) + podręczny"
     if cfg["groups"][offer.group].get("carry_on_only"):
         if status == "lowcost":
-            return (f"{name or 'tania linia'}: plecak pod siedzenie (ok. 40×30×20 cm) w cenie — "
-                    "lecisz bez walizki, więc nic nie doliczam")
-        return "w cenie podręczny 7–8 kg (plecak się zmieści) — lecisz bez walizki, więc nic nie doliczam"
+            return f"{name or 'tania linia'}: w cenie plecak pod siedzenie (ok. 40×30×20 cm)"
+        return "w cenie podręczny 7–8 kg (plecak się zmieści)"
     if status == "included":
         return f"w cenie: zwykle 1 bagaż rejestrowany 23 kg + podręczny 7–8 kg (typowo u {name})"
     if status == "lowcost":
         return (f"{name or 'tania linia'}: w cenie tylko mały bagaż pod siedzenie (ok. 40×30×20 cm); "
-                f"walizka rejestrowana ~{extra:.0f} zł w obie strony — doliczona do oceny")
+                f"walizka rejestrowana dodatkowo, zwykle ~{extra:.0f} zł w obie strony")
     who = f"u {name} " if name else ""
     return (f"najtańsza taryfa {who}zwykle bez bagażu rejestrowanego (tylko podręczny 7–8 kg); "
-            f"bagaż ~{extra:.0f} zł w obie strony — doliczony do oceny")
+            f"walizka dodatkowo, zwykle ~{extra:.0f} zł w obie strony")
 
 
 def bag_cost(cfg: dict, offer: Offer) -> float:
@@ -70,24 +69,21 @@ def bag_cost(cfg: dict, offer: Offer) -> float:
     return float(cfg["groups"][offer.group].get("bag_cost", 0))
 
 
-def origin_penalty(cfg: dict, offer: Offer) -> float:
-    """Dopłata "za dojazd": lotniska za granicą mają własny koszt, krajowe spoza Warszawy — z grupy."""
-    own = cfg.get("origin_penalty", {})
-    if offer.origin in own:
-        return float(own[offer.origin])
-    if offer.origin not in cfg["origins"]["main"]:
-        return float(cfg["groups"][offer.group].get("secondary_origin_penalty", 0))
-    return 0.0
-
-
 def effective_price(cfg: dict, offer: Offer) -> float:
-    """Cena do porównań: bilet + szacowany bagaż + dopłata za dojazd na lotnisko spoza Warszawy."""
-    return offer.price + bag_cost(cfg, offer) + origin_penalty(cfg, offer)
+    """Cena do porównań z progami = sam bilet. Brak walizki i wylot spoza Warszawy pokazujemy
+    tylko jako informację — nic nie doliczamy."""
+    return float(offer.price)
 
 
-def price_basis(cfg: dict, group: str) -> str:
-    """Jak opisać cenę "do oceny" w danej grupie."""
-    return "z plecakiem" if cfg["groups"][group].get("carry_on_only") else "z bagażem"
+def from_elsewhere(cfg: dict, offer: Offer) -> bool:
+    """Wylot spoza głównego lotniska (inne miasto w Polsce albo za granicą)."""
+    return offer.origin not in cfg["origins"]["main"]
+
+
+def no_checked_bag(cfg: dict, offer: Offer) -> bool:
+    """Taryfa prawdopodobnie bez walizki rejestrowanej — i to ma znaczenie (nie dotyczy lotów z plecakiem)."""
+    return (offer.cabin != "business" and not cfg["groups"][offer.group].get("carry_on_only")
+            and baggage_status(cfg, offer) != "included")
 
 
 def is_valid(cfg: dict, offer: Offer, today: date) -> bool:

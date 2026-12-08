@@ -9,7 +9,7 @@ import requests
 
 from . import links
 from .airlines import airline_name
-from .deals import bag_cost, baggage_status, baggage_text, is_combo, origin_penalty
+from .deals import bag_cost, baggage_status, baggage_text, from_elsewhere, is_combo, no_checked_bag
 from .db import Database
 from .models import Deal, Offer
 
@@ -188,8 +188,9 @@ def _transfers(o: Offer) -> str:
 
 def _bag_line(cfg: dict, o: Offer) -> str:
     extra = bag_cost(cfg, o)
-    total = f" → z bagażem ok. <b>{o.price + extra:.0f} zł</b>" if extra else ""
-    return f"🧳 {html.escape(baggage_text(cfg, o))}{total}"
+    total = f" → z walizką ok. {o.price + extra:.0f} zł" if no_checked_bag(cfg, o) and extra else ""
+    head = "<b>Bez walizki rejestrowanej</b> — " if no_checked_bag(cfg, o) else ""
+    return f"🧳 {head}{html.escape(baggage_text(cfg, o))}{total}"
 
 
 def format_deal(cfg: dict, deal: Deal) -> str:
@@ -208,10 +209,9 @@ def format_deal(cfg: dict, deal: Deal) -> str:
     if travel:
         lines.append(f"⏱ {html.escape(travel)}")
     lines.append(_bag_line(cfg, o))
-    pen = origin_penalty(cfg, o)
-    if pen:
-        lines.append(f"🚆 doliczam ~{pen:.0f} zł za dojazd do {html.escape(name_from(cfg, o.origin))} i z powrotem → do oceny "
-                     f"<b>{deal.effective_price:.0f} zł</b>")
+    if from_elsewhere(cfg, o):
+        where = "za granicą — dojazd po Twojej stronie" if cfg.get("_abroad") else "nie z Warszawy"
+        lines.append(f"📍 <b>Wylot z {html.escape(name_from(cfg, o.origin))}</b> ({where})")
     pl = cfg.get("_compare", {}).get((o.destination, o.cabin))
     if pl is not None:
         diff = pl - deal.effective_price
