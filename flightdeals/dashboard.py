@@ -104,7 +104,8 @@ tylko „płacą” za walizkę w ocenie. Karta pokazuje ofertę najlepszą <i>z
 <li><b>Bagaż</b> to typowe zasady danej linii, nie dane z konkretnej taryfy — przy zakupie zawsze sprawdź.</li>
 <li><b>Przewoźnik</b>: linia pierwszego odcinka. Ryanair/Wizz w lotach do Azji = prawie na pewno bilety łączone
 (sam się przesiadasz, odbierasz i nadajesz bagaż). W klasie biznes źródło podaje tylko sprzedawcę (agencję).</li>
-<li><b>Czas</b> = cała podróż w jedną stronę, z przesiadkami. Ostrzeżenie ⚠️, gdy oferta jest o 6h+ wolniejsza niż najszybsza z tanich.</li>
+<li><b>Czas</b> = czas samego lotu w każdą stronę i liczba przesiadek. Źródło nie podaje, ile trwa czekanie na przesiadce
+— sprawdzisz to w linkach (Google Flights pokazuje to najczytelniej).</li>
 <li><b>Wykres</b>: najniższa cena (z bagażem) każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
 <li><b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""
@@ -145,13 +146,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     ]
     travel = travel_text(best)
     if travel:
-        warn = ""
-        fastest = [min((o.duration_to for o in offers if o.duration_to), default=None),
-                   min((o.duration_back for o in offers if o.duration_back), default=None)]
-        slower = max(((d or 0) - (f or 0)) if d and f else 0 for d, f in zip((best.duration_to, best.duration_back), fastest))
-        if slower >= 6 * 60:
-            warn = f' <span class="warn">⚠️ ~{slower // 60}h dłużej niż najszybsza z tanich ofert — pewnie długa przesiadka</span>'
-        rows.append(f'<div class="kv">⏱ {html.escape(travel)}{warn}</div>')
+        rows.append(f'<div class="kv">⏱ {html.escape(travel)}</div>')
     rows.append(f'<div class="kv">🧳 {html.escape(baggage_text(cfg, best))}</div>')
     if cheapest is not best and cheapest.price < best.price:
         c_extra = bag_cost(cfg, cheapest)

@@ -25,7 +25,7 @@ cabins = ["economy", "business"]
 secondary_origin_penalty = 300   # do ceny z innego lotniska doliczamy tyle (dojazd) przy porównaniach
 bag_cost = 500                   # szac. koszt bagażu rejestrowanego w obie strony, gdy nie ma go w taryfie
 longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
-max_travel_hours = 30            # pomijamy oferty, gdzie podróż w jedną stronę trwa dłużej (absurdalne przesiadki)
+max_travel_hours = 30            # pomijamy oferty, gdzie sam lot w jedną stronę trwa dłużej (absurdalne trasy)
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]

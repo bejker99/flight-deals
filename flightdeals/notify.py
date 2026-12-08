@@ -142,11 +142,15 @@ def _stops(n: int | None) -> str:
 
 
 def travel_text(o: Offer) -> str:
-    """'tam 13h 40m, 1 przesiadka · z powrotem 21h, 1 przesiadka'."""
+    """'tam 10h 40m lotu, 1 przesiadka · z powrotem ...'.
+
+    Uwaga: z porównania lotów bezpośrednich i z przesiadką wynika, że API podaje sam czas w powietrzu
+    (bez czekania na przesiadkach), więc długości przesiadki stąd nie znamy.
+    """
     if o.duration_to is None and o.duration_back is None:
         return _stops(o.transfers) if o.transfers is not None else ""
-    there = ", ".join(x for x in [fmt_duration(o.duration_to), _stops(o.transfers_to)] if x)
-    back = ", ".join(x for x in [fmt_duration(o.duration_back), _stops(o.transfers_back)] if x)
+    there = ", ".join(x for x in [fmt_duration(o.duration_to) + " lotu", _stops(o.transfers_to)] if x)
+    back = ", ".join(x for x in [fmt_duration(o.duration_back) + " lotu", _stops(o.transfers_back)] if x)
     return f"tam {there} · z powrotem {back}"
 
 
