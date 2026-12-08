@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS month_min (
 );
 """
 
-OBSERVATION_RETENTION_DAYS = 30
+OBSERVATION_RETENTION_DAYS = 3  # pełne oferty; historia cen jest w daily_min (bez limitu)
 
 
 class Database:
@@ -106,8 +106,10 @@ class Database:
     def prune(self, today: date) -> None:
         cutoff = (today - timedelta(days=OBSERVATION_RETENTION_DAYS)).isoformat()
         self.conn.execute("DELETE FROM observations WHERE day < ?", (cutoff,))
-        self.conn.execute("DELETE FROM alerts WHERE ts < ?", (cutoff,))
+        self.conn.execute("DELETE FROM alerts WHERE ts < ?",
+                          ((today - timedelta(days=30)).isoformat(),))
         self.conn.commit()
+        self.conn.execute("VACUUM")
 
     # --- alerty ---------------------------------------------------------------
     def last_alert_price(self, key: str) -> float | None:

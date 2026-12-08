@@ -53,12 +53,12 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
                     db.add_observations(now, [(o, effective_price(cfg, o)) for o in ranked[:KEEP_PER_ROUTE]])
                     db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
-                    by_month: dict[str, Offer] = {}
-                    for o in ranked:  # ranked rośnie po cenie efektywnej → pierwsza w miesiącu = najtańsza
-                        by_month.setdefault(o.depart.strftime("%Y-%m"), o)
-                    db.set_month_min(dest, cabin, now, [
-                        (m, effective_price(cfg, o), o.price, o.depart.isoformat(), o.ret.isoformat(),
-                         o.origin_airport) for m, o in sorted(by_month.items())])
+                by_month: dict[str, Offer] = {}
+                for o in sorted(valid, key=lambda o: effective_price(cfg, o)):  # pierwsza w miesiącu = najtańsza
+                    by_month.setdefault(o.depart.strftime("%Y-%m"), o)
+                db.set_month_min(dest, cabin, now, [  # pusty skan czyści stare dane
+                    (m, effective_price(cfg, o), o.price, o.depart.isoformat(), o.ret.isoformat(),
+                     o.origin_airport) for m, o in sorted(by_month.items())])
                 if valid:
                     log.info("%s %-8s ofert: %4d (z %4d), najtaniej %.0f zł (efekt. %.0f)%s", dest, cabin,
                              len(valid), len(offers), ranked[0].price, effective_price(cfg, ranked[0]),
@@ -195,40 +195,38 @@ def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
 # --- podsumowania ------------------------------------------------------------------
 
 def daily_summary(cfg: dict, db: Database, now: datetime) -> str:
+    """Krótko: priorytet + 5 kierunków najbliżej okazji. Reszta na dashboardzie."""
     today = now.date()
     hist = cfg["history"]
-    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze dziś (w obie strony):"]
-    current_group = None
-    prio = cfg.get("priority", [])
-    rows = db.best_today(today)
-    top = [r for r in rows if r[0] in prio]
+    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — ceny w obie strony, z bagażem:"]
+    ov = dashboard.overview(cfg, db)
+
+    def line(r):
+        biz = " biznes" if r["cabin"] == "business" else ""
+        base = db.baseline(r["dest"], r["cabin"], today, hist["window_days"], hist["min_days"])
+        ticket = f" (bilet {r['price']:.0f})" if r["price"] != r["eff"] else ""
+        m = dashboard.MONTHS_PL[int(r["month"][5:7]) - 1]
+        return (f"{html.escape(name(cfg, r['dest']))}{biz}: <b>{r['eff']:.0f} zł</b>{ticket} · "
+                f"{dashboard.gap_text(r)}" + (f" · zwykle ~{base:.0f}" if base else "") +
+                f"\n   najtaniej {m}: {r['origin']} {r['depart'][8:10]}.{r['depart'][5:7]}–"
+                f"{r['ret'][8:10]}.{r['ret'][5:7]}")
+
+    top = [r for r in ov if r["prio"]]
     if top:
         lines.append("\n<b>⭐ Priorytet</b>")
-        for dest, cabin, price, eff, origin_ap, depart, ret, grp in top:
-            base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
-            vs = f" (zwykle ~{base:.0f})" if base else ""
-            cab = " biznes" if cabin == "business" else ""
-            lines.append(f"{html.escape(name(cfg, dest))}{cab}: {price:.0f} zł{vs} · {origin_ap} "
-                         f"{depart[8:10]}.{depart[5:7]}–{ret[8:10]}.{ret[5:7]}")
-    for dest, cabin, price, eff, origin_ap, depart, ret, grp in [r for r in rows if r[0] not in prio]:
-        if grp != current_group:
-            current_group = grp
-            lines.append(f"\n<b>{html.escape(cfg['groups'][grp]['name'])}</b>")
-        base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
-        vs = f" (zwykle ~{base:.0f})" if base else ""
-        cab = " biznes" if cabin == "business" else ""
-        lines.append(
-            f"{html.escape(name(cfg, dest))}{cab}: {price:.0f} zł{vs} · {origin_ap} "
-            f"{depart[8:10]}.{depart[5:7]}–{ret[8:10]}.{ret[5:7]}"
-        )
+        lines += [line(r) for r in top]
+    rest = [r for r in ov if not r["prio"]][:5]
+    if rest:
+        lines.append("\n<b>🎯 Najbliżej okazji</b>")
+        lines += [line(r) for r in rest]
+    if not ov:
+        lines.append("Brak danych z ostatniego skanu.")
     runs = db.conn.execute(
         "SELECT COUNT(*), SUM(ok) FROM runs WHERE kind = 'scan' AND ts >= ?", (today.isoformat(),)
     ).fetchone()
     lines.append(f"\nSkany dziś: {runs[1] or 0}/{runs[0] or 0} udane.")
     if cfg["notify"].get("dashboard_url"):
-        lines.append(f'<a href="{html.escape(cfg["notify"]["dashboard_url"])}">📈 Dashboard</a>')
-    if len(lines) == 2:
-        lines.insert(1, "Brak danych z dzisiejszych skanów.")
+        lines.append(f'<a href="{html.escape(cfg["notify"]["dashboard_url"])}">📈 Dashboard — wszystkie kierunki</a>')
     return "\n".join(lines)
 
 

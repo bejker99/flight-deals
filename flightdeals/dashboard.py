@@ -36,7 +36,7 @@ svg text{fill:var(--text-secondary);font-size:10px}
 .tip{position:fixed;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
 padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:9}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border)}
-th{color:var(--text-secondary);font-weight:500}
+th{color:var(--text-secondary);font-weight:500}.num{font-variant-numeric:tabular-nums;white-space:nowrap}.nw{white-space:nowrap}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:4px}
 .mo{border:1px solid var(--border);border-radius:6px;padding:2px 3px;text-align:center;font-size:11px;
 font-variant-numeric:tabular-nums;color:var(--text-secondary)}
@@ -147,6 +147,40 @@ def _months(rows: list[tuple], th: dict) -> str:
             f'<div class="months">{"".join(cells)}</div></div>')
 
 
+def overview(cfg: dict, db: Database) -> list[dict]:
+    """Każdy kierunek+klasa: najtańsza cena "do oceny" z ostatniego skanu i odległość od progu 👀.
+    Priorytet najpierw, potem od najbliższych okazji."""
+    prio = cfg.get("priority", [])
+    out = []
+    for gkey, group in cfg["groups"].items():
+        for dest in group["destinations"]:
+            for cabin in group["cabins"]:
+                rows = db.month_min(dest, cabin)
+                if not rows:
+                    continue
+                month, eff, price, dep, ret, orig = min(rows, key=lambda r: r[1])
+                th = thresholds(cfg, gkey, dest, cabin)
+                good = th.get("good")
+                out.append({"group": gkey, "dest": dest, "cabin": cabin, "eff": eff, "price": price,
+                            "month": month, "depart": dep, "ret": ret, "origin": orig, "good": good,
+                            "steal": th.get("steal"), "gap": (eff - good) if good else None,
+                            "prio": dest in prio})
+    out.sort(key=lambda r: (not r["prio"], prio.index(r["dest"]) if r["prio"] else 0,
+                            r["prio"] and r["cabin"] != "economy",
+                            r["gap"] / r["good"] if r["good"] else 9))
+    return out
+
+
+def gap_text(r: dict) -> str:
+    if r["gap"] is None:
+        return ""
+    if r["steal"] is not None and r["eff"] <= r["steal"]:
+        return "🔥 poniżej progu steal"
+    if r["gap"] <= 0:
+        return "👀 poniżej progu"
+    return f"brakuje {r['gap']:.0f} zł ({r['gap'] / r['good']:.0%})"
+
+
 def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_key: dict,
           today: date, since: str) -> str:
     hist = cfg["history"]
@@ -205,7 +239,8 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             + (f', z bagażem ≈ {cheapest.price + c_extra:.0f} zł' if c_extra else '') + '</div>')
     rows.append(_months(db.month_min(dest, cabin), th))
     refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
-    rows.append(_sparkline(series, refs))
+    rows.append(_sparkline(series, refs) if len(series) >= 2 else
+                '<div class="muted" style="font-size:12px;margin-top:6px">📈 Wykres cen pojawi się od drugiego dnia.</div>')
     ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł" for k, lbl in (("steal", "🔥 steal"), ("good", "👀 uwaga")) if k in th)
     typ = f" · typowo {base:.0f} zł" if base else " · typowa cena: po tygodniu"
     rows.append(f'<div class="muted" style="font-size:12px">Progi (cena z bagażem): {html.escape(ref_note)}{typ}</div>')
@@ -249,6 +284,33 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
         out.append('</table>')
     else:
         out.append('<div class="muted">Brak — nic nie przekroczyło progów.</div>')
+
+    ov = overview(cfg, db)
+    if ov:
+        out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańsza cena '
+                   '(z bagażem i dopłatą za lotnisko) z ostatniego skanu vs próg 👀. Najbliżej okazji na górze.</div>')
+
+        def ov_rows(rows):
+            res = []
+            for r in rows:
+                biz = " biznes" if r["cabin"] == "business" else ""
+                star = "⭐ " if r["prio"] else ""
+                frm = "" if r["origin"] in cfg["origins"]["main"] or r["origin"] in ("WMI", "WAW") else f' z {r["origin"]}'
+                if r["gap"] is not None and r["gap"] > 0:
+                    gap = f'{r["gap"]:.0f}&nbsp;zł <span class="muted">{r["gap"] / r["good"]:.0%}</span>'
+                else:
+                    gap = html.escape(gap_text(r))
+                res.append(f'<tr><td>{star}{html.escape(name(cfg, r["dest"]))}<span class="muted">{biz}</span></td>'
+                           f'<td class="num"><b>{r["eff"]:.0f}&nbsp;zł</b></td><td class="num">{gap}</td>'
+                           f'<td class="nw">{r["depart"][8:10]}.{r["depart"][5:7]}–{r["ret"][8:10]}.{r["ret"][5:7]}'
+                           f'<span class="muted">{frm}</span></td></tr>')
+            return "".join(res)
+
+        head = '<table><tr><th>Kierunek</th><th>Cena</th><th>Brakuje</th><th>Kiedy</th></tr>'
+        out.append(head + ov_rows(ov[:10]) + '</table>')
+        if len(ov) > 10:
+            out.append(f'<details><summary class="muted" style="padding:6px 0">Pokaż pozostałe ({len(ov) - 10})</summary>'
+                       + head + ov_rows(ov[10:]) + '</table></details>')
 
     def cards_for(pairs):
         return "".join(_card(cfg, db, g, d, c, alert_by_key, today, since) for g, d, c in pairs)

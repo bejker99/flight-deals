@@ -210,7 +210,7 @@ def test_dashboard_renders(cfg, db, tmp_path, monkeypatch):
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: fake)
     app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "STATUS.md")
     page = (tmp_path / "index.html").read_text()
-    assert "Tokio" in page and "1700 zł" in page and "<svg" in page and "kiwi.com" in page
+    assert "Tokio" in page and "1700 zł" in page and "Wykres cen pojawi" in page and "kiwi.com" in page
     assert page.count('class="card"') >= len(cfg["groups"]["asia"]["destinations"])
 
 
@@ -345,3 +345,18 @@ def test_month_calendar_and_stale_banner(cfg, db, tmp_path, monkeypatch):
     page = (tmp_path / "index.html").read_text()
     assert "Najtaniej wg miesiąca" in page and 'class="mo good best"' in page  # marzec: 2500, LO = bagaż w cenie → ≤ 2600
     assert f'data-generated="{NOW.isoformat()}"' in page and 'class="stale"' in page
+
+
+def test_overview_and_summary(cfg, db):
+    from flightdeals import dashboard
+    db.set_month_min("SEL", "economy", NOW, [("2027-05", 2700.0, 2700.0, "2027-05-02", "2027-05-12", "WAW")])
+    db.set_month_min("BKK", "economy", NOW, [("2027-02", 3500.0, 3000.0, "2027-02-02", "2027-02-12", "WAW")])
+    db.set_month_min("TYO", "economy", NOW, [("2027-04", 3118.0, 3118.0, "2027-04-14", "2027-04-22", "WAW"),
+                                             ("2027-06", 3195.0, 3195.0, "2027-06-01", "2027-06-09", "WAW")])
+    db.set_month_min("BCN", "economy", NOW, [("2027-03", 290.0, 140.0, "2027-03-02", "2027-03-07", "WAW")])
+    ov = dashboard.overview(cfg, db)
+    assert [r["dest"] for r in ov] == ["TYO", "BCN", "SEL", "BKK"]  # priorytet, potem najbliżej progu
+    assert dashboard.gap_text(ov[0]) == "brakuje 518 zł (20%)" and "steal" in dashboard.gap_text(ov[1])
+    text = app.daily_summary(cfg, db, NOW)
+    assert "⭐ Priorytet" in text and "Tokio: <b>3118 zł</b>" in text and "najtaniej kwi" in text
+    assert "(bilet 3000)" in text and "Najbliżej okazji" in text
