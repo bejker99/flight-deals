@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS rss_seen (guid TEXT PRIMARY KEY, ts TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS runs (ts TEXT, kind TEXT, ok INTEGER, info TEXT);
 CREATE TABLE IF NOT EXISTS verifications (ts TEXT, key TEXT, destination TEXT, cabin TEXT, data TEXT, calls INTEGER);
+-- najtańsza (efektywna) oferta wg miesiąca wylotu z ostatniego skanu — "kiedy najtaniej"
+CREATE TABLE IF NOT EXISTS month_min (
+    destination TEXT NOT NULL, cabin TEXT NOT NULL, month TEXT NOT NULL, effective REAL, price REAL,
+    depart TEXT, ret TEXT, origin_airport TEXT, ts TEXT,
+    PRIMARY KEY (destination, cabin, month)
+);
 """
 
 OBSERVATION_RETENTION_DAYS = 30
@@ -144,6 +150,19 @@ class Database:
         return self.conn.execute(
             "SELECT ts, ok, info FROM runs WHERE kind = ? ORDER BY ts DESC LIMIT ?", (kind, limit)
         ).fetchall()
+
+    def set_month_min(self, destination: str, cabin: str, now: datetime, rows: list[tuple]) -> None:
+        """rows: (month 'YYYY-MM', effective, price, depart, ret, origin_airport). Zastępuje poprzedni skan."""
+        self.conn.execute("DELETE FROM month_min WHERE destination = ? AND cabin = ?", (destination, cabin))
+        self.conn.executemany(
+            "INSERT INTO month_min VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [(destination, cabin, *r, now.isoformat()) for r in rows])
+        self.conn.commit()
+
+    def month_min(self, destination: str, cabin: str) -> list[tuple]:
+        return self.conn.execute(
+            "SELECT month, effective, price, depart, ret, origin_airport FROM month_min "
+            "WHERE destination = ? AND cabin = ? ORDER BY month", (destination, cabin)).fetchall()
 
     def latest_offers(self, destination: str, cabin: str) -> list[Offer]:
         """Oferty (najtańsze zapisane) z ostatniego skanu dla kierunku + klasy, od najtańszej "do oceny"."""

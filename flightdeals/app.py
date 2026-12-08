@@ -9,7 +9,7 @@ from pathlib import Path
 from . import dashboard, rss
 from .db import Database
 from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid
-from .models import Deal
+from .models import Deal, Offer
 from .notify import CABIN_PL, SmsApi, Telegram, format_deal, format_sms, name
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
 from .verify import Verifier
@@ -53,6 +53,12 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
                     db.add_observations(now, [(o, effective_price(cfg, o)) for o in ranked[:KEEP_PER_ROUTE]])
                     db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
+                    by_month: dict[str, Offer] = {}
+                    for o in ranked:  # ranked rośnie po cenie efektywnej → pierwsza w miesiącu = najtańsza
+                        by_month.setdefault(o.depart.strftime("%Y-%m"), o)
+                    db.set_month_min(dest, cabin, now, [
+                        (m, effective_price(cfg, o), o.price, o.depart.isoformat(), o.ret.isoformat(),
+                         o.origin_airport) for m, o in sorted(by_month.items())])
                 if valid:
                     log.info("%s %-8s ofert: %4d (z %4d), najtaniej %.0f zł (efekt. %.0f)%s", dest, cabin,
                              len(valid), len(offers), ranked[0].price, effective_price(cfg, ranked[0]),

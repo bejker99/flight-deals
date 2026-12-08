@@ -37,9 +37,20 @@ svg text{fill:var(--text-secondary);font-size:10px}
 padding:4px 8px;font-size:12px;display:none;box-shadow:0 2px 8px rgba(0,0,0,.15);z-index:9}
 table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--border)}
 th{color:var(--text-secondary);font-weight:500}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));gap:3px;margin-top:4px}
+.mo{border:1px solid var(--border);border-radius:6px;padding:2px 3px;text-align:center;font-size:11px;
+font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.mo b{display:block;font-size:12px;color:var(--text-primary);font-weight:500}
+.mo.best{border-color:var(--series-1);border-width:2px}.mo.best b{font-weight:700}
+.mo.good b{color:var(--good)}.mo.steal b{color:var(--steal)}
+.stale{display:none;margin:10px 0;padding:10px 12px;border-radius:10px;border:2px solid var(--steal);color:var(--steal);
+font-weight:600}
 """
 
 JS = """
+const gen=new Date(document.body.dataset.generated);const ageH=(Date.now()-gen)/36e5;
+if(ageH>3){const b=document.querySelector('.stale');b.textContent='⚠️ Dane nie były odświeżane od '+Math.floor(ageH)+
+' h — automat na GitHubie mógł stanąć. Ceny poniżej mogą być nieaktualne.';b.style.display='block'}
 const tip=document.querySelector('.tip');
 document.querySelectorAll('svg[data-pts]').forEach(svg=>{
   const pts=JSON.parse(svg.dataset.pts);const dot=svg.querySelector('.hover');
@@ -109,9 +120,31 @@ tylko „płacą” za walizkę w ocenie. Karta pokazuje ofertę najlepszą <i>z
 — sprawdzisz to w linkach (Google Flights pokazuje to najczytelniej).</li>
 <li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) są sprawdzane na żywo — aktualna cena,
 wszystkie linie, <b>czas każdej przesiadki</b> (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka). Cena i szczegóły — dla lotu tam i powrotu.</li>
-<li><b>Wykres</b>: najniższa cena (z bagażem) każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
+<li><b>📆 Miesiące</b>: najtańsza cena (z bagażem) dla wylotu w danym miesiącu, z ostatniego skanu — od razu widać, kiedy lecieć najtaniej. Kolor = przekracza próg, ramka = najtańszy miesiąc; najedź/dotknij, żeby zobaczyć daty.</li><li><b>Wykres</b>: najniższa cena (z bagażem) każdego dnia; linie przerywane = progi 🔥 steal i 👀 warte uwagi.</li>
 <li><b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""
+
+
+MONTHS_PL = ["sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"]
+
+
+def _months(rows: list[tuple], th: dict) -> str:
+    """Pasek: najtańsza cena (z bagażem) wg miesiąca wylotu, z ostatniego skanu."""
+    if len(rows) < 2:
+        return ""
+    best = min(r[1] for r in rows)
+    cells = []
+    for month, eff, price, dep, ret, orig in rows:
+        y, m = int(month[:4]), int(month[5:7])
+        cls = "steal" if eff <= th.get("steal", -1) else "good" if eff <= th.get("good", -1) else ""
+        if eff == best:
+            cls += " best"
+        tip = (f"{MONTHS_PL[m - 1]} {y}: {eff:.0f} zł z bagażem (bilet {price:.0f} zł) · "
+               f"{orig} {dep[8:10]}.{dep[5:7]}–{ret[8:10]}.{ret[5:7]}")
+        cells.append(f'<div class="mo {cls.strip()}" title="{html.escape(tip)}">{MONTHS_PL[m - 1]}'
+                     f'{"" if m != 1 else " " + str(y)[2:]}<b>{eff:.0f}</b></div>')
+    return ('<div class="kv">📆 Najtaniej wg miesiąca wylotu <span class="muted">(z bagażem, ramka = najtaniej)</span>'
+            f'<div class="months">{"".join(cells)}</div></div>')
 
 
 def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_key: dict,
@@ -170,6 +203,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             f'<div class="kv muted">💸 Najtańszy sam bilet: <b>{cheapest.price:.0f} zł</b> — '
             f'{html.escape(carrier_text(cfg, cheapest))}, {cheapest.depart:%d.%m}–{cheapest.ret:%d.%m}'
             + (f', z bagażem ≈ {cheapest.price + c_extra:.0f} zł' if c_extra else '') + '</div>')
+    rows.append(_months(db.month_min(dest, cabin), th))
     refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
     rows.append(_sparkline(series, refs))
     ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł" for k, lbl in (("steal", "🔥 steal"), ("good", "👀 uwaga")) if k in th)
@@ -195,8 +229,9 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
 
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>Tracker lotów</title><style>{CSS}</style></head><body><div class="viz-root">'
-           f'<div class="tip"></div><h1>✈️ Tracker lotów</h1>'
+           f'<title>Tracker lotów</title><style>{CSS}</style></head>'
+           f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
+           f'<div class="tip"></div><h1>✈️ Tracker lotów</h1><div class="stale"></div>'
            f'<div class="muted">Aktualizacja: {now:%d.%m.%Y %H:%M} · ostatni skan: '
            f'{html.escape((db.get("last_scan", "—") or "—")[:16].replace("T", " "))} · '
            f'{html.escape(db.get("last_scan_info", "") or "")}</div>',

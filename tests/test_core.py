@@ -324,3 +324,24 @@ def test_verify_round_trip_details(cfg, db):
     assert "🛬 Powrót: Air China · 33h w podróży · przesiadka 21h w PEK ⚠️" in text
     calls = db.conn.execute("SELECT calls FROM verifications").fetchone()[0]
     assert calls == 2
+
+
+def test_month_calendar_and_stale_banner(cfg, db, tmp_path, monkeypatch):
+    from flightdeals import dashboard
+
+    class MonthClient(FakeClient):
+        def economy_round_trips(self, origin, dest, group):
+            if origin != "WAW" or dest != "TYO":
+                return []
+            return [offer(3500, d0=date(2027, 1, 10)), offer(3100, d0=date(2027, 1, 20)),
+                    offer(2500, d0=date(2027, 3, 5)), offer(4000, d0=date(2027, 5, 1))]
+
+    monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
+    monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: MonthClient({}))
+    app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x"}, NOW, tmp_path / "STATUS.md")
+    rows = db.month_min("TYO", "economy")
+    assert [r[0] for r in rows] == ["2027-01", "2027-03", "2027-05"]
+    assert rows[0][2] == 3100  # najtańsza w styczniu, nie pierwsza znaleziona
+    page = (tmp_path / "index.html").read_text()
+    assert "Najtaniej wg miesiąca" in page and 'class="mo good best"' in page  # marzec: 2500, LO = bagaż w cenie → ≤ 2600
+    assert f'data-generated="{NOW.isoformat()}"' in page and 'class="stale"' in page
