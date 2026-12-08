@@ -505,15 +505,28 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
 
     sent_html = []
     if recent_alerts:
-        sent_html.append('<h2>Wysłane okazje (7 dni)</h2>')
-        sent_html.append('<table><tr><th>Kiedy</th><th>Kierunek</th><th>Cena</th><th>Ocena</th></tr>')
+        now_by_key = {f'{r["cabin"]}|{r["dest"]}': r for r in ov}
+        sent_html.append('<h2>Wysłane okazje (7 dni)</h2><div class="muted" style="margin-bottom:6px">Historia '
+                         'alertów: cena z chwili wysłania i cena teraz. Nowy alert przychodzi dopiero przy spadku '
+                         'o ≥ 5% (min. 20 zł), lepszej ocenie albo po tygodniu.</div>')
+        sent_html.append('<table><tr><th>Wysłano</th><th>Kierunek</th><th>W alercie</th><th>Teraz</th></tr>')
         for key, lvl, price, ts in sorted(recent_alerts, key=lambda r: r[0].split("|", 1)[1] not in prio):
             cabin, dest = key.split("|", 1)
             chip = "🔥 STEAL" if lvl == "steal" else "👀 Warte uwagi"
             biz = " (biznes)" if cabin == "business" else ""
+            r = now_by_key.get(key)
+            if r is None:
+                now_txt = '<span class="muted">brak w skanie</span>'
+            else:
+                cur = price_of(r)
+                d = cur - price
+                diff = "" if abs(d) < 1 else f' <span class="muted">({"+" if d > 0 else "−"}{abs(d):.0f})</span>'
+                state = ("" if is_hit(r) else '<br><span class="muted" style="font-size:11px">już nie okazja</span>')
+                now_txt = f'{cur:.0f}&nbsp;zł{diff}{state}'
             sent_html.append(f'<tr><td>{ts[8:10]}.{ts[5:7]} {ts[11:16]}</td>'
                        f'<td><a class="rowlink" href="#{card_id(dest, cabin)}">{html.escape(name(cfg, dest))}{biz}</a></td>'
-                       f'<td>{price:.0f}&nbsp;zł</td><td><span class="chip {lvl}">{chip}</span></td></tr>')
+                       f'<td class="num">{price:.0f}&nbsp;zł <span class="chip {lvl}">{chip.split()[0]}</span></td>'
+                       f'<td class="num">{now_txt}</td></tr>')
         sent_html.append('</table>')
 
     def cards_for(pairs):
