@@ -13,15 +13,21 @@ from .route import day
 from .notify import carrier_text, name, name_from, price_diff, route_lines, via_home
 from .verify import Verification, summary_lines
 
+# ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
+DARK_VARS = """color-scheme:dark;--surface-0:#111;--surface-1:#191919;--border:#2c2c2c;--text-primary:#efefef;
+--text-secondary:#9c9c9c;--series-1:#338ced;--ref:#6b6b6b;--good:#0aac23;--steal:#f47230;--grid:#262626;--caution:#e3b341"""
+
 CSS = """
 .viz-root{color-scheme:light;--surface-0:#f4f4f2;--surface-1:#fff;--border:#e2e2de;--text-primary:#191919;
---text-secondary:#666;--series-1:#257de0;--ref:#9c9c9c;--good:#008a17;--steal:#c2410c;--grid:#ececea}
-@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;
---surface-0:#111;--surface-1:#191919;--border:#2c2c2c;--text-primary:#efefef;--text-secondary:#9c9c9c;
---series-1:#338ced;--ref:#6b6b6b;--good:#0aac23;--steal:#f47230;--grid:#262626}}
+--text-secondary:#666;--series-1:#257de0;--ref:#9c9c9c;--good:#008a17;--steal:#c2410c;--grid:#ececea;--caution:#9a6700}
+:root[data-theme="dark"] .viz-root{""" + DARK_VARS + """}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .viz-root{""" + DARK_VARS + """}}
 *{box-sizing:border-box}body{margin:0;background:#f4f4f2}
-@media (prefers-color-scheme:dark){body{background:#111}}
-.viz-root{--caution:#9a6700}@media (prefers-color-scheme:dark){.viz-root{--caution:#e3b341}}
+:root[data-theme="dark"] body{background:#111}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) body{background:#111}}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.theme{flex:none;width:40px;height:40px;border-radius:99px;border:1px solid var(--border);background:var(--surface-1);
+color:var(--text-primary);font-size:19px;line-height:1;cursor:pointer;padding:0}
 a{color:inherit}
 .viz-root{font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--surface-0);
 color:var(--text-primary);padding:16px;max-width:1100px;margin:0 auto;min-height:100vh}
@@ -59,7 +65,16 @@ color:var(--text-primary);text-decoration:none;font-size:14px;background:var(--s
 font-weight:600}
 """
 
+# przed narysowaniem strony — bez mignięcia jasnym tłem
+THEME_EARLY = "try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}"
+
 JS = """
+(function(){const btn=document.getElementById('theme');if(!btn)return;const root=document.documentElement;
+const mq=window.matchMedia('(prefers-color-scheme: dark)');
+const dark=()=>root.dataset.theme?root.dataset.theme==='dark':mq.matches;
+const label=()=>{const d=dark();btn.textContent=d?'☀️':'🌙';btn.title=d?'Włącz jasny motyw':'Włącz ciemny motyw'};
+btn.addEventListener('click',()=>{const t=dark()?'light':'dark';root.dataset.theme=t;
+try{localStorage.setItem('theme',t)}catch(e){}label()});mq.addEventListener('change',label);label()})();
 const gen=new Date(document.body.dataset.generated);const ageH=(Date.now()-gen)/36e5;
 if(ageH>3){const b=document.querySelector('.stale');b.textContent='⚠️ Dane nie były odświeżane od '+Math.floor(ageH)+
 ' h — automat na GitHubie mógł stanąć. Ceny poniżej mogą być nieaktualne.';b.style.display='block'}
@@ -401,10 +416,13 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     max_h = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("max_travel_hours", "?")
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>Tracker lotów</title><style>{CSS}</style></head>'
+           f'<title>Tracker lotów</title><style>{CSS}</style>'
+           f'<script>{THEME_EARLY}</script></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
            f'<div class="tip"></div>{_nav(cfg, page)}'
-           f'<h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1><div class="stale"></div>'
+           f'<div class="head"><h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1>'
+           f'<button class="theme" id="theme" type="button" aria-label="Zmień motyw: jasny / ciemny">🌙</button></div>'
+           f'<div class="stale"></div>'
            f'<div class="muted">Ceny z ostatniego skanu ({scan_when}) — bilety w obie strony, znalezione w ostatnich '
            f'~48 h. Przed zakupem sprawdź w linku.</div>']
     if abroad:
