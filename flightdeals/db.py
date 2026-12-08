@@ -53,6 +53,8 @@ class Database:
             self.conn.execute("ALTER TABLE verifications ADD COLUMN calls INTEGER")
         if "nobag" not in {r[1] for r in self.conn.execute("PRAGMA table_info(month_min)")}:
             self.conn.execute("ALTER TABLE month_min ADD COLUMN nobag INTEGER")
+        if "long" not in {r[1] for r in self.conn.execute("PRAGMA table_info(month_min)")}:
+            self.conn.execute("ALTER TABLE month_min ADD COLUMN long INTEGER")
 
     def close(self) -> None:
         self.conn.commit()
@@ -156,17 +158,18 @@ class Database:
         ).fetchall()
 
     def set_month_min(self, destination: str, cabin: str, now: datetime, rows: list[tuple]) -> None:
-        """rows: (month 'YYYY-MM', effective, price, depart, ret, origin_airport, nobag). Zastępuje poprzedni skan."""
+        """rows: (month 'YYYY-MM', effective, price, depart, ret, origin_airport, nobag, long). Zastępuje poprzedni skan.
+        long = podróż w którąś stronę dłuższa niż próg dla STEAL."""
         self.conn.execute("DELETE FROM month_min WHERE destination = ? AND cabin = ?", (destination, cabin))
         self.conn.executemany(
-            "INSERT INTO month_min (destination, cabin, month, effective, price, depart, ret, origin_airport, nobag, ts) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO month_min (destination, cabin, month, effective, price, depart, ret, origin_airport, nobag, long, ts) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(destination, cabin, *r, now.isoformat()) for r in rows])
         self.conn.commit()
 
     def month_min(self, destination: str, cabin: str) -> list[tuple]:
         return self.conn.execute(
-            "SELECT month, effective, price, depart, ret, origin_airport, COALESCE(nobag, 0) FROM month_min "
+            "SELECT month, effective, price, depart, ret, origin_airport, COALESCE(nobag, 0), COALESCE(long, 0) FROM month_min "
             "WHERE destination = ? AND cabin = ? ORDER BY month", (destination, cabin)).fetchall()
 
     def latest_offers(self, destination: str, cabin: str) -> list[Offer]:

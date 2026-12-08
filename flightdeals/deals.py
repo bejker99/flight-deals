@@ -88,17 +88,23 @@ def no_checked_bag(cfg: dict, offer: Offer) -> bool:
             and baggage_status(cfg, offer) != "included")
 
 
+def leg_minutes(offer: Offer) -> list[int]:
+    """Czas podróży tam i z powrotem: całkowity (z przesiadkami) z linku; bez linku — sam czas lotu."""
+    return [t or a for t, a in zip(total_minutes(offer), (offer.duration_to, offer.duration_back)) if t or a]
+
+
+def too_long_for_steal(cfg: dict, offer: Offer) -> bool:
+    """Podróż w którąś stronę dłuższa niż `steal_max_travel_hours` — taka oferta nie jest STEAL."""
+    h = cfg["groups"][offer.group].get("steal_max_travel_hours")
+    return bool(h) and any(m > h * 60 for m in leg_minutes(offer))
+
+
 def is_valid(cfg: dict, offer: Offer, today: date) -> bool:
     if not (cfg["stay_min_days"] <= offer.stay_days <= cfg["stay_max_days"]):
         return False
     max_h = cfg["groups"][offer.group].get("max_travel_hours")
-    if max_h:
-        # całkowity czas podróży w każdą stronę (z przesiadkami) z linku; bez linku — sam czas lotu
-        totals = total_minutes(offer)
-        for total, air in zip(totals, (offer.duration_to, offer.duration_back)):
-            d = total or air
-            if d and d > max_h * 60:
-                return False
+    if max_h and any(m > max_h * 60 for m in leg_minutes(offer)):
+        return False
     if offer.depart < today + timedelta(days=cfg["min_days_ahead"]):
         return False
     if offer.depart > today + timedelta(days=cfg["max_days_ahead"]):
@@ -106,50 +112,75 @@ def is_valid(cfg: dict, offer: Offer, today: date) -> bool:
     return True
 
 
-def classify(cfg: dict, group: str, destination: str, cabin: str, eff: float,
-             baseline: float | None) -> tuple[str | None, str]:
+def typical_price(cfg: dict, db, dest: str, cabin: str, today: date) -> float | None:
+    """Typowa cena do bezpiecznika progów — dopiero gdy jest >= `typical_min_days` dni historii."""
+    hist = cfg["history"]
+    if not hist.get("typical_min_drop"):
+        return None
+    return db.baseline(dest, cabin, today, hist["window_days"], hist.get("typical_min_days", 14))
+
+
+def usual_price(cfg: dict, eff: float, typical: float | None) -> bool:
+    """Cena niewiele niższa od typowej (gdy znamy już typową z >= 14 dni) — próg kwotowy wtedy nie wystarcza."""
+    min_drop = cfg["history"].get("typical_min_drop")
+    return bool(typical and min_drop) and eff > typical * (1 - min_drop)
+
+
+def _classify(cfg, group, destination, cabin, eff, baseline, typical):
     th = thresholds(cfg, group, destination, cabin)
     hist = cfg["history"]
-    if "steal" in th and eff <= th["steal"]:
+    by_threshold = not usual_price(cfg, eff, typical)
+    drop = 1 - eff / baseline if baseline else None
+    if by_threshold and "steal" in th and eff <= th["steal"]:
         return "steal", f"poniżej progu {th['steal']:.0f} zł"
-    if baseline:
-        drop = 1 - eff / baseline
-        if drop >= hist["steal_drop"]:
-            return "steal", f"{drop:.0%} taniej niż zwykle (~{baseline:.0f} zł)"
-    if "good" in th and eff <= th["good"]:
+    if drop is not None and drop >= hist["steal_drop"]:
+        return "steal", f"{drop:.0%} taniej niż zwykle (~{baseline:.0f} zł)"
+    if by_threshold and "good" in th and eff <= th["good"]:
         return "good", f"poniżej progu {th['good']:.0f} zł"
-    if baseline:
-        drop = 1 - eff / baseline
-        if drop >= hist["good_drop"]:
-            return "good", f"{drop:.0%} taniej niż zwykle (~{baseline:.0f} zł)"
+    if drop is not None and drop >= hist["good_drop"]:
+        return "good", f"{drop:.0%} taniej niż zwykle (~{baseline:.0f} zł)"
     return None, ""
 
 
-def find_deal(cfg: dict, group: str, destination: str, cabin: str,
-              offers: list[Offer], baseline: float | None) -> Deal | None:
-    """Z listy (już przefiltrowanych) ofert dla kierunku + klasy wybierz najlepszą okazję."""
-    if not offers:
-        return None
+def classify(cfg: dict, group: str, destination: str, cabin: str, eff: float, baseline: float | None,
+             typical: float | None = None, long_trip: bool = False) -> tuple[str | None, str]:
+    """Poziom okazji. `typical` — typowa cena z >= 14 dni (bezpiecznik progów), `long_trip` — podróż
+    dłuższa niż `steal_max_travel_hours` w którąś stronę (wtedy najwyżej WARTE UWAGI)."""
+    level, reason = _classify(cfg, group, destination, cabin, eff, baseline, typical)
+    if level == "steal" and long_trip:
+        h = cfg["groups"][group].get("steal_max_travel_hours")
+        return "good", f"{reason} — ale podróż w jedną stronę trwa ponad {h} h, więc nie STEAL"
+    return level, reason
+
+
+def find_deal(cfg: dict, group: str, destination: str, cabin: str, offers: list[Offer],
+              baseline: float | None, typical: float | None = None) -> Deal | None:
+    """Z listy (już przefiltrowanych) ofert dla kierunku + klasy wybierz najlepszą okazję:
+    najtańszą z najwyższym poziomem (STEAL do 24 h podróży wygrywa z tańszą, ale dłuższą podróżą)."""
     ranked = sorted(offers, key=lambda o: (effective_price(cfg, o), o.depart))
-    best = ranked[0]
-    eff = effective_price(cfg, best)
-    level, reason = classify(cfg, group, destination, cabin, eff, baseline)
-    if not level:
+    rated = []  # (oferta, poziom, powód) — od najtańszej, aż do pierwszej, która nie jest okazją
+    for o in ranked:
+        level, reason = classify(cfg, group, destination, cabin, effective_price(cfg, o), baseline,
+                                 typical, too_long_for_steal(cfg, o))
+        if not level:
+            break
+        rated.append((o, level, reason))
+    if not rated:
         return None
+    top = max(LEVEL_ORDER[lv] for _, lv, _ in rated)
+    best, level, reason = next(r for r in rated if LEVEL_ORDER[r[1]] == top)
+    eff = effective_price(cfg, best)
     alts: list[Offer] = []
     n_alts = cfg.get("notify", {}).get("alternatives_per_deal", 2)
-    for o in ranked[1:]:
+    for o, _, _ in rated:
         if len(alts) >= n_alts:
             break
-        o_level, _ = classify(cfg, group, destination, cabin, effective_price(cfg, o), baseline)
-        if not o_level:
-            break
         # inne terminy — pomijamy prawie identyczne daty
-        if all(abs((o.depart - x.depart).days) >= 3 for x in [best, *alts]):
+        if o is not best and all(abs((o.depart - x.depart).days) >= 3 for x in [best, *alts]):
             alts.append(o)
     home_alt = (next((o for o in ranked if not from_elsewhere(cfg, o)), None)
                 if from_elsewhere(cfg, best) else None)
     bag_alt = (next((o for o in ranked if not no_checked_bag(cfg, o)), None)
                if no_checked_bag(cfg, best) else None)
-    return Deal(level=level, offer=best, effective_price=eff, baseline=baseline,
+    return Deal(level=level, offer=best, effective_price=eff, baseline=baseline, typical=typical,
                 reason=reason, alternatives=alts, home_alt=home_alt, bag_alt=bag_alt)

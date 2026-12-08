@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import links
 from .db import Database
-from .deals import baggage_text, from_elsewhere, no_checked_bag, thresholds
+from .deals import baggage_text, classify, from_elsewhere, no_checked_bag, thresholds, typical_price
 from .models import Offer
 from .route import day
 from .notify import carrier_text, name, name_from, route_lines
@@ -131,6 +131,10 @@ Obok jest wtedy najtańsza oferta z walizką w cenie / z Warszawy, do porównani
 <li><b>🛫 Tam / 🛬 Powrót</b> = trasa z lotniskami po drodze, cały czas podróży (z czekaniem na przesiadkach) i godzina
 przylotu (czas lokalny). ⚠️ ostrzega przed zmianą lotniska po drodze, podróżą ponad dobę i powrotem z innego lotniska.
 Oferty, gdzie podróż w jedną stronę trwa dłużej niż {max_h} h, pomijam.</li>
+<li><b>Progi</b> są osobne dla grup kierunków (Japonia, Korea/Chiny/Hongkong, Tajlandia/Wietnam, Włochy, Hiszpania…) —
+widać je na dole każdej karty. <b>🔥 Steal</b> tylko wtedy, gdy podróż w każdą stronę trwa do {steal_h} h; dłuższa
+dostaje najwyżej 👀. Po {guard_days} dniach zbierania danych cena poniżej progu liczy się jako okazja tylko wtedy,
+gdy jest też co najmniej {guard_pct} niższa niż typowa na tej trasie.</li>
 <li><b>Bagaż</b> i <b>przewoźnik</b> to typowe zasady linii pierwszego odcinka, nie dane konkretnej taryfy.
 Ryanair/Wizz w locie do Azji = bilety łączone (sam się przesiadasz i nadajesz bagaż). W biznesie źródło podaje tylko sprzedawcę.</li>
 {google}<li><b>📆 Miesiące</b>: najtańszy bilet przy wylocie w danym miesiącu. Kolor = poniżej progu, ramka = najtańszy miesiąc.
@@ -149,18 +153,19 @@ MONTHS_IN = ["w styczniu", "w lutym", "w marcu", "w kwietniu", "w maju", "w czer
              "we wrześniu", "w październiku", "w listopadzie", "w grudniu"]
 
 
-def _months(rows: list[tuple], th: dict, dest_ap: str, cabin: str) -> str:
-    """Pasek: najtańszy bilet wg miesiąca wylotu, z ostatniego skanu."""
+def _months(rows: list[tuple], rate, dest_ap: str, cabin: str) -> str:
+    """Pasek: najtańszy bilet wg miesiąca wylotu, z ostatniego skanu. `rate(cena, długa_podróż)` → poziom."""
     if len(rows) < 2:
         return ""
     best = min(r[1] for r in rows)
     cells = []
-    for month, eff, price, dep, ret, orig, nobag in rows:
+    for month, eff, price, dep, ret, orig, nobag, long_trip in rows:
         y, m = int(month[:4]), int(month[5:7])
-        cls = "steal" if eff <= th.get("steal", -1) else "good" if eff <= th.get("good", -1) else ""
+        cls = rate(eff, bool(long_trip)) or ""
         if eff == best:
             cls += " best"
-        tip = (f"{MONTHS_PL[m - 1]} {y}: {price:.0f} zł{' · bez walizki' if nobag else ''} · "
+        tip = (f"{MONTHS_PL[m - 1]} {y}: {price:.0f} zł{' · bez walizki' if nobag else ''}"
+               f"{' · podróż ponad dobę' if long_trip else ''} · "
                f"z {orig} {dep[8:10]}.{dep[5:7]}–{ret[8:10]}.{ret[5:7]}")
         href = links.google_flights(_stub(orig, dest_ap, dep, ret, cabin))
         cells.append(f'<a class="mo {cls.strip()}" href="{html.escape(href)}" title="{html.escape(tip)}">{MONTHS_PL[m - 1]}'
@@ -173,10 +178,12 @@ def _stub(origin: str, dest: str, dep: str, ret: str, cabin: str) -> Offer:
     return Offer("", cabin, "", origin, origin, dest, dest, date.fromisoformat(dep), date.fromisoformat(ret), 0)
 
 
-def overview(cfg: dict, db: Database) -> list[dict]:
-    """Każdy kierunek+klasa: najtańsza cena "do oceny" z ostatniego skanu i odległość od progu 👀.
+def overview(cfg: dict, db: Database, today: date | None = None) -> list[dict]:
+    """Każdy kierunek+klasa: najtańsza cena z ostatniego skanu, jej ocena (jak w alertach) i odległość od progu 👀.
     Priorytet najpierw, potem od najbliższych okazji."""
     prio = cfg.get("priority", [])
+    today = today or date.today()
+    hist = cfg["history"]
     out = []
     for gkey, group in cfg["groups"].items():
         for dest in group["destinations"]:
@@ -184,13 +191,17 @@ def overview(cfg: dict, db: Database) -> list[dict]:
                 rows = db.month_min(dest, cabin)
                 if not rows:
                     continue
-                month, eff, price, dep, ret, orig, nobag = min(rows, key=lambda r: r[1])
+                month, eff, price, dep, ret, orig, nobag, long_trip = min(rows, key=lambda r: r[1])
                 th = thresholds(cfg, gkey, dest, cabin)
                 good = th.get("good")
+                base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+                typical = typical_price(cfg, db, dest, cabin, today)
+                level, reason = classify(cfg, gkey, dest, cabin, eff, base, typical, bool(long_trip))
                 out.append({"group": gkey, "dest": dest, "cabin": cabin, "eff": eff, "price": price,
                             "month": month, "depart": dep, "ret": ret, "origin": orig, "good": good,
                             "steal": th.get("steal"), "gap": (eff - good) if good else None, "nobag": bool(nobag),
-                            "prio": dest in prio})
+                            "long": bool(long_trip), "steal_h": group.get("steal_max_travel_hours"),
+                            "level": level, "reason": reason, "typical": typical, "prio": dest in prio})
     out.sort(key=lambda r: (not r["prio"], prio.index(r["dest"]) if r["prio"] else 0,
                             r["prio"] and r["cabin"] != "economy",
                             r["gap"] / r["good"] if r["good"] else 9))
@@ -198,12 +209,16 @@ def overview(cfg: dict, db: Database) -> list[dict]:
 
 
 def gap_text(r: dict) -> str:
+    if r["level"] == "steal":
+        return "🔥 steal: " + r["reason"]
+    if r["level"] == "good":
+        if r["long"] and r["steal"] is not None and r["eff"] <= r["steal"]:
+            return f"👀 cena jak na steal, ale podróż ponad {r['steal_h']} h"
+        return "👀 " + r["reason"]
     if r["gap"] is None:
         return ""
-    if r["steal"] is not None and r["eff"] <= r["steal"]:
-        return "🔥 poniżej progu steal"
     if r["gap"] <= 0:
-        return "👀 poniżej progu warte uwagi"
+        return f"poniżej progu, ale to zwykła cena (typowo ~{r['typical']:.0f} zł)"
     return f"brakuje {r['gap']:.0f} zł ({r['gap'] / r['good']:.0%})"
 
 
@@ -230,6 +245,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
         (dest, cabin, since)).fetchall()
     th = thresholds(cfg, gkey, dest, cabin)
     base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+    typical = typical_price(cfg, db, dest, cabin, today)
 
     alert = alert_by_key.get(f"{cabin}|{dest}")
     chip = ""
@@ -292,13 +308,19 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             rows.append(f'<div class="kv muted">🏠 Z Warszawy najtaniej: <b>{alt.price:.0f} zł</b> '
                         f'(+{alt.price - best.price:.0f}) — {e(carrier_text(cfg, alt))}, '
                         f'{alt.depart:%d.%m}–{alt.ret:%d.%m}</div>')
-    rows.append(_months(db.month_min(dest, cabin), th, best.destination_airport, cabin))
+    rows.append(_months(db.month_min(dest, cabin),
+                        lambda eff, lg: classify(cfg, gkey, dest, cabin, eff, base, typical, lg)[0],
+                        best.destination_airport, cabin))
     if len(series) >= 2:
         refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
         rows.append(_sparkline(series, refs))
-    ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł" for k, lbl in (("steal", "🔥 steal"), ("good", "👀 warte uwagi"))
-                          if k in th)
+    steal_h = cfg["groups"][gkey].get("steal_max_travel_hours")
+    ref_note = " · ".join(f"{lbl} ≤ {th[k]:.0f} zł{note}" for k, lbl, note in (
+        ("steal", "🔥 steal", f" (podróż do {steal_h} h)" if steal_h else ""), ("good", "👀 warte uwagi", ""))
+        if k in th)
     typ = f" · typowo {base:.0f} zł" if base else ""
+    if typical:
+        typ += f" · okazja tylko ≥ {cfg['history']['typical_min_drop']:.0%} poniżej typowej"
     rows.append(f'<div class="muted" style="font-size:12px;margin-top:4px">Progi: {e(ref_note)}{typ}</div>')
     btns = []
     if best.link:
@@ -370,7 +392,7 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
         out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Dojazd na lotnisko jest po Twojej '
                    f'stronie. Kolumna <b>vs 🇵🇱</b> porównuje z najtańszym biletem z Polski (na zielono = taniej z zagranicy).</p>')
 
-    ov = overview(cfg, db)
+    ov = overview(cfg, db, today)
     order = {(r["dest"], r["cabin"]): i for i, r in enumerate(ov)}
     if ov:
         out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańszy bilet '
@@ -383,11 +405,15 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
                 biz = " biznes" if r["cabin"] == "business" else ""
                 star = "⭐ " if r["prio"] else ""
                 frm = "" if r["origin"] in ("WMI", "WAW") else f'<br>z {html.escape(r["origin"])}'
-                hit = r["gap"] is not None and r["gap"] <= 0
-                if r["gap"] is not None and r["gap"] > 0:
+                hit = r["level"] is not None
+                if hit:
+                    gap = "🔥 steal" if r["level"] == "steal" else "👀 tak"
+                elif r["gap"] is not None and r["gap"] <= 0:
+                    gap = '<span class="muted">zwykła cena</span>'
+                elif r["gap"] is not None:
                     gap = f'{r["gap"]:.0f}&nbsp;zł <span class="muted pct">{r["gap"] / r["good"]:.0%}</span>'
                 else:
-                    gap = "🔥 steal" if r["steal"] is not None and r["eff"] <= r["steal"] else "👀 tak"
+                    gap = ""
                 vs = ""
                 if compare is not None:
                     pl = compare.get((r["dest"], r["cabin"]))
@@ -437,7 +463,10 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
         out.append(f'<h2>{html.escape(group["name"])}</h2><div class="grid">{cards_for(pairs)}</div>')
 
     out.append(HOWTO.format(stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
-                            google=google, max_h=max_h))
+                            google=google, max_h=max_h,
+                            steal_h=cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("steal_max_travel_hours", "?"),
+                            guard_days=cfg["history"].get("typical_min_days", 14),
+                            guard_pct=f'{cfg["history"].get("typical_min_drop", 0):.0%}'))
     out.append(f'<p class="muted" style="margin-top:16px;font-size:12px">Źródło: Travelpayouts/Aviasales. '
                f'Strona wygenerowana {now:%d.%m.%Y %H:%M}. Ostatni skan: '
                f'{html.escape(db.get("last_scan_info", "") or "—")}.</p>')

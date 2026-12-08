@@ -52,3 +52,4 @@ class Deal:
     verification: object | None = None  # verify.Verification (Google Flights), jeśli sprawdzono
     home_alt: Offer | None = None       # najtańsza z Warszawy, gdy najlepsza jest z innego miasta
     bag_alt: Offer | None = None        # najtańsza z walizką w cenie, gdy najlepsza jest bez
+    typical: float | None = None        # typowa cena z >= 14 dni historii (bezpiecznik progów)

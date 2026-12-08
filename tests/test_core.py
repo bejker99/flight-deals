@@ -71,10 +71,12 @@ def test_validity(cfg):
 
 def test_classify_thresholds_and_baseline(cfg):
     assert classify(cfg, "asia", "TYO", "economy", 1700, None)[0] == "steal"
-    assert classify(cfg, "asia", "TYO", "economy", 2300, None)[0] == "good"
+    assert classify(cfg, "asia", "TYO", "economy", 2650, None)[0] == "good"     # Tokio: 👀 ≤ 2800
     assert classify(cfg, "asia", "TYO", "economy", 3000, None)[0] is None
-    # względnie: typowo 4000, 2500 = -37.5% -> steal
-    assert classify(cfg, "asia", "TYO", "economy", 2500, 4000)[0] == "steal"
+    assert classify(cfg, "asia", "SEL", "economy", 2650, None)[0] is None        # Seul: 👀 ≤ 2400
+    assert classify(cfg, "asia", "BKK", "economy", 2550, None)[0] == "good"      # Tajlandia: 👀 ≤ 2600
+    # względnie: typowo 4000, 2550 = -36% -> steal
+    assert classify(cfg, "asia", "TYO", "economy", 2550, 4000)[0] == "steal"
     assert classify(cfg, "asia", "TYO", "economy", 3100, 4000)[0] == "good"
 
 
@@ -117,12 +119,12 @@ def test_baseline_and_dedupe(cfg, db):
     for i in range(1, 11):
         db.update_daily_min(NOW.date() - timedelta(days=i), "TYO", "economy", 3000 + i)
     assert db.baseline("TYO", "economy", NOW.date(), 60, 7) == pytest.approx(3005.5)
-    d = find_deal(cfg, "asia", "TYO", "economy", [offer(2350)], 3005.5)
+    d = find_deal(cfg, "asia", "TYO", "economy", [offer(2780)], 3005.5)
     assert d.level == "good"
     assert app.should_alert(cfg, db, d, NOW)
-    db.record_alert("economy|TYO", d.level, 2350, NOW)
+    db.record_alert("economy|TYO", d.level, 2780, NOW)
     assert not app.should_alert(cfg, db, d, NOW + timedelta(hours=3))  # ta sama cena
-    cheaper = find_deal(cfg, "asia", "TYO", "economy", [offer(2200)], 3005.5)
+    cheaper = find_deal(cfg, "asia", "TYO", "economy", [offer(2600)], 3005.5)
     assert app.should_alert(cfg, db, cheaper, NOW)                    # -6%
     steal = find_deal(cfg, "asia", "TYO", "economy", [offer(1790)], 3005.5)
     assert app.should_alert(cfg, db, steal, NOW)                      # awans na steal
@@ -341,7 +343,7 @@ def test_month_calendar_and_stale_banner(cfg, db, tmp_path, monkeypatch):
             if origin != "WAW" or dest != "TYO":
                 return []
             return [offer(3500, d0=date(2027, 1, 10)), offer(3100, d0=date(2027, 1, 20)),
-                    offer(2500, d0=date(2027, 3, 5)), offer(4000, d0=date(2027, 5, 1))]
+                    offer(2700, d0=date(2027, 3, 5)), offer(4000, d0=date(2027, 5, 1))]
 
     monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
     monkeypatch.setattr(app, "TravelpayoutsClient", lambda *a, **k: MonthClient({}))
@@ -350,20 +352,20 @@ def test_month_calendar_and_stale_banner(cfg, db, tmp_path, monkeypatch):
     assert [r[0] for r in rows] == ["2027-01", "2027-03", "2027-05"]
     assert rows[0][2] == 3100  # najtańsza w styczniu, nie pierwsza znaleziona
     page = (tmp_path / "index.html").read_text()
-    assert "Najtaniej wg miesiąca" in page and 'class="mo good best"' in page  # marzec: 2500, LO = bagaż w cenie → ≤ 2600
+    assert "Najtaniej wg miesiąca" in page and 'class="mo good best"' in page  # marzec: 2700 → 👀 (Tokio ≤ 2800)
     assert f'data-generated="{NOW.isoformat()}"' in page and 'class="stale"' in page
 
 
 def test_overview_and_summary(cfg, db):
     from flightdeals import dashboard
-    db.set_month_min("SEL", "economy", NOW, [("2027-05", 2700.0, 2700.0, "2027-05-02", "2027-05-12", "WAW", 0)])
-    db.set_month_min("BKK", "economy", NOW, [("2027-02", 3000.0, 3000.0, "2027-02-02", "2027-02-12", "WAW", 1)])
-    db.set_month_min("TYO", "economy", NOW, [("2027-04", 3118.0, 3118.0, "2027-04-14", "2027-04-22", "WAW", 0),
-                                             ("2027-06", 3195.0, 3195.0, "2027-06-01", "2027-06-09", "WAW", 0)])
-    db.set_month_min("BCN", "economy", NOW, [("2027-03", 130.0, 130.0, "2027-03-02", "2027-03-07", "WAW", 0)])
+    db.set_month_min("SEL", "economy", NOW, [("2027-05", 2700.0, 2700.0, "2027-05-02", "2027-05-12", "WAW", 0, 0)])
+    db.set_month_min("BKK", "economy", NOW, [("2027-02", 3000.0, 3000.0, "2027-02-02", "2027-02-12", "WAW", 1, 0)])
+    db.set_month_min("TYO", "economy", NOW, [("2027-04", 3118.0, 3118.0, "2027-04-14", "2027-04-22", "WAW", 0, 0),
+                                             ("2027-06", 3195.0, 3195.0, "2027-06-01", "2027-06-09", "WAW", 0, 0)])
+    db.set_month_min("BCN", "economy", NOW, [("2027-03", 130.0, 130.0, "2027-03-02", "2027-03-07", "WAW", 0, 0)])
     ov = dashboard.overview(cfg, db)
     assert [r["dest"] for r in ov] == ["TYO", "BCN", "SEL", "BKK"]  # priorytet, potem najbliżej progu
-    assert dashboard.gap_text(ov[0]) == "brakuje 518 zł (20%)" and "steal" in dashboard.gap_text(ov[1])
+    assert dashboard.gap_text(ov[0]) == "brakuje 318 zł (11%)" and "steal" in dashboard.gap_text(ov[1])
     text = app.daily_summary(cfg, db, NOW)
     assert "⭐ Priorytet" in text and "Tokio: <b>3118 zł</b>" in text and "najtaniej w kwietniu" in text
     assert "Bangkok: <b>3000 zł</b> · 🧳 bez walizki" in text and "najbliżej okazji" in text
@@ -444,7 +446,7 @@ def test_failed_telegram_send_does_not_lose_deals_or_rss(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(Telegram, "send", lambda self, t: False)       # Telegram nie odpowiada
-    good = find_deal(cfg, "asia", "SEL", "economy", [offer(2500, dest="SEL")], None)
+    good = find_deal(cfg, "asia", "SEL", "economy", [offer(2350, dest="SEL")], None)
     assert good.level == "good"
     app.dispatch(cfg, db, [good], Telegram("t", "1", db), SmsApi(None, None), NOW)
     assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0   # spróbujemy znowu
@@ -499,3 +501,48 @@ def test_travelpayouts_non_json(monkeypatch):
     c = TravelpayoutsClient("t", "pln", session=S(), pause=0)
     with pytest.raises(TravelpayoutsError):
         c.economy_round_trips("WAW", "TYO", "asia")
+
+
+# --- progi: steal tylko do 24 h podróży, bezpiecznik "zwykła cena" ----------------------
+
+LONG_TOKEN = "CA" + "1801096200" + "1801186200" + "001500" + "WAWPEKNRT" + "1801960000" + "1802010000" + "001300" + "NRTPEKWAW"
+
+
+def long_offer(price, d0=date(2027, 2, 1)):
+    from dataclasses import replace
+    return replace(offer(price, d0=d0), link=f"https://www.aviasales.com/search/X?t={LONG_TOKEN}_x", transfers_to=1,
+                   transfers_back=1, duration_to=800, duration_back=750)
+
+
+def test_steal_only_for_trips_up_to_24h(cfg):
+    from flightdeals.deals import too_long_for_steal
+    slow = long_offer(2300)                                   # 25 h tam — w limicie 36 h, ale nie na steal
+    assert is_valid(cfg, slow, NOW.date()) and too_long_for_steal(cfg, slow)
+    d = find_deal(cfg, "asia", "TYO", "economy", [slow], None)
+    assert d.level == "good" and "ponad 24 h" in d.reason
+    fast = offer(2480, d0=date(2027, 2, 10))                  # trochę drożej, ale krótko → to jest STEAL
+    d = find_deal(cfg, "asia", "TYO", "economy", [slow, fast], None)
+    assert d.level == "steal" and d.offer is fast and slow in d.alternatives
+
+
+def test_threshold_needs_price_below_typical(cfg, db):
+    from flightdeals.deals import typical_price
+    assert classify(cfg, "asia", "TYO", "economy", 2700, None, typical=2900)[0] is None   # tylko -7%: zwykła cena
+    assert classify(cfg, "asia", "TYO", "economy", 2700, None, typical=3200)[0] == "good"
+    for i in range(1, 14):
+        db.update_daily_min(NOW.date() - timedelta(days=i), "TYO", "economy", 2900)
+    assert typical_price(cfg, db, "TYO", "economy", NOW.date()) is None                   # 13 dni — za mało
+    db.update_daily_min(NOW.date() - timedelta(days=14), "TYO", "economy", 2900)
+    assert typical_price(cfg, db, "TYO", "economy", NOW.date()) == 2900
+    assert find_deal(cfg, "asia", "TYO", "economy", [offer(2700)], 2900, 2900) is None
+
+
+def test_overview_labels_match_alerts(cfg, db):
+    from flightdeals import dashboard
+    db.set_month_min("TYO", "economy", NOW, [("2027-02", 2300.0, 2300.0, "2027-02-01", "2027-02-11", "WAW", 0, 1)])
+    for i in range(1, 15):
+        db.update_daily_min(NOW.date() - timedelta(days=i), "HKG", "economy", 2420)
+    db.set_month_min("HKG", "economy", NOW, [("2027-02", 2390.0, 2390.0, "2027-02-01", "2027-02-11", "WAW", 0, 0)])
+    ov = {r["dest"]: r for r in dashboard.overview(cfg, db, NOW.date())}
+    assert ov["TYO"]["level"] == "good" and "ale podróż ponad 24 h" in dashboard.gap_text(ov["TYO"])
+    assert ov["HKG"]["level"] is None and "zwykła cena" in dashboard.gap_text(ov["HKG"])

@@ -14,6 +14,10 @@ window_days = 60            # z ilu dni liczymy "typową najniższą cenę" (med
 min_days = 7                # ile dni historii potrzeba, zanim zaczną działać progi procentowe
 steal_drop = 0.35           # STEAL: cena >= 35% poniżej typowej
 good_drop = 0.20            # WARTE UWAGI: cena >= 20% poniżej typowej
+# Bezpiecznik progów kwotowych: gdy jest już >= 14 dni historii, cena poniżej progu jest okazją tylko wtedy,
+# gdy jest też co najmniej 10% niższa niż typowa na tej trasie (inaczej to po prostu zwykła cena).
+typical_min_drop = 0.10
+typical_min_days = 14
 
 [origins]
 main = ["WAW"]                                  # WAW = Chopin + Modlin
@@ -25,12 +29,16 @@ cabins = ["economy", "business"]
 bag_cost = 500                   # tylko informacja: typowa dopłata za walizkę w obie strony (NIE doliczamy do ceny)
 longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
 max_travel_hours = 36            # pomijamy oferty, gdzie podróż w jedną stronę (z przesiadkami) trwa dłużej
+steal_max_travel_hours = 24      # STEAL tylko, gdy podróż w każdą stronę trwa do 24 h; dłuższe — najwyżej 👀
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
-# progi = sam bilet w obie strony; brak walizki / inne miasto to tylko dopisek przy ofercie
-steal = 2200    # zawsze STEAL, jeśli cena <= tyle (niezależnie od historii)
-good = 2600     # zawsze WARTE UWAGI, jeśli cena <= tyle
+# progi = sam bilet w obie strony; brak walizki / inne miasto to tylko dopisek przy ofercie.
+# Te progi dotyczą Tajlandii i Wietnamu; Japonia oraz Korea/Chiny/Hongkong mają własne (overrides niżej).
+# Typowo (08.12.2026, mediana najtańszych cen w kolejnych miesiącach): Bangkok 2900, Phuket 3100,
+# Hanoi 3100, Ho Chi Minh 3300, Da Nang 4000.
+steal = 2200    # STEAL, jeśli cena <= tyle
+good = 2600     # WARTE UWAGI, jeśli cena <= tyle
 
 [groups.asia.thresholds.business]
 # pierwszy skan (08.12.2026): najtaniej Tokio 7580, Phuket 7587, Bangkok 8001
@@ -61,6 +69,34 @@ extra_lowcost = []     # dodatkowe tanie linie (tylko mały bagaż w cenie)
 extra_full_bag = []    # dodatkowe linie z bagażem rejestrowanym w cenie na trasach dalekich
 
 # Progi dla pojedynczych kierunków (nadpisują progi grupy).
+
+# Japonia — typowo: Tokio ~3500, Osaka ~4700 (08.12.2026); 3000 do Tokio to dziś zwykła cena
+[overrides.TYO.economy]
+steal = 2500
+good = 2800
+
+[overrides.OSA.economy]
+steal = 2500
+good = 3000
+
+# Korea, Chiny, Hongkong — typowo ~2800–3100 (Seul 2800, Pekin 3100, Szanghaj 3000, Hongkong 3000)
+[overrides.SEL.economy]
+steal = 2000
+good = 2400
+
+[overrides.BJS.economy]
+steal = 2000
+good = 2400
+
+[overrides.SHA.economy]
+steal = 2000
+good = 2400
+
+[overrides.HKG.economy]
+steal = 2000
+good = 2400
+
+# Europa:
 # Kanary są droższe (pierwszy skan: Teneryfa 446 zł, Gran Canaria 552 zł za bilet).
 # Hiszpania jest dalej niż Włochy — wyższe progi
 [overrides.BCN.economy]

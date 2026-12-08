@@ -30,12 +30,18 @@ Dashboard ma trzy zakładki: **🌏 Azja**, **☀️ Europa**, **🌍 Z zagranic
 ### Ocena okazji
 Z progami porównujemy **sam bilet w obie strony** — nic nie doliczamy. Brak walizki i wylot z innego miasta to tylko dopiski przy ofercie, decyzja jest Twoja. Cenę porównujemy z:
 - **progami kwotowymi** w `config.toml`:
-  - Azja eko: 🔥 ≤ 2200 / 👀 ≤ 2600,
+  - Japonia eko: Tokio 🔥 ≤ 2500 / 👀 ≤ 2800, Osaka ≤ 2500 / ≤ 3000,
+  - Korea, Chiny, Hongkong eko: ≤ 2000 / ≤ 2400,
+  - Tajlandia, Wietnam eko: ≤ 2200 / ≤ 2600,
   - Azja biznes: ≤ 5500 / ≤ 7000,
   - Włochy: ≤ 100 / ≤ 125,
   - Hiszpania: ≤ 140 / ≤ 175,
   - Kanary: ≤ 300 / ≤ 380,
 - **historią**: 🔥 co najmniej 35% albo 👀 co najmniej 20% taniej niż typowo (mediana dziennych minimów z 60 dni). Działa po tygodniu zbierania danych.
+
+Dodatkowo:
+- **🔥 STEAL tylko do 24 h podróży** w każdą stronę (z przesiadkami). Dłuższa podróż dostaje najwyżej 👀. Jeśli trochę droższa oferta z krótszą podróżą też łapie się na STEAL, to ona jest w alercie, a tańsza i dłuższa trafia do „innych terminów”.
+- **Bezpiecznik „zwykła cena”**: po 14 dniach zbierania danych cena poniżej progu jest okazją tylko wtedy, gdy jest też co najmniej 10% niższa niż typowa na tej trasie.
 
 Ta sama okazja nie wraca, chyba że stanieje o 5% albo minie tydzień. Kierunki z `priority` (Tokio) są zawsze na górze.
 

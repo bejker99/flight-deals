@@ -9,7 +9,8 @@ from pathlib import Path
 
 from . import dashboard, rss
 from .db import Database
-from .deals import LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag
+from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
+                    too_long_for_steal, typical_price)
 from .models import Deal, Offer
 from .notify import CABIN_PL, FRESHNESS_NOTE, SmsApi, Telegram, format_deal, format_sms, name, name_from
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
@@ -56,6 +57,7 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 valid = [o for o in offers if is_valid(cfg, o, today)]
                 found += len(valid)
                 baseline = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
+                typical = typical_price(cfg, db, dest, cabin, today)
                 if valid:
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
                     keep = ranked[:KEEP_PER_ROUTE]
@@ -72,14 +74,15 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 if not route_errors:  # przy błędach (dane niepełne) zostawiamy poprzedni obraz miesięcy
                     db.set_month_min(dest, cabin, now, [  # pusty skan czyści stare dane
                         (m, effective_price(cfg, o), o.price, o.depart.isoformat(), o.ret.isoformat(),
-                         o.origin_airport, int(no_checked_bag(cfg, o))) for m, o in sorted(by_month.items())])
+                         o.origin_airport, int(no_checked_bag(cfg, o)), int(too_long_for_steal(cfg, o)))
+                        for m, o in sorted(by_month.items())])
                 if valid:
                     log.info("%s %-8s ofert: %4d (z %4d), najtaniej %.0f zł (efekt. %.0f)%s", dest, cabin,
                              len(valid), len(offers), ranked[0].price, effective_price(cfg, ranked[0]),
                              f", typowo {baseline:.0f}" if baseline else "")
                 else:
                     log.info("%s %-8s brak ofert (surowych: %d)", dest, cabin, len(offers))
-                deal = find_deal(cfg, gkey, dest, cabin, valid, baseline)
+                deal = find_deal(cfg, gkey, dest, cabin, valid, baseline, typical)
                 if deal:
                     deals.append(deal)
     return deals, errors, found
@@ -108,7 +111,8 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
     if v.price is None:
         return False
     eff = deal.effective_price - deal.offer.price + v.price
-    level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline)
+    level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline,
+                        deal.typical, too_long_for_steal(cfg, deal.offer))
     return level == "steal"
 
 
@@ -276,7 +280,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     today = now.date()
     hist = cfg["history"]
     lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze bilety w obie strony:"]
-    ov = dashboard.overview(cfg, db)
+    ov = dashboard.overview(cfg, db, today)
 
     def line(r):
         biz = " biznes" if r["cabin"] == "business" else ""
@@ -303,7 +307,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     if abroad is not None:
         acfg, adb = abroad
         pl = poland_prices(cfg, db)
-        better = sorted(((r, pl[(r["dest"], r["cabin"])] - r["eff"]) for r in dashboard.overview(acfg, adb)
+        better = sorted(((r, pl[(r["dest"], r["cabin"])] - r["eff"]) for r in dashboard.overview(acfg, adb, today)
                          if (r["dest"], r["cabin"]) in pl and r["eff"] < pl[(r["dest"], r["cabin"])]),
                         key=lambda x: -x[1])[:3]
         lines.append("\n<b>🌍 Z zagranicy</b> (dojazd na lotnisko we własnym zakresie)")
