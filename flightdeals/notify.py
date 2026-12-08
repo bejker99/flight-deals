@@ -51,8 +51,15 @@ class Telegram:
         except Exception as exc:  # noqa: BLE001
             log.warning("Nie udało się odczytać czatu Telegrama: %s", exc)
             return None
+        try:
+            me = self._api("getMe")["result"]
+            log.info("Bot: @%s (%s); oczekujące aktualizacje: %d %s", me.get("username"), me.get("first_name"),
+                     len(updates), [sorted(k for k in u if k != "update_id") for u in updates][:5])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("getMe: %s", exc)
         for upd in reversed(updates):
-            chat = (upd.get("message") or {}).get("chat") or {}
+            msg = upd.get("message") or upd.get("edited_message") or upd.get("my_chat_member") or {}
+            chat = msg.get("chat") or {}
             if chat.get("type") == "private" and chat.get("id"):
                 chat_id = str(chat["id"])
                 self.db.set("telegram_chat_id", chat_id)
