@@ -389,7 +389,12 @@ def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
     page = (tmp_path / "zagranica.html").read_text()
     assert "Wylot z zagranicy" in page and "vs 🇵🇱" in page and "−750" in page and 'class="on"' in page
-    assert "Z zagranicy" in (tmp_path / "index.html").read_text()
+    asia, europe = (tmp_path / "index.html").read_text(), (tmp_path / "europa.html").read_text()
+    for pg in (asia, europe, page):
+        assert all(t in pg for t in ('href="index.html"', 'href="europa.html"', 'href="zagranica.html"'))
+    assert "Seul" in asia and "Barcelona" not in asia and "Barcelona" in europe and "Seul" not in europe
+    assert asia.count('class="on"') == 1 and '<a href="index.html" class="on">' in asia
+    assert '<a href="europa.html" class="on">' in europe
     text = app.daily_summary(cfg, db, NOW, (app.abroad_config(cfg), adb))
     assert "🌍 Z zagranicy" in text and "Tokio z Berlina: <b>2350 zł</b> — taniej o 750 zł" in text
     adb.close()

@@ -9,13 +9,13 @@ Prywatny tracker okazji lotniczych z Polski do Azji (Chiny, Tajlandia, Korea, Ja
 
 | Co | Jak często | Skąd |
 |---|---|---|
-| Ceny lotów w obie strony (ekonomiczna + biznes do Azji) | co godzinę | Travelpayouts / Aviasales: ceny znalezione przez ich użytkowników w ostatnich ~48 h |
-| Okazje z serwisów (Fly4free, Travel Dealz – biznes) | co godzinę | RSS |
+| Ceny lotów w obie strony (ekonomiczna + biznes do Azji) | co pół godziny | Travelpayouts / Aviasales: ceny znalezione przez ich użytkowników w ostatnich ~48 h |
+| Okazje z serwisów (Fly4free, Travel Dealz – biznes) | co pół godziny | RSS |
 | Potwierdzenie okazji: aktualna cena, przesiadki, linie | przy każdej okazji + codziennie Tokio | Google Flights przez SerpApi |
 | Podsumowanie dnia | codziennie po 20:00 | Telegram |
 | Dashboard | po każdym uruchomieniu | GitHub Pages |
 
-Na dashboardzie: **🎯 Jak daleko do okazji** (ranking wszystkich kierunków wg odległości od progu), karty z kalendarzem **📆 najtańszych miesięcy wylotu**, wykres cen dzień po dniu. Gdy dane mają ponad 3 h, na górze pojawia się ostrzeżenie.
+Dashboard ma trzy zakładki: **🌏 Azja**, **☀️ Europa**, **🌍 Z zagranicy**. Na każdej: **🎯 Jak daleko do okazji** (ranking wszystkich kierunków wg odległości od progu), karty z kalendarzem **📆 najtańszych miesięcy wylotu**, wykres cen dzień po dniu. Gdy dane mają ponad 3 h, na górze pojawia się ostrzeżenie.
 
 **Lotniska:**
 - WAW (Chopin + Modlin) jako główne,

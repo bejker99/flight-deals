@@ -3,7 +3,7 @@
 
 currency = "pln"
 priority = ["TYO"]          # te kierunki zawsze na górze (dashboard, powiadomienia, podsumowanie)
-scan_every_hours = 1        # pełny skan cen co godzinę (~2 min; okazje-błędy żyją kilka godzin)
+scan_every_hours = 0.5      # pełny skan co pół godziny (~3 min, ok. 130 zapytań/min — limit Travelpayouts to 300/min)
 stay_min_days = 5           # długość pobytu: od...
 stay_max_days = 14          # ...do
 min_days_ahead = 3          # pomijamy wyloty wcześniejsze niż za X dni

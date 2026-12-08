@@ -263,34 +263,53 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
 
 
 ABROAD_PAGE = "zagranica.html"
+# zakładki: (plik, etykieta, grupa z config.toml albo None = "z zagranicy")
+PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), (ABROAD_PAGE, "🌍 Z zagranicy", None)]
 
 
-def _nav(cfg: dict, abroad: bool) -> str:
-    if not cfg.get("abroad", {}).get("enabled"):
-        return ""
-    on = ' class="on"'
-    return (f'<nav class="tabs"><a href="index.html"{"" if abroad else on}>🇵🇱 Z Polski</a>'
-            f'<a href="{ABROAD_PAGE}"{on if abroad else ""}>🌍 Z zagranicy</a></nav>')
+def page_for_group(group: str) -> str:
+    return next((f for f, _, g in PAGES if g == group), "index.html")
+
+
+def view(cfg: dict, group: str) -> dict:
+    """Konfiguracja zawężona do jednej grupy — jedna zakładka dashboardu."""
+    return {**cfg, "groups": {group: cfg["groups"][group]}, "_all_groups": cfg["groups"], "_page": page_for_group(group)}
+
+
+def _nav(cfg: dict, current: str) -> str:
+    groups = cfg.get("_all_groups", cfg["groups"])
+    tabs = []
+    for f, label, g in PAGES:
+        if g is None and not cfg.get("abroad", {}).get("enabled"):
+            continue
+        if g is not None and g not in groups:
+            continue
+        on = ' class="on"' if f == current else ""
+        tabs.append(f'<a href="{f}"{on}>{label}</a>')
+    return f'<nav class="tabs">{"".join(tabs)}</nav>' if len(tabs) > 1 else ""
 
 
 def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) -> str:
     """compare: {(dest, cabin): cena do oceny z Polski} — tylko na stronie "z zagranicy"."""
     abroad = bool(cfg.get("_abroad"))
+    page = ABROAD_PAGE if abroad else cfg.get("_page", "index.html")
+    dests = {d for g in cfg["groups"].values() for d in g["destinations"]}
     today = now.date()
     since = (today - timedelta(days=cfg["history"]["window_days"])).isoformat()
     recent_alerts = db.conn.execute(
         "SELECT key, level, price, ts FROM alerts WHERE ts >= ? ORDER BY ts DESC",
         ((now - timedelta(days=7)).isoformat(),),
     ).fetchall()
+    recent_alerts = [r for r in recent_alerts if r[0].split("|", 1)[1] in dests]  # tylko kierunki tej zakładki
     alert_by_key = {k: (lvl, p, ts) for k, lvl, p, ts in recent_alerts}
     prio = cfg.get("priority", [])
-    bag_asia = cfg["groups"].get("asia", {}).get("bag_cost", 0)
+    bag_asia = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("bag_cost", 0)
 
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>Tracker lotów</title><style>{CSS}</style></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
-           f'<div class="tip"></div>{_nav(cfg, abroad)}'
+           f'<div class="tip"></div>{_nav(cfg, page)}'
            f'<h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1><div class="stale"></div>'
            f'<div class="muted">Aktualizacja: {now:%d.%m.%Y %H:%M} · ostatni skan: '
            f'{html.escape((db.get("last_scan", "—") or "—")[:16].replace("T", " "))} · '
@@ -319,7 +338,8 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     if ov:
         out.append('<h2>🎯 Jak daleko do okazji</h2><div class="muted" style="margin-bottom:6px">Najtańsza cena '
                    + ('do oceny (z bagażem i dojazdem z Warszawy)' if abroad else
-                      'do oceny (Azja z bagażem, Europa z plecakiem, z dojazdem)') + ' z ostatniego skanu vs próg 👀. '
+                      'do oceny (' + ', '.join(sorted({price_basis(cfg, g) for g in cfg["groups"]}))
+                      + ', z dopłatą za lotnisko spoza Warszawy)') + ' z ostatniego skanu vs próg 👀. '
                    'Najbliżej okazji na górze.</div>')
 
         def ov_rows(rows):

@@ -124,6 +124,9 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         sent.append(deal)
     if goods:
         url = cfg["notify"].get("dashboard_url")
+        groups = {d.offer.group for d in goods}
+        if url and not cfg.get("_abroad") and len(groups) == 1:  # link prosto do właściwej zakładki
+            url = url.rstrip("/") + "/" + dashboard.page_for_group(groups.pop())
         footer = f'\n\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else ""
         title = "🌍 <b>Z zagranicy: nowe okazje" if cfg.get("_abroad") else "✈️ <b>Nowe okazje"
         tg.send(f"{title} ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods) + footer)
@@ -211,6 +214,7 @@ def abroad_config(cfg: dict) -> dict | None:
     if url:
         c["notify"]["dashboard_url"] = url.rstrip("/") + "/" + dashboard.ABROAD_PAGE
     c["_abroad"] = True
+    c["_all_groups"] = cfg["groups"]  # do zakładek na górze strony
     return c
 
 
@@ -406,6 +410,8 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         db.set("summary_day", today)
 
     write_status(cfg, db, status_path, now, deals)
-    dashboard.write(cfg, db, status_path.parent / "index.html", now)
+    for gkey in cfg["groups"]:
+        v = dashboard.view(cfg, gkey)
+        dashboard.write(v, db, status_path.parent / v["_page"], now)
     if acfg is not None:
         dashboard.write(acfg, abroad_db, status_path.parent / dashboard.ABROAD_PAGE, now, poland_prices(cfg, db))
