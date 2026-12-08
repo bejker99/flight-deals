@@ -98,7 +98,9 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         db.record_alert(f"{deal.offer.cabin}|{deal.offer.destination}", deal.level, deal.offer.price, now)
         sent.append(deal)
     if goods:
-        tg.send(f"✈️ <b>Nowe okazje ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods))
+        url = cfg["notify"].get("dashboard_url")
+        footer = f'\n\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else ""
+        tg.send(f"✈️ <b>Nowe okazje ({len(goods)})</b>\n\n" + "\n\n".join(format_deal(cfg, d) for d in goods) + footer)
     return sent
 
 

@@ -109,7 +109,7 @@ WRO = "Wrocław"
 POZ = "Poznań"
 
 [notify]
-dashboard_url = ""           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany
+dashboard_url = "https://bejker99.github.io/flight-deals/"           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany
 daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)
 max_sms_per_day = 3         # bezpiecznik na koszty i spam
 realert_drop = 0.05         # tę samą ofertę zgłaszamy ponownie tylko, gdy stanieje o >= 5%

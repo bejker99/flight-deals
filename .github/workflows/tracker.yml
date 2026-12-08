@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: tracker
@@ -69,3 +71,27 @@ jobs:
           git -c user.name="flight-deals bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "Dane $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -fq "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+
+      # Dashboard: tylko index.html (bez bazy) trafia na GitHub Pages
+      - name: Przygotuj stronę
+        id: site
+        if: always() && steps.load.outcome == 'success'
+        run: |
+          mkdir -p site
+          if [ -f data/index.html ]; then cp data/index.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-pages-artifact@v4
+        if: always() && steps.site.outputs.ok == '1'
+        with:
+          path: site
+
+  pages:
+    needs: track
+    if: needs.track.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
