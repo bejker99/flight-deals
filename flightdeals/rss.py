@@ -58,6 +58,10 @@ def classify_item(rss_cfg: dict, feed_cfg: dict, item: FeedItem) -> dict | None:
         return None
     if feed_cfg.get("require_origin_keyword") and not _has_any(text, rss_cfg["origin_keywords"]):
         return None
+    if feed_cfg.get("require_keywords") and not _has_any(text, feed_cfg["require_keywords"]):
+        return None
+    if _has_any(item.title, feed_cfg.get("exclude_keywords", [])):
+        return None
     return {
         "business": _has_any(text, rss_cfg.get("business_keywords", [])),
         "error_fare": _has_any(text, rss_cfg.get("error_fare_keywords", [])),

@@ -127,13 +127,16 @@ error_fare_keywords = ["error fare", "błąd taryfowy", "błąd cenowy", "pomył
 name = "Fly4free"
 url = "https://www.fly4free.pl/feed/"
 require_origin_keyword = false   # polski serwis — wszystko z Polski
+# pomijamy pakiety "lot + hotel" i wczasy (sprawdzane w tytule)
+exclude_keywords = ["hotel", "hotelem", "hotelu", "hotele", "nocleg", "noclegiem", "noclegami",
+                    "all inclusive", "wczasy", "rejs"]
 
 [[rss.feeds]]
-name = "Secret Flying"
-url = "https://www.secretflying.com/feed/"
-require_origin_keyword = true
-
-[[rss.feeds]]
+# Niemiecki serwis z okazjami w klasie biznes (wyloty głównie z Niemiec/Europy — blisko z Polski).
 name = "Travel Dealz"
 url = "https://travel-dealz.com/feed/"
-require_origin_keyword = true
+require_origin_keyword = false
+require_keywords = ["business class"]
+exclude_keywords = ["cruise", "hotel", "night", "nights", "miles", "points", "avios"]
+
+# Secret Flying blokuje automatyczne czytniki (HTTP 403), więc go nie używamy.
