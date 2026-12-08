@@ -1,6 +1,6 @@
 """Uruchomienie:  python -m flightdeals [run|scan|test]
 
-  run   — zwykłe uruchomienie (RSS zawsze, skan cen gdy minęło ~3 h, podsumowanie wieczorem)
+  run   — zwykłe uruchomienie (RSS zawsze, skan cen co `scan_every_hours`, podsumowanie wieczorem)
   scan  — jak run, ale z wymuszonym skanem cen
   test  — wysyła testową wiadomość na Telegram (i SMS, jeśli skonfigurowany)
 
@@ -42,11 +42,11 @@ def main(argv: list[str]) -> int:
             if not tg.enabled:
                 print("Telegram nieskonfigurowany: dodaj TELEGRAM_BOT_TOKEN i napisz /start do bota.")
                 return 1
-            tg.send("✅ Test: tracker lotów ma połączenie z Telegramem.")
+            ok = tg.send("✅ Test: tracker lotów ma połączenie z Telegramem.")
             sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
             if sms.enabled:
                 sms.send("Test: tracker lotow ma polaczenie z SMSAPI.")
-            print("Wysłano wiadomości testowe.")
+            print("Wysłano wiadomości testowe." if ok else "Telegram nie przyjął wiadomości — szczegóły w logu wyżej.")
             return 0
         if cmd not in ("run", "scan"):
             print(__doc__)

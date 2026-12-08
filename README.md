@@ -55,17 +55,18 @@ To typowe zasady najtańszej taryfy danej linii (`flightdeals/airlines.py`), nie
 ### Ograniczenia źródła cen
 - Podaje linię tylko **pierwszego odcinka**. Ryanair/Wizz w locie do Azji oznacza bilety łączone (dashboard ostrzega).
 - W klasie biznes podaje tylko sprzedawcę (agencję), a nie linię.
-- Czas to **sam czas lotu**, bez czekania na przesiadkach. Prawdziwe przesiadki pokazuje dopiero sprawdzenie w Google Flights.
+- Całą trasę (lotniska po drodze, godziny, łączny czas z czekaniem) odczytujemy z linku Aviasales. W klasie biznes link nie przychodzi, więc tam nie znamy czasu podróży i limity 24 h / 36 h nie działają.
 
 ### Powiadomienia
 - **Telegram**:
   - 🔥 każdy STEAL osobno,
-  - 👀 „warte uwagi” zbiorczo,
+  - 👀 „warte uwagi” zbiorczo — osobna wiadomość dla Azji i dla Europy (Azja pierwsza),
   - 📰 wpisy z RSS,
   - 📊 podsumowanie dnia,
   - ⚠️ awarie źródeł.
 
-  Każda okazja zawiera cenę, daty, przewoźnika, czas lotu, bagaż, powód oceny, wynik z Google Flights i linki (Kiwi, Skyscanner, Google Flights).
+  Pierwsza linia (widać ją na ekranie blokady) ma cenę, skąd, daty i najważniejsze haczyki: „⚠️ bez walizki, bilety łączone, 32 h w podróży”. Dalej: trasa, bagaż, tańsza opcja z walizką / z Warszawy, powód oceny, wynik z Google Flights i linki (Aviasales, Google Flights, Kiwi, Skyscanner).
+  Spadek oceny (np. STEAL zniknął, została tańsza, ale długa 👀) nie daje nowego alertu.
 - **SMS**: tylko STEAL (potwierdzony w Google, jeśli SerpApi jest skonfigurowane) i błędy taryfowe, maks. 3 dziennie.
 
 ## Konfiguracja

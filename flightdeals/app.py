@@ -1,4 +1,4 @@
-"""Główna logika jednego uruchomienia (odpalane co godzinę przez GitHub Actions)."""
+"""Główna logika jednego uruchomienia (odpalane przez GitHub Actions według harmonogramu z tracker.yml)."""
 from __future__ import annotations
 
 import copy
@@ -12,7 +12,8 @@ from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     too_long_for_steal, typical_price)
 from .models import Deal, Offer
-from .notify import CABIN_PL, FRESHNESS_NOTE, SmsApi, Telegram, format_deal, format_sms, name, name_from
+from .notify import (CABIN_PL, FRESHNESS_NOTE, SmsApi, Telegram, ascii_text, format_deal, format_sms, name,
+                     name_from)
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
 from .verify import Verifier
 
@@ -27,6 +28,9 @@ class AuthError(RuntimeError):
     pass
 
 
+MAX_FAILS_IN_ROW = 8  # awaria API: każde zapytanie to ~30 s ponowień, a przebieg ma limit 20 min
+
+
 # --- skan cen ----------------------------------------------------------------
 
 def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) -> tuple[list[Deal], list[str], int]:
@@ -36,21 +40,32 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
     deals: list[Deal] = []
     errors: list[str] = []
     found = 0
+    failed_in_row = 0
     for gkey, group in cfg["groups"].items():
+        if failed_in_row >= MAX_FAILS_IN_ROW:
+            break
         for dest in group["destinations"]:
+            if failed_in_row >= MAX_FAILS_IN_ROW:
+                break
             for cabin in group["cabins"]:
                 fetch = client.economy_round_trips if cabin == "economy" else client.business_round_trips
                 offers = []
                 route_errors = 0
                 for origin in origins:
+                    if failed_in_row >= MAX_FAILS_IN_ROW:
+                        route_errors += 1
+                        break
                     try:
                         offers += fetch(origin, dest, gkey)
+                        failed_in_row = 0
                     except TravelpayoutsError as exc:
+                        failed_in_row += 1
                         if "token" in str(exc):
                             raise AuthError(str(exc)) from exc
                         errors.append(f"{origin}-{dest} {cabin}: {exc}")
                         route_errors += 1
                     except Exception as exc:  # noqa: BLE001 — jedna zła odpowiedź nie może zatrzymać skanu
+                        failed_in_row += 1
                         log.exception("Nieoczekiwany błąd %s-%s %s", origin, dest, cabin)
                         errors.append(f"{origin}-{dest} {cabin}: {type(exc).__name__}: {exc}")
                         route_errors += 1
@@ -85,6 +100,8 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 deal = find_deal(cfg, gkey, dest, cabin, valid, baseline, typical)
                 if deal:
                     deals.append(deal)
+    if failed_in_row >= MAX_FAILS_IN_ROW:
+        errors.append(f"Przerwano skan po {failed_in_row} błędach z rzędu — API Travelpayouts chyba nie działa")
     return deals, errors, found
 
 
@@ -98,6 +115,10 @@ def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
         return True
     if LEVEL_ORDER[deal.level] > LEVEL_ORDER.get(prev_level, 0):
         return True
+    if LEVEL_ORDER[deal.level] < LEVEL_ORDER.get(prev_level, 0):
+        # np. STEAL (krótka podróż) zniknął i została tańsza, ale długa 👀 — była już w "innych terminach";
+        # bez tego STEAL i 👀 mogłyby przychodzić na zmianę co skan
+        return False
     # ponownie tylko przy wyraźnym spadku: ≥ 5% i co najmniej 20 zł (5% od 125 zł to tylko 6 zł)
     drop = max(prev_price * cfg["notify"]["realert_drop"], cfg["notify"].get("realert_min_pln", 20))
     return deal.offer.price <= prev_price - drop
@@ -107,9 +128,9 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
     """Czy STEAL nadal jest STEAL po aktualnej cenie z Google Flights."""
     v = deal.verification
     if v is None:
-        return not (cfg.get("verify", {}).get("sms_requires_verification") and cfg.get("_verifier_enabled"))
+        return True  # nie sprawdzono (brak SerpApi albo wyczerpany limit) — nie blokujemy SMS-a
     if v.price is None:
-        return False
+        return not cfg.get("verify", {}).get("sms_requires_verification")
     eff = deal.effective_price - deal.offer.price + v.price
     level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline,
                         deal.typical, too_long_for_steal(cfg, deal.offer))
@@ -121,7 +142,10 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     """Wysyła nowe okazje. Okazję zapisujemy jako wysłaną dopiero, gdy wiadomość faktycznie doszła."""
     sent = []
     prio = cfg.get("priority", [])
-    deals = sorted(deals, key=lambda d: (d.offer.destination not in prio, -LEVEL_ORDER[d.level], d.effective_price))
+    group_order = list(cfg.get("_all_groups", cfg["groups"]))
+    deals = sorted(deals, key=lambda d: (d.offer.destination not in prio, -LEVEL_ORDER[d.level],
+                                         group_order.index(d.offer.group) if d.offer.group in group_order else 9,
+                                         d.effective_price))
     if not tg.enabled:
         # bez Telegrama nic nie wysyłamy — i nie zapamiętujemy, żeby okazje przyszły, gdy go podłączysz
         for deal in deals:
@@ -129,8 +153,8 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
                      deal.offer.price, deal.reason)
         return []
     new = [d for d in deals if should_alert(cfg, db, d, now)]
-    for deal in new:  # steale (najpierw) i priorytet mają pierwszeństwo do limitu Google Flights
-        if verifier is not None and verifier.enabled:
+    for deal in new:  # limit Google Flights tylko na STEAL (od SMS-a zależy, czy cena się potwierdza)
+        if deal.level == "steal" and verifier is not None and verifier.enabled:
             deal.verification = verifier.verify(deal.offer, now)
 
     def record(deal: Deal) -> None:
@@ -146,17 +170,21 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             record(deal)
             if confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
-    if goods:
+    # 👀 zbiorczo — osobna wiadomość dla każdej grupy (Azja, potem Europa), żeby się nie mieszały
+    for gkey in dict.fromkeys(d.offer.group for d in goods):
+        batch = [d for d in goods if d.offer.group == gkey]
         url = cfg["notify"].get("dashboard_url")
-        groups = {d.offer.group for d in goods}
-        if url and not cfg.get("_abroad") and len(groups) == 1:  # link prosto do właściwej zakładki
-            url = url.rstrip("/") + "/" + dashboard.page_for_group(groups.pop())
+        if url and not cfg.get("_abroad"):  # link prosto do właściwej zakładki
+            url = url.rstrip("/") + "/" + dashboard.page_for_group(gkey)
         footer = f'\n\n{FRESHNESS_NOTE}' + (f'\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else "")
-        title = "🌍 <b>Z zagranicy — nowe okazje</b>" if cfg.get("_abroad") else "✈️ <b>Nowe okazje</b>"
-        summary = " · ".join(f"{html.escape(name(cfg, d.offer.destination))} {d.offer.price:.0f}" for d in goods)
-        body = "\n\n".join(format_deal(cfg, d) for d in goods)
+        gname = html.escape(cfg["groups"][gkey]["name"])
+        title = ("🌍 <b>Z zagranicy — nowe okazje</b>" if cfg.get("_abroad")
+                 else f"✈️ <b>Nowe okazje · {gname}</b>")
+        summary = " · ".join(f"{html.escape(name(cfg, d.offer.destination))}"
+                             f"{' biznes' if d.offer.cabin == 'business' else ''} {d.offer.price:.0f}" for d in batch)
+        body = "\n\n".join(format_deal(cfg, d) for d in batch)
         if tg.send(f"{title}: {summary}\n\n{body}{footer}"):
-            for deal in goods:
+            for deal in batch:
                 record(deal)
     return sent
 
@@ -184,6 +212,7 @@ def send_sms(cfg: dict, db: Database, sms: SmsApi, text: str, now: datetime) -> 
     if db.sms_count(now.date()) >= cfg["notify"]["max_sms_per_day"]:
         log.info("Limit SMS na dziś wyczerpany: %s", text)
         return
+    text = ascii_text(text)[:160]  # bez polskich znaków: 1 SMS = 160 znaków (z nimi tylko 70)
     try:
         sms.send(text)
         db.record_sms(now, text)
@@ -279,8 +308,14 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     """Krótko: priorytet + 5 kierunków najbliżej okazji. Reszta na dashboardzie."""
     today = now.date()
     hist = cfg["history"]
-    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> — najtańsze bilety w obie strony:"]
     ov = dashboard.overview(cfg, db, today)
+    # pierwsza linia (ekran blokady): Tokio i liczba okazji
+    head = [f"{html.escape(name(cfg, r['dest']))} {r['eff']:.0f} zł" for r in ov if r["prio"] and r["cabin"] == "economy"]
+    n_steal = sum(r["level"] == "steal" for r in ov)
+    n_good = sum(r["level"] == "good" for r in ov)
+    head.append(f"okazje: {n_steal}🔥 {n_good}👀" if n_steal or n_good else "bez okazji")
+    lines = [f"📊 <b>Podsumowanie {today:%d.%m}</b> · " + " · ".join(head),
+             "Najtańsze bilety w obie strony:"]
 
     def line(r):
         biz = " biznes" if r["cabin"] == "business" else ""

@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import html
 import logging
+import re
+import time
 import unicodedata
 
 import requests
 
 from . import links
 from .airlines import airline_name
-from .deals import bag_cost, baggage_status, baggage_text, from_elsewhere, is_combo, no_checked_bag
+from .deals import baggage_status, baggage_text, from_elsewhere, is_combo, no_checked_bag
 from .db import Database
 from .models import Deal, Offer
-from .route import day, leg_text, parse_route
+from .route import day, leg_text, parse_route, total_minutes
 from .route import warnings as route_warnings
 
 log = logging.getLogger(__name__)
@@ -33,6 +35,7 @@ class Telegram:
         self.db = db
         self.session = session or requests.Session()
         self.chat_id = chat_id or db.get("telegram_chat_id")
+        self.pause = 1.0
         if self.token and not self.chat_id:
             self.chat_id = self._discover_chat_id()
 
@@ -45,8 +48,22 @@ class Telegram:
                                  json=params, timeout=30)
         data = resp.json()
         if not data.get("ok"):
-            raise RuntimeError(f"Telegram {method}: {data.get('description')}")
+            err = RuntimeError(f"Telegram {method}: {data.get('description')}")
+            err.retry_after = (data.get("parameters") or {}).get("retry_after")
+            raise err
         return data
+
+    def _send_chunk(self, chunk: str) -> None:
+        try:
+            self._api("sendMessage", chat_id=self.chat_id, text=chunk, parse_mode="HTML",
+                      disable_web_page_preview=True)
+        except RuntimeError as exc:  # 429 Too Many Requests — Telegram mówi, ile odczekać
+            wait = getattr(exc, "retry_after", None)
+            if not wait or wait > 60:
+                raise
+            time.sleep(wait + 1)
+            self._api("sendMessage", chat_id=self.chat_id, text=chunk, parse_mode="HTML",
+                      disable_web_page_preview=True)
 
     def _discover_chat_id(self) -> str | None:
         try:
@@ -81,13 +98,15 @@ class Telegram:
         if not self.enabled:
             log.info("[Telegram wyłączony] %s", text)
             return False
-        try:
-            for chunk in _chunks(text, 3900):
-                self._api("sendMessage", chat_id=self.chat_id, text=chunk, parse_mode="HTML",
-                          disable_web_page_preview=True)
-        except Exception as exc:  # noqa: BLE001
-            log.error("Nie wysłano wiadomości na Telegram: %s", exc)
-            return False
+        for i, chunk in enumerate(_chunks(text, 3900, visible_len)):
+            if i:
+                time.sleep(self.pause)  # bez serii wiadomości naraz — Telegram ogranicza tempo
+            try:
+                self._send_chunk(chunk)
+            except Exception as exc:  # noqa: BLE001
+                log.error("Nie wysłano wiadomości na Telegram (część %d): %s", i + 1, exc)
+                # pierwsza część doszła = wiadomość dotarła; nie wysyłamy jej ponownie przy kolejnym przebiegu
+                return i > 0
         return True
 
 
@@ -120,14 +139,19 @@ class SmsApi:
 
 # --- formatowanie -------------------------------------------------------------
 
-def _chunks(text: str, size: int) -> list[str]:
+def visible_len(text: str) -> int:
+    """Długość tekstu tak, jak liczy ją Telegram (bez znaczników HTML i adresów linków, w jednostkach UTF-16)."""
+    return len(html.unescape(re.sub(r"<[^>]+>", "", text)).encode("utf-16-le")) // 2
+
+
+def _chunks(text: str, size: int, measure=len) -> list[str]:
     """Dzieli długą wiadomość: najpierw na granicach bloków (pusta linia — np. między ofertami),
     a dopiero blok dłuższy niż limit — na granicach linii."""
     parts, cur = [], ""
     for block in text.split("\n\n"):
-        pieces = [block] if len(block) <= size else _split_lines(block, size)
+        pieces = [block] if measure(block) <= size else _split_lines(block, size, measure)
         for piece in pieces:
-            if cur and len(cur) + len(piece) + 2 > size:
+            if cur and measure(cur) + measure(piece) + 2 > size:
                 parts.append(cur.rstrip("\n"))
                 cur = ""
             cur += piece + "\n\n"
@@ -136,10 +160,10 @@ def _chunks(text: str, size: int) -> list[str]:
     return parts
 
 
-def _split_lines(block: str, size: int) -> list[str]:
+def _split_lines(block: str, size: int, measure=len) -> list[str]:
     parts, cur = [], ""
     for line in block.split("\n"):
-        if cur and len(cur) + len(line) + 1 > size:
+        if cur and measure(cur) + measure(line) + 1 > size:
             parts.append(cur.rstrip("\n"))
             cur = ""
         cur += line + "\n"
@@ -200,8 +224,8 @@ def carrier_text(cfg: dict, o: Offer, verification=None) -> str:
                                       + (getattr(verification, "ret_airlines", None) or [])))
         if airlines:
             return " + ".join(airlines) + " (wg Google Flights)"
-        seller = f", sprzedawca: {o.seller}" if o.seller else ""
-        return f"linia nieznana (źródło podaje tylko sprzedawcę{seller}) — sprawdź w Google Flights"
+        seller = f" (sprzedaje {o.seller})" if o.seller else ""
+        return f"linia nieznana{seller} — sprawdź w Google Flights"
     name = airline_name(o.airline)
     label = f"{name} ({o.airline})" if name and name != o.airline else o.airline
     if is_combo(cfg, o):
@@ -216,10 +240,33 @@ def _transfers(o: Offer) -> str:
 
 
 def _bag_line(cfg: dict, o: Offer) -> str:
-    extra = bag_cost(cfg, o)
-    total = f" → z walizką ok. {o.price + extra:.0f} zł" if no_checked_bag(cfg, o) and extra else ""
     head = "<b>Bez walizki rejestrowanej</b> — " if no_checked_bag(cfg, o) else ""
-    return f"🧳 {head}{html.escape(baggage_text(cfg, o))}{total}"
+    return f"🧳 {head}{html.escape(baggage_text(cfg, o))}"
+
+
+def flags(cfg: dict, o: Offer) -> list[str]:
+    """Najważniejsze haczyki w kilku słowach — do pierwszej linii (widać ją na ekranie blokady)."""
+    out = []
+    if no_checked_bag(cfg, o):
+        out.append("bez walizki")
+    r = parse_route(o)
+    if is_combo(cfg, o) or (r and (r.out.airport_changes or r.back.airport_changes
+                                   or r.out.extra_airports or r.back.extra_airports)):
+        out.append("bilety łączone")
+    longest = max([m for m in total_minutes(o) if m] or [0])
+    if longest >= 24 * 60:
+        out.append(f"{longest // 60} h w podróży")
+    return out
+
+
+def via_home(cfg: dict, o: Offer) -> str | None:
+    """Lot z zagranicy z przesiadką w Polsce — kusi, żeby wsiąść dopiero tam, ale wtedy linia anuluje resztę biletu."""
+    r = parse_route(o)
+    if not r:
+        return None
+    home = set(cfg["origins"].get("main", []) + ["WAW", "WMI", "KRK", "KTW", "GDN", "WRO", "POZ"])
+    hit = next((a for a in r.out.airports[1:-1] if a in home), None)
+    return hit
 
 
 def headline(cfg: dict, deal: Deal) -> str:
@@ -228,13 +275,20 @@ def headline(cfg: dict, deal: Deal) -> str:
     icon = "🔥 <b>STEAL</b>" if deal.level == "steal" else "👀"
     biz = " biznes" if o.cabin == "business" else ""
     frm = f" · z {html.escape(name_from(cfg, o.origin))}" if from_elsewhere(cfg, o) else ""
+    fl = flags(cfg, o)
+    extra = f" · ⚠️ {html.escape(', '.join(fl))}" if fl else ""
     return (f"{icon} <b>{html.escape(name(cfg, o.destination))}{biz} {o.price:.0f} zł</b>{frm} · "
-            f"{o.depart:%d.%m}–{o.ret:%d.%m}")
+            f"{o.depart:%d.%m}–{o.ret:%d.%m}{extra}")
+
+
+def price_diff(alt: float, best: float) -> str:
+    d = alt - best
+    return f"+{d:.0f}" if d >= 0 else f"taniej o {-d:.0f}"
 
 
 def _alt_text(cfg: dict, label: str, alt: Offer, best: Offer) -> str:
     frm = f", z {html.escape(alt.origin_airport)}" if from_elsewhere(cfg, alt) else ""
-    return (f"{label}: <b>{alt.price:.0f} zł</b> (+{alt.price - best.price:.0f}) — "
+    return (f"{label}: <b>{alt.price:.0f} zł</b> ({price_diff(alt.price, best.price)}) — "
             f"{html.escape(carrier_text(cfg, alt))}, {alt.depart:%d.%m}–{alt.ret:%d.%m}{frm}")
 
 
@@ -248,13 +302,18 @@ def format_deal(cfg: dict, deal: Deal) -> str:
     ]
     lines += [html.escape(x) for x in route_lines(o)]
     lines.append(_bag_line(cfg, o))
+    same_alt = deal.bag_alt is not None and deal.bag_alt is deal.home_alt
     if deal.bag_alt is not None:
-        lines.append(_alt_text(cfg, "   z walizką w cenie najtaniej", deal.bag_alt, o))
+        label = "   z walizką w cenie i z Warszawy najtaniej" if same_alt else "   z walizką w cenie najtaniej"
+        lines.append(_alt_text(cfg, label, deal.bag_alt, o))
     if from_elsewhere(cfg, o):
         where = "za granicą — dojazd po Twojej stronie" if cfg.get("_abroad") else "nie z Warszawy"
         lines.append(f"📍 <b>Wylot z {html.escape(name_from(cfg, o.origin))}</b> ({where})")
-        if deal.home_alt is not None:
+        if deal.home_alt is not None and not same_alt:
             lines.append(_alt_text(cfg, "   z Warszawy najtaniej", deal.home_alt, o))
+    if cfg.get("_abroad") and via_home(cfg, o):
+        lines.append(f"⚠️ przesiadka w Polsce ({html.escape(via_home(cfg, o))}) — nie da się wsiąść dopiero tam: "
+                     "pominięcie pierwszego odcinka anuluje resztę biletu")
     pl = cfg.get("_compare", {}).get((o.destination, o.cabin))
     if pl is not None:
         diff = pl - deal.effective_price
@@ -268,6 +327,7 @@ def format_deal(cfg: dict, deal: Deal) -> str:
         alts = ", ".join(
             f"{a.depart:%d.%m}–{a.ret:%d.%m} {a.price:.0f} zł"
             + ("" if a.origin_airport == o.origin_airport else f" ({a.origin_airport})")
+            + (" ⚠️ ponad dobę" if any(m and m >= 24 * 60 for m in total_minutes(a)) else "")
             for a in deal.alternatives
         )
         lines.append(f"📆 Inne terminy: {html.escape(alts)}")

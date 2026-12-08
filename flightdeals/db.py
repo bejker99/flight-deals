@@ -179,7 +179,7 @@ class Database:
                       price, airline, transfers, link, transfers_to, transfers_back, duration_to, duration_back,
                       seller, effective_price
                FROM observations WHERE destination = ? AND cabin = ?
-                 AND ts = (SELECT MAX(ts) FROM observations)
+                 AND ts = (SELECT ts FROM observations ORDER BY julianday(ts) DESC LIMIT 1)  -- czas z różną strefą (zima/lato)
                ORDER BY effective_price, price""",
             (destination, cabin),
         ).fetchall()

@@ -192,7 +192,12 @@ class Verifier:
                 apply_return(result, ret_payload)
         except Exception as exc:  # noqa: BLE001
             log.warning("Google Flights (SerpApi) %s: %s", offer.key, exc)
-            if calls == 0 or "result" not in locals():
+            if "result" not in locals():
+                # nieudane zapytanie też zużywa limit SerpApi — zapisujemy je (bez danych), żeby limit się zgadzał
+                self.db.conn.execute(
+                    "INSERT INTO verifications (ts, key, destination, cabin, data, calls) VALUES (?, ?, '', ?, '{}', ?)",
+                    (now.isoformat(timespec="seconds"), "failed:" + offer.key, offer.cabin, calls))
+                self.db.conn.commit()
                 return None
         result.ts = now.isoformat(timespec="seconds")
         self.db.conn.execute(

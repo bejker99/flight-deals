@@ -101,7 +101,8 @@ def test_baggage_is_info_only(cfg):
     assert "plecak pod siedzenie" in baggage_text(cfg, eu_fr)
     d = find_deal(cfg, "asia", "TYO", "economy", [lowcost], None)
     msg = format_deal(cfg, d)
-    assert d.level == "steal" and "Bez walizki rejestrowanej" in msg and "z walizką ok. 2500 zł" in msg
+    assert d.level == "steal" and "Bez walizki rejestrowanej" in msg and "z walizką ok." not in msg  # nic nie doliczamy
+    assert msg.splitlines()[0].endswith("· ⚠️ bez walizki")                  # haczyk widać już na ekranie blokady
 
 
 def test_find_deal_alternatives(cfg):
@@ -546,3 +547,97 @@ def test_overview_labels_match_alerts(cfg, db):
     ov = {r["dest"]: r for r in dashboard.overview(cfg, db, NOW.date())}
     assert ov["TYO"]["level"] == "good" and "ale podróż ponad 24 h" in dashboard.gap_text(ov["TYO"])
     assert ov["HKG"]["level"] is None and "zwykła cena" in dashboard.gap_text(ov["HKG"])
+
+
+# --- przegląd: powiadomienia i odporność ----------------------------------------------
+
+def test_downgrade_does_not_realert(cfg, db):
+    """STEAL (krótka podróż) znika, zostaje tańsza, ale długa 👀 — bez nowego alertu (inaczej huśtawka co skan)."""
+    steal = find_deal(cfg, "asia", "TYO", "economy", [long_offer(2300), offer(2480, d0=date(2027, 2, 10))], None)
+    assert steal.level == "steal"
+    db.record_alert("economy|TYO", "steal", steal.offer.price, NOW)
+    good = find_deal(cfg, "asia", "TYO", "economy", [long_offer(2300)], None)
+    assert good.level == "good" and not app.should_alert(cfg, db, good, NOW + timedelta(hours=1))
+    assert not app.should_alert(cfg, db, steal, NOW + timedelta(hours=2))   # ten sam STEAL wraca — też nie
+    assert app.should_alert(cfg, db, good, NOW + timedelta(days=8))         # po tygodniu tak
+
+
+def test_sms_always_ascii(cfg, db):
+    from flightdeals.notify import SmsApi
+    sent = []
+    sms = SmsApi("t", "48500100200")
+    sms.send = lambda t: sent.append(t)
+    app.send_sms(cfg, db, sms, "BŁĄD TARYFOWY: Łódź–Tokio za 1899 zł " + "x" * 200, NOW)
+    assert sent[0].startswith("BLAD TARYFOWY: Lodz") and len(sent[0]) == 160 and sent[0].isascii()
+
+
+def test_messages_grouped_and_signed_diffs(cfg, db, monkeypatch):
+    from dataclasses import replace
+    from flightdeals.notify import SmsApi, Telegram, visible_len, _chunks
+    sent = []
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    bcn = find_deal(cfg, "europe", "BCN", "economy", [offer(170, dest="BCN", group="europe")], None)
+    bkk = find_deal(cfg, "asia", "BKK", "business", [offer(6800, dest="BKK", cabin="business")], None)
+    sel = find_deal(cfg, "asia", "SEL", "economy", [offer(2390, dest="SEL")], None)
+    app.dispatch(cfg, db, [bcn, bkk, sel], Telegram("t", "1", db), SmsApi(None, None), NOW)
+    assert len(sent) == 2 and "Azja" in sent[0] and "Bangkok biznes 6800" in sent[0] and "Barcelona" in sent[1]
+    # alternatywa tańsza od głównej oferty: "taniej o", nie "+-"
+    d = find_deal(cfg, "asia", "TYO", "economy", [long_offer(2300), replace(offer(2480, d0=date(2027, 2, 10)), airline="FR")], None)
+    d.bag_alt = long_offer(2300)
+    msg = format_deal(cfg, d)
+    assert "+-" not in msg and "(taniej o 180)" in msg and "ponad dobę" in msg
+    # długie linki nie liczą się do limitu Telegrama
+    text = "\n\n".join([f'<a href="https://x/{"a" * 2000}">link</a> opis'] * 5)
+    assert len(_chunks(text, 3900, visible_len)) == 1 and visible_len("<b>a&amp;b</b> 🔥") == 6
+
+
+def test_scan_stops_when_api_is_down(cfg, db):
+    from flightdeals.travelpayouts import TravelpayoutsError
+
+    class Down(FakeClient):
+        def economy_round_trips(self, origin, dest, group):
+            self.requests_made += 1
+            raise TravelpayoutsError("HTTP 503")
+        business_round_trips = economy_round_trips
+    c = Down({})
+    deals, errors, _ = app.scan(cfg, db, c, NOW)
+    assert c.requests_made == app.MAX_FAILS_IN_ROW and "Przerwano skan" in errors[-1]
+
+
+def test_steal_sms_not_blocked_by_serpapi_budget(cfg, db):
+    from flightdeals.verify import Verifier
+    d = find_deal(cfg, "asia", "TYO", "economy", [offer(2000)], None)
+    assert app.confirmed_steal(cfg, d)                     # nie sprawdzono (limit) → SMS idzie
+
+    class Boom:
+        def get(self, *a, **k):
+            raise ConnectionError("serpapi down")
+    v = Verifier("k", cfg, db, session=Boom())
+    assert v.verify(d.offer, NOW) is None
+    used = db.conn.execute("SELECT SUM(calls) FROM verifications").fetchone()[0]
+    assert used == 1                                        # nieudane zapytanie też liczy się do limitu
+
+
+def test_telegram_partial_send_and_retry_after(db, monkeypatch):
+    from flightdeals import notify
+    from flightdeals.notify import Telegram
+    monkeypatch.setattr(notify.time, "sleep", lambda s: None)
+    calls = []
+
+    class S:
+        def post(self, url, json, timeout):
+            calls.append(json["text"][:5])
+
+            class R:
+                def json(self_inner):
+                    if len(calls) == 2:   # 429 — spróbuj za 3 s
+                        return {"ok": False, "description": "Too Many Requests", "parameters": {"retry_after": 3}}
+                    if len(calls) >= 4:   # trzecia część nie przechodzi wcale
+                        return {"ok": False, "description": "Bad Request"}
+                    return {"ok": True}
+            return R()
+    tg = Telegram("t", "1", db, session=S())
+    text = "\n\n".join(["x" * 3000] * 3)
+    assert tg.send(text) is True          # pierwsza część doszła → nie wysyłamy całości ponownie
+    assert len(calls) == 4                # 1, 2 (429), 2 ponownie, 3 (błąd)
