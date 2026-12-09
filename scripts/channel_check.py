@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import tomllib
 import urllib.parse
 import urllib.request
@@ -32,11 +33,16 @@ WELCOME = """👋 <b>Cześć! Tu trafiają okazje na loty z Polski — do Azji i
 def api(token: str, method: str, **params) -> dict:
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}",
                                  data=json.dumps(params).encode(), headers={"Content-Type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:  # Telegram zwraca opis błędu w treści
-        return json.load(e)
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:  # Telegram zwraca opis błędu w treści
+            return json.load(e)
+        except urllib.error.URLError as e:  # nie udało się połączyć — zapytanie nie wyszło, można ponowić
+            print(f"Telegram {method}: {e.reason} — ponawiam")
+            time.sleep(5 * (attempt + 1))
+    return {"ok": False, "description": "brak połączenia z Telegramem"}
 
 
 def main() -> int:
