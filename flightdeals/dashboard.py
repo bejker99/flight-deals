@@ -3,15 +3,15 @@ from __future__ import annotations
 
 import html
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import links
 from .db import Database
 from .deals import LEVEL_ORDER, baggage_text, classify, find_deal, from_elsewhere, no_checked_bag, thresholds, typical_price
-from .models import Offer
+from .models import Offer, age_hours, age_text
 from .route import day
-from .notify import carrier_text, name, name_from, price_diff, price_lines, route_lines, via_home
+from .notify import STALE_HOURS, carrier_text, name, name_from, price_diff, price_lines, route_lines, via_home
 from .verify import Verification, summary_lines
 
 # ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
@@ -62,6 +62,7 @@ font-variant-numeric:tabular-nums;color:var(--text-secondary)}
 .tabs{display:flex;gap:6px;margin-bottom:8px}.tabs a{padding:6px 12px;border-radius:99px;border:1px solid var(--border);
 color:var(--text-primary);text-decoration:none;font-size:14px;background:var(--surface-1)}
 .tabs a.on{border-color:var(--series-1);color:var(--series-1);font-weight:600}
+.price.old{opacity:.5}
 .stale{display:none;margin:10px 0;padding:10px 12px;border-radius:10px;border:2px solid var(--steal);color:var(--steal);
 font-weight:600}
 """
@@ -150,7 +151,8 @@ def _sparkline(series: list[tuple[str, float]], refs: list[tuple[float, str]]) -
 HOWTO = """<details class="card" style="margin-top:24px"><summary><b>Jak czytać ten dashboard</b></summary>
 <ul class="muted" style="padding-left:18px;margin:8px 0 0">
 <li><b>Cena</b> = najtańszy bilet w obie strony dla 1 osoby (pobyt {stay}). Pochodzi z wyszukiwań innych osób
-z ostatnich ~48 h, więc mogła się zmienić — przed zakupem sprawdź w linku. <b>💰 Ceny dla tych dat</b> pokazują, co wiem z każdego źródła:
+z ostatnich dni (Aviasales trzyma je do ~7 dni) — 🕒 przy cenie widać, kiedy ktoś ją znalazł; ceny starsze niż
+{stale_days} dni są przygaszone i nie mogą być 🔥 STEAL bez potwierdzenia w Google. Przed zakupem sprawdź w linku. <b>💰 Ceny dla tych dat</b> pokazują, co wiem z każdego źródła:
 <b>▶ Aviasales</b> otwiera ten bilet (w biznesie: wyszukiwanie tych dat — szukaj podanego sprzedawcy),
 <b>Google</b> — cena na żywo, jeśli sprawdzałem (⚠️ gdy wyraźnie drożej: tańsza cena pewnie zniknęła).
 Kiwi i Skyscanner tylko wyszukują te daty — ich cen nie pobieram, mogą być inne (inni sprzedawcy i opłaty).</li>
@@ -307,9 +309,14 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     vobj = Verification.from_json(vrow[2]) if vrow else None
     v_same = vobj if vrow and vrow[1] == best.key else None  # linia z Google tylko dla tych samych dat
     e = html.escape
+    stale_h = cfg.get("freshness", {}).get("stale_hours", STALE_HOURS)
+    age = age_hours(best, datetime.now(timezone.utc))
+    stale = age is not None and age > stale_h and not (v_same is not None and v_same.price is not None)
     rows = [
         f'<div class="row"><span class="dest">{title}</span>{chip}</div>',
-        f'<div class="row"><span class="price">{best.price:.0f} zł</span>{flag}</div>',
+        f'<div class="row"><span class="price{" old" if stale else ""}">{best.price:.0f} zł</span>{flag}</div>',
+        (f'<div class="kv warn">🕒 Cena {age_text(age)} — stara, mogła już zniknąć (sprawdź w linku)</div>' if stale
+         else f'<div class="kv muted">🕒 Cena {age_text(age)}</div>' if age is not None else ''),
         f'<div class="kv">📅 {day(best.depart)} – {day(best.ret)}.{best.ret:%Y} ({best.stay_days} dni) · '
         f'{e(best.origin_airport)} → {e(best.destination_airport)}</div>',
         f'<div class="kv">✈️ {e(carrier_text(cfg, best, v_same))}</div>',
@@ -329,7 +336,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
                     + (f'<b style="color:var(--good)">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł')
                     + '</div>')
     # ceny dla tych dat według źródeł (+ szczegóły z Google, jeśli sprawdzono właśnie tę ofertę)
-    plines = price_lines(best, v_same, short=True)  # Kiwi/Skyscanner i „nie sprawdzano” — wyjaśnione w pomocy
+    plines = price_lines(best, v_same, short=True, stale_hours=stale_h)  # Kiwi/Skyscanner i „nie sprawdzano” — wyjaśnione w pomocy
     details = summary_lines(v_same, best.price)[1:] if v_same is not None and v_same.price is not None else []
     rows.append('<div class="verify"><div class="muted" style="font-size:12px">Ceny dla tych dat</div>'
                 + "".join(f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in plines)
@@ -444,8 +451,8 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
            f'<div class="head"><h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1>'
            f'<button class="theme" id="theme" type="button" aria-label="Zmień motyw: jasny / ciemny">🌙</button></div>'
            f'<div class="stale"></div>'
-           f'<div class="muted">Ceny z ostatniego skanu ({scan_when}) — bilety w obie strony, znalezione w ostatnich '
-           f'~48 h. Przed zakupem sprawdź w linku.</div>']
+           f'<div class="muted">Skan z {scan_when} — bilety w obie strony. Ceny pochodzą z wyszukiwań innych osób '
+           f'z ostatnich dni; 🕒 przy cenie widać, jak jest stara. Przed zakupem sprawdź w linku.</div>']
     if abroad:
         airports = ", ".join(html.escape(name(cfg, k)) for k in cfg["origins"]["secondary"])
         out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Dojazd na lotnisko jest po Twojej '
@@ -567,7 +574,7 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
             label = f"{group['name']} — pozostałe kierunki" if hits else group["name"]
             out.append(f'<h2>{html.escape(label)}</h2><div class="grid">{cards_for(pairs)}</div>')
 
-    out.append(HOWTO.format(stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
+    out.append(HOWTO.format(stale_days=f'{cfg.get("freshness", {}).get("stale_hours", STALE_HOURS) / 24:.0f}', stay=f'{cfg["stay_min_days"]}–{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
                             google=google, max_h=max_h,
                             steal_h=cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("steal_max_travel_hours", "?"),
                             guard_days=cfg["history"].get("typical_min_days", 14),

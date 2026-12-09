@@ -36,7 +36,7 @@ def _to_date(value) -> date | None:
 
 class TravelpayoutsClient:
     def __init__(self, token: str, currency: str = "pln", session: requests.Session | None = None,
-                 pause: float = 0.3, max_retries: int = 3):
+                 pause: float = 0.3, max_retries: int = 3, economy_found_at: bool = True):
         if not token:
             raise TravelpayoutsError("Brak TRAVELPAYOUTS_TOKEN")
         self.currency = currency
@@ -45,6 +45,7 @@ class TravelpayoutsClient:
         self.pause = pause
         self.max_retries = max_retries
         self.requests_made = 0
+        self.economy_found_at = economy_found_at  # +1 zapytanie na trasę: kiedy znaleziono każdą cenę
 
     def _get(self, path: str, params: dict) -> dict:
         url = BASE_URL + path
@@ -95,7 +96,23 @@ class TravelpayoutsClient:
                 "currency": self.currency,
             },
         )
-        return parse_v3(payload, origin, destination, group)
+        found = self._economy_found_at(origin, destination) if self.economy_found_at else {}
+        return parse_v3(payload, origin, destination, group, found)
+
+    def _economy_found_at(self, origin: str, destination: str) -> dict:
+        """prices_for_dates nie podaje, kiedy cenę znaleziono — get_latest_prices zwraca te same oferty z found_at.
+        Błąd tu nie psuje skanu: wtedy po prostu nie znamy wieku cen."""
+        try:
+            payload = self._get(
+                "/aviasales/v3/get_latest_prices",
+                {"origin": origin, "destination": destination, "one_way": "false", "period_type": "year",
+                 "trip_class": 0, "sorting": "price", "limit": 1000, "page": 1, "currency": self.currency},
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.info("Wiek cen %s-%s niedostępny: %s", origin, destination, exc)
+            return {}
+        return {(i.get("depart_date"), i.get("return_date"), _int(i.get("value"))): i.get("found_at") or ""
+                for i in payload.get("data") or [] if i.get("found_at")}
 
     def business_round_trips(self, origin: str, destination: str, group: str) -> list[Offer]:
         payload = self._get(
@@ -116,8 +133,9 @@ class TravelpayoutsClient:
         return parse_v2_latest(payload, origin, destination, group, cabin="business")
 
 
-def parse_v3(payload: dict, origin: str, destination: str, group: str) -> list[Offer]:
+def parse_v3(payload: dict, origin: str, destination: str, group: str, found: dict | None = None) -> list[Offer]:
     offers = []
+    found = found or {}
     for item in payload.get("data") or []:
         depart, ret = _to_date(item.get("departure_at")), _to_date(item.get("return_at"))
         price = item.get("price")
@@ -143,6 +161,7 @@ def parse_v3(payload: dict, origin: str, destination: str, group: str) -> list[O
                 transfers_back=_int(item.get("return_transfers")),
                 duration_to=_int(item.get("duration_to")),
                 duration_back=_int(item.get("duration_back")),
+                found_at=found.get((item.get("departure_at"), item.get("return_at"), _int(price)), ""),
             )
         )
     return offers
@@ -171,6 +190,7 @@ def parse_v2_latest(payload: dict, origin: str, destination: str, group: str, ca
                 price=float(price),
                 transfers=_int(item.get("number_of_changes")),
                 seller=item.get("gate") or "",
+                found_at=item.get("found_at") or "",
             )
         )
     return offers

@@ -6,6 +6,7 @@ import logging
 import re
 import time
 import unicodedata
+from datetime import datetime, timezone
 
 import requests
 
@@ -13,7 +14,7 @@ from . import links
 from .airlines import airline_name
 from .deals import baggage_status, baggage_text, from_elsewhere, is_combo, no_checked_bag
 from .db import Database
-from .models import Deal, Offer
+from .models import Deal, Offer, age_hours, age_text
 from .route import day, leg_text, parse_route, total_minutes
 from .route import warnings as route_warnings
 
@@ -292,7 +293,7 @@ def _alt_text(cfg: dict, label: str, alt: Offer, best: Offer) -> str:
             f"{html.escape(carrier_text(cfg, alt))}, {alt.depart:%d.%m}–{alt.ret:%d.%m}{frm}")
 
 
-def format_deal(cfg: dict, deal: Deal) -> str:
+def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
     o = deal.offer
     lines = [
         ("🌍 " if cfg.get("_abroad") else "") + headline(cfg, deal),
@@ -321,7 +322,8 @@ def format_deal(cfg: dict, deal: Deal) -> str:
                      (f"<b>taniej o {diff:.0f} zł</b>" if diff > 0 else f"drożej o {-diff:.0f} zł"))
     lines.append(f"💡 {html.escape(deal.reason)}")
     v = deal.verification
-    lines += [html.escape(x) for x in price_lines(o, v, short=True)]
+    lines += [html.escape(x) for x in price_lines(o, v, short=True, now=now,
+                                                  stale_hours=cfg.get("freshness", {}).get("stale_hours", STALE_HOURS))]
     if v is not None and v.price is not None:
         from .verify import summary_lines
         lines += [html.escape(x) for x in summary_lines(v, o.price)[1:]]  # linie, godziny przesiadek, ocena ceny
@@ -353,11 +355,24 @@ def google_gap(o: Offer, v) -> float | None:
     return v.price / o.price - 1
 
 
-def price_lines(o: Offer, v, short: bool = False) -> list[str]:
+STALE_HOURS = 72  # domyślnie; w config.toml: [freshness] stale_hours
+
+
+def is_stale(o: Offer, now: datetime | None = None, stale_hours: float = STALE_HOURS) -> bool:
+    h = age_hours(o, now or datetime.now(timezone.utc))
+    return h is not None and h > stale_hours
+
+
+def price_lines(o: Offer, v, short: bool = False, now: datetime | None = None,
+                stale_hours: float = STALE_HOURS) -> list[str]:
     """Ceny dla tych dat według źródeł (bez HTML). `v` — sprawdzenie w Google Flights dla tej oferty albo None."""
     seller = f", sprzedawca {o.seller}" if o.seller else ""
-    lines = [f"💰 Aviasales: {o.price:.0f} zł{seller} — z wyszukiwań do ~48 h wstecz"
+    h = age_hours(o, now or datetime.now(timezone.utc))
+    age = f"cena {age_text(h)}" if h is not None else "cena z wyszukiwań z ostatnich dni"
+    lines = [f"💰 Aviasales: {o.price:.0f} zł{seller} — {age}"
              + ("" if o.link else " (link otwiera wyszukiwanie tych dat)")]
+    if h is not None and h > stale_hours and (v is None or v.price is None):
+        lines.append("⚠️ To stara cena — mogła już zniknąć. Sprawdź aktualną w linku.")
     if v is None:
         if not short:
             lines.append("🔎 Google Flights: nie sprawdzano (sprawdzam tylko 🔥 i codziennie Tokio)")
@@ -377,7 +392,7 @@ def price_lines(o: Offer, v, short: bool = False) -> list[str]:
     return lines
 
 
-FRESHNESS_NOTE = "ℹ️ Ceny pochodzą z wyszukiwań z ostatnich ~48 h — przed zakupem sprawdź w linku."
+FRESHNESS_NOTE = "ℹ️ Ceny z Aviasales mają do kilku dni (wiek przy cenie) — przed zakupem sprawdź w linku."
 
 
 def ascii_text(text: str) -> str:

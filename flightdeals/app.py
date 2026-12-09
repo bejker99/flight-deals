@@ -11,7 +11,7 @@ from . import dashboard, rss
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     too_long_for_steal, typical_price)
-from .models import Deal, Offer
+from .models import Deal, Offer, age_hours, age_text
 from .notify import (CABIN_PL, FRESHNESS_NOTE, GOOGLE_GAP, SmsApi, google_gap, Telegram, ascii_text, format_deal, format_sms, name,
                      name_from)
 from .travelpayouts import TravelpayoutsClient, TravelpayoutsError
@@ -148,6 +148,20 @@ def apply_verification(cfg: dict, deal: Deal) -> None:
         deal.reason += f" — ale Google Flights pokazuje teraz {v.price:.0f} zł, więc STEAL niepotwierdzony"
 
 
+def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
+    """Stara cena (sprzed > stale_hours) może być STEAL tylko, gdy Google Flights ją potwierdza.
+    Aviasales trzyma ceny do ~7 dni — bez tego alarm (i SMS) mógłby przyjść o bilet, którego już nie ma."""
+    limit = cfg.get("freshness", {}).get("stale_hours")
+    h = age_hours(deal.offer, now)
+    if deal.level != "steal" or not limit or h is None or h <= limit:
+        return
+    v = deal.verification
+    if v is not None and v.price is not None and confirmed_steal(cfg, deal):
+        return
+    deal.level = "good"
+    deal.reason += f" — ale to cena {age_text(h)}, a Google Flights jej nie potwierdził, więc STEAL niepotwierdzony"
+
+
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
              verifier: Verifier | None = None) -> list[Deal]:
     """Wysyła nowe okazje. Okazję zapisujemy jako wysłaną dopiero, gdy wiadomość faktycznie doszła."""
@@ -176,6 +190,13 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         if deal.level == "steal" and use_google and deal.verification is None:
             deal.verification = verifier.verify(deal.offer, now)
             apply_verification(cfg, deal)
+    downgraded = False
+    for deal in deals:
+        was = deal.level
+        apply_freshness(cfg, deal, now)
+        downgraded |= deal.level != was
+    if downgraded:  # po obniżeniu do 👀 może się okazać, że to już było wysłane
+        new = [d for d in new if should_alert(cfg, db, d, now)]
 
     def record(deal: Deal) -> None:
         db.record_alert(f"{deal.offer.cabin}|{deal.offer.destination}", deal.level, deal.offer.price, now)
@@ -186,7 +207,7 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         if deal.level != "steal":
             goods.append(deal)
             continue
-        if tg.send(format_deal(cfg, deal) + "\n\n" + FRESHNESS_NOTE):
+        if tg.send(format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE):
             record(deal)
             if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
@@ -202,7 +223,7 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
                  else f"✈️ <b>Nowe okazje · {gname}</b>")
         summary = " · ".join(f"{html.escape(name(cfg, d.offer.destination))}"
                              f"{' biznes' if d.offer.cabin == 'business' else ''} {d.offer.price:.0f}" for d in batch)
-        body = "\n\n".join(format_deal(cfg, d) for d in batch)
+        body = "\n\n".join(format_deal(cfg, d, now) for d in batch)
         if tg.send(f"{title}: {summary}\n\n{body}{footer}"):
             for deal in batch:
                 record(deal)
@@ -473,7 +494,8 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         if not token:
             warn(db, tg, "Brak sekretu TRAVELPAYOUTS_TOKEN — skan cen pominięty.", now, "token")
         else:
-            client = TravelpayoutsClient(token, cfg.get("currency", "pln"))
+            client = TravelpayoutsClient(token, cfg.get("currency", "pln"),
+                                         economy_found_at=cfg.get("freshness", {}).get("economy_found_at", True))
             try:
                 deals, errors, found = scan(cfg, db, client, now)
             except AuthError as exc:

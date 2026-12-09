@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class Offer:
     duration_to: int | None = None    # minuty, łącznie z przesiadkami
     duration_back: int | None = None
     seller: str = ""                  # agencja (dla biznesu API podaje sprzedawcę, nie linię)
+    found_at: str = ""                # kiedy ktoś znalazł tę cenę na Aviasales (ISO, UTC); "" = nie wiadomo
 
     @property
     def stay_days(self) -> int:
@@ -53,3 +54,25 @@ class Deal:
     home_alt: Offer | None = None       # najtańsza z Warszawy, gdy najlepsza jest z innego miasta
     bag_alt: Offer | None = None        # najtańsza z walizką w cenie, gdy najlepsza jest bez
     typical: float | None = None        # typowa cena z >= 14 dni historii (bezpiecznik progów)
+
+
+def age_hours(o: Offer, now: datetime) -> float | None:
+    """Ile godzin temu cena została znaleziona (None, gdy źródło nie podało)."""
+    if not o.found_at:
+        return None
+    try:
+        found = datetime.fromisoformat(o.found_at.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return max(0.0, (now - found).total_seconds() / 3600)
+
+
+def age_text(hours: float | None) -> str:
+    """'sprzed 5 h', 'sprzed 3 dni' — do pokazania przy cenie."""
+    if hours is None:
+        return "wiek ceny nieznany"
+    if hours < 1:
+        return "sprzed niecałej godziny"
+    if hours < 48:
+        return f"sprzed {hours:.0f} h"
+    return f"sprzed {hours / 24:.0f} dni"

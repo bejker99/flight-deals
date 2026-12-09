@@ -46,7 +46,7 @@ class Database:
         self.conn.executescript(SCHEMA)
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(observations)")}
         for col, typ in [("transfers_to", "INTEGER"), ("transfers_back", "INTEGER"), ("duration_to", "INTEGER"),
-                         ("duration_back", "INTEGER"), ("seller", "TEXT")]:
+                         ("duration_back", "INTEGER"), ("seller", "TEXT"), ("found_at", "TEXT")]:
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE observations ADD COLUMN {col} {typ}")
         if "calls" not in {r[1] for r in self.conn.execute("PRAGMA table_info(verifications)")}:
@@ -75,13 +75,13 @@ class Database:
         self.conn.executemany(
             """INSERT INTO observations (ts, day, source, cabin, grp, origin, origin_airport, destination,
                    destination_airport, depart, ret, price, effective_price, airline, transfers, link,
-                   transfers_to, transfers_back, duration_to, duration_back, seller)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   transfers_to, transfers_back, duration_to, duration_back, seller, found_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             [
                 (ts, day, o.source, o.cabin, o.group, o.origin, o.origin_airport,
                  o.destination, o.destination_airport, o.depart.isoformat(), o.ret.isoformat(),
                  o.price, eff, o.airline, o.transfers, o.link,
-                 o.transfers_to, o.transfers_back, o.duration_to, o.duration_back, o.seller)
+                 o.transfers_to, o.transfers_back, o.duration_to, o.duration_back, o.seller, o.found_at)
                 for o, eff in items
             ],
         )
@@ -177,7 +177,7 @@ class Database:
         rows = self.conn.execute(
             """SELECT source, cabin, grp, origin, origin_airport, destination, destination_airport, depart, ret,
                       price, airline, transfers, link, transfers_to, transfers_back, duration_to, duration_back,
-                      seller, effective_price
+                      seller, effective_price, found_at
                FROM observations WHERE destination = ? AND cabin = ?
                  AND ts = (SELECT ts FROM observations ORDER BY julianday(ts) DESC LIMIT 1)  -- czas z różną strefą (zima/lato)
                ORDER BY effective_price, price""",
@@ -185,7 +185,7 @@ class Database:
         ).fetchall()
         return [
             Offer(r[0], r[1], r[2], r[3], r[4], r[5], r[6], date.fromisoformat(r[7]), date.fromisoformat(r[8]),
-                  r[9], r[10] or "", r[11], r[12] or "", r[13], r[14], r[15], r[16], r[17] or "")
+                  r[9], r[10] or "", r[11], r[12] or "", r[13], r[14], r[15], r[16], r[17] or "", r[19] or "")
             for r in rows
         ]
 

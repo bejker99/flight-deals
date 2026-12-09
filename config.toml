@@ -3,11 +3,16 @@
 
 currency = "pln"
 priority = ["TYO"]          # te kierunki zawsze na górze (dashboard, powiadomienia, podsumowanie)
-scan_every_hours = 0.5      # pełny skan co pół godziny (~3 min, ok. 130 zapytań/min — limit Travelpayouts to 300/min)
+scan_every_hours = 0.5      # pełny skan co pół godziny (~6 min z wiekiem cen, ok. 130 zapytań/min — limit Travelpayouts to 300/min)
 stay_min_days = 5           # długość pobytu: od...
 stay_max_days = 14          # ...do
 min_days_ahead = 3          # pomijamy wyloty wcześniejsze niż za X dni
 max_days_ahead = 300        # i późniejsze niż za Y dni
+
+[freshness]
+# Aviasales trzyma ceny do ~7 dni. Przy każdej cenie pokazujemy, kiedy ktoś ją znalazł.
+stale_hours = 72            # starsza cena: przygaszona na stronie i może być 🔥 STEAL tylko po potwierdzeniu w Google
+economy_found_at = true     # +1 zapytanie na trasę (ekonomiczna), żeby znać wiek ceny — skan trwa wtedy ok. 2× dłużej
 
 [history]
 window_days = 60            # z ilu dni liczymy "typową najniższą cenę" (mediana dziennych minimów)

@@ -710,3 +710,54 @@ def test_external_links_open_in_new_tab():
     out = _external_new_tab('<a class="primary" href="https://www.aviasales.com/x">A</a> <a href="europa.html">E</a>')
     assert '<a target="_blank" rel="noopener" class="primary" href="https://www.aviasales.com/x">' in out
     assert '<a href="europa.html">' in out
+
+
+def test_found_at_parsed_and_stored(db):
+    from flightdeals.models import age_hours, age_text
+    v3 = {"data": [{"price": 2920, "departure_at": "2027-02-01T09:40:00+01:00",
+                    "return_at": "2027-02-11T17:35:00+09:00", "airline": "EY"}]}
+    found = {("2027-02-01T09:40:00+01:00", "2027-02-11T17:35:00+09:00", 2920): "2026-12-06T12:00:00Z"}
+    o = parse_v3(v3, "WAW", "TYO", "asia", found)[0]
+    assert o.found_at == "2026-12-06T12:00:00Z"
+    assert parse_v3(v3, "WAW", "TYO", "asia")[0].found_at == ""          # bez drugiego zapytania: nie wiadomo
+    biz = parse_v2_latest({"data": [{"value": 7601, "trip_class": 1, "depart_date": "2027-03-08T19:30:00+01:00",
+                                     "return_date": "2027-03-22T14:20:00+09:00", "found_at": "2026-12-08T11:00:00Z"}]},
+                          "WAW", "TYO", "asia", "business")[0]
+    assert biz.found_at == "2026-12-08T11:00:00Z"
+    db.add_observations(NOW, [(o, o.price)])
+    assert db.latest_offers("TYO", "economy")[0].found_at == "2026-12-06T12:00:00Z"
+    h = age_hours(o, NOW)  # NOW = 8.12 12:00 czasu PL = 11:00 UTC
+    assert round(h) == 47 and age_text(h) == "sprzed 47 h" and age_text(72) == "sprzed 3 dni"
+    assert age_text(None) == "wiek ceny nieznany"
+
+
+def test_old_unconfirmed_steal_is_not_steal(cfg, db, monkeypatch):
+    from dataclasses import replace
+    from flightdeals.notify import SmsApi, Telegram
+    sent, sms_sent = [], []
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    old = replace(offer(1700), found_at="2026-12-03T10:00:00Z")      # 5 dni temu, Google niedostępny
+    deal = find_deal(cfg, "asia", "TYO", "economy", [old], None)
+    assert deal.level == "steal"
+    app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi("x", "y"), NOW, None)
+    assert deal.level == "good" and "STEAL niepotwierdzony" in sent[0] and "sprzed 5 dni" in sent[0]
+    assert "stara cena" in sent[0] and sms_sent == []
+    # świeża cena (sprzed 3 h) zostaje STEAL i idzie SMS
+    sent.clear()
+    fresh = replace(offer(1650, dest="OSA"), found_at="2026-12-08T08:00:00Z")
+    d2 = find_deal(cfg, "asia", "OSA", "economy", [fresh], None)
+    app.dispatch(cfg, db, [d2], Telegram("t", "1", db), SmsApi("x", "y"), NOW, None)
+    assert d2.level == "steal" and "sprzed 3 h" in sent[0] and len(sms_sent) == 1
+
+
+def test_old_steal_confirmed_by_google_stays(cfg, db):
+    from dataclasses import replace
+    from flightdeals.verify import Verification
+    old = replace(offer(1700), found_at="2026-12-03T10:00:00Z")
+    deal = find_deal(cfg, "asia", "TYO", "economy", [old], None)
+    deal.verification = Verification(price=1750.0)
+    app.apply_freshness(cfg, deal, NOW)
+    assert deal.level == "steal"
