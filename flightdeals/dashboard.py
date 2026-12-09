@@ -336,7 +336,8 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
                     + (f'<b style="color:var(--good)">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł')
                     + '</div>')
     # ceny dla tych dat według źródeł (+ szczegóły z Google, jeśli sprawdzono właśnie tę ofertę)
-    plines = price_lines(best, v_same, short=True, stale_hours=stale_h)  # Kiwi/Skyscanner i „nie sprawdzano” — wyjaśnione w pomocy
+    plines = [x for x in price_lines(best, v_same, short=True, stale_hours=stale_h)
+              if not x.startswith("⚠️ To stara cena")]  # ostrzeżenie jest już pod ceną  # Kiwi/Skyscanner i „nie sprawdzano” — wyjaśnione w pomocy
     details = summary_lines(v_same, best.price)[1:] if v_same is not None and v_same.price is not None else []
     rows.append('<div class="verify"><div class="muted" style="font-size:12px">Ceny dla tych dat</div>'
                 + "".join(f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in plines)

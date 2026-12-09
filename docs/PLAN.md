@@ -10,7 +10,7 @@
 
 ## Wyszukiwarka — DECYZJA: wariant C, darmowy limit SerpApi
 Źródła cen (innych realnych nie ma: Amadeus Self-Service zamknięty 07.2026, Kiwi Tequila tylko na zaproszenie):
-- **Aviasales/Travelpayouts** — darmowe, dowolne daty/kierunki, często najtańsze oferty pośredników; ceny z pamięci (~48 h), w biznesie mało danych i bez linii.
+- **Aviasales/Travelpayouts** — darmowe, dowolne daty/kierunki, często najtańsze oferty pośredników; ceny z pamięci (do ~7 dni, `found_at` przy każdej), w biznesie mało danych i bez linii.
 - **Google Flights przez SerpApi** — na żywo, prawdziwe linie, filtr przewoźnika, `price_insights` (typowy zakres ceny); kosztuje limit.
 - Oba źródła się uzupełniają (przykład: Tokio biznes Aviasales 7 580 zł przez pośrednika vs Google 15 289 zł).
 
@@ -29,7 +29,8 @@ rezerwa dla trackera (tracker max 150/mies., wyszukiwarka ~100/mies.); PIN (sekr
 bez Google (limit/awaria) → wyniki z Aviasales + linki.
 
 Kolejność:
-1. Wiek ceny przy każdej ofercie na stronie, stare przyciemnione.
+1. ✅ (9.12) Wiek ceny przy każdej ofercie (found_at z Aviasales; ceny mają do ~7 dni, nie 48 h).
+   Cena > 72 h przygaszona; stary STEAL bez potwierdzenia w Google → 👀 i bez SMS.
 2. Worker + wyszukiwarka na Aviasales (formularz, daty elastyczne, dowolne kierunki).
 3. Warstwa Google (top 5 na żywo, przewoźnik, ocena ceny, ewentualnie kalendarz).
 4. „Sprawdź teraz” na kartach okazji.
