@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, links, rss
+from . import dashboard, links, public, rss
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -176,30 +176,14 @@ def channel_wants(cfg: dict, deal: Deal, now: datetime) -> bool:
     return not is_stale(deal.offer, now, cfg.get("freshness", {}).get("stale_hours", STALE_HOURS))
 
 
-def _channel_footer(cfg: dict, group: str) -> str:
-    url = cfg["notify"].get("dashboard_url")
-    if not url:
-        return ""
-    url = url.rstrip("/") + "/" + dashboard.page_for_group(group)
-    return f'\n<a href="{html.escape(url)}">📈 Wszystkie ceny i historia</a>'
-
-
 def channel_post(cfg: dict, deal: Deal, now: datetime) -> str:
-    """Wpis 🔥 na publiczny kanał: ta sama treść co alert, plus odnośnik do strony."""
-    with links.subid("kanal"):
-        text = format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE
-    return text + _channel_footer(cfg, deal.offer.group)
+    """Wpis 🔥 na publiczny kanał — krótki format (public.py), nie Twój szczegółowy alert."""
+    return public.deal_post(cfg, deal, now, dashboard.page_for_group(deal.offer.group))
 
 
 def channel_batch(cfg: dict, deals: list[Deal], now: datetime) -> str:
-    """Kilka 👀 z jednej grupy w jednym wpisie (jak u Ciebie)."""
-    gkey = deals[0].offer.group
-    summary = " · ".join(f"{html.escape(name(cfg, d.offer.destination))}"
-                         f"{' biznes' if d.offer.cabin == 'business' else ''} {d.offer.price:.0f}" for d in deals)
-    with links.subid("kanal"):
-        body = "\n\n".join(format_deal(cfg, d, now) for d in deals)
-    return (f"👀 <b>Warte uwagi · {html.escape(cfg['groups'][gkey]['name'])}</b>: {summary}\n\n{body}\n\n"
-            f"{FRESHNESS_NOTE}{_channel_footer(cfg, gkey)}")
+    """Kilka 👀 z jednej grupy w jednym wpisie."""
+    return public.batch_post(cfg, deals, now, dashboard.page_for_group(deals[0].offer.group))
 
 
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,

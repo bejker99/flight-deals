@@ -200,7 +200,8 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     assert len(sms_sent) == 1
     assert "Tokio" in status.read_text()
     # kanał publiczny: 🔥 Tokio i 👀 Bangkok biznes (Azja), Barcelona nie
-    assert "Tokio" in public[0] and "STEAL" in public[0] and "Bangkok" in public[1] and len(public) == 2
+    assert public[0].startswith("🔥🇯🇵 <b>Tokio za 1700 zł</b>") and "Kup w Aviasales" in public[0]
+    assert public[1].startswith("👀🇹🇭 <b>Bangkok biznes za 6800 zł</b>") and len(public) == 2
 
     # 15 minut później: skan jeszcze niewymagany (co pół godziny), nic nowego
     sent.clear()
@@ -888,7 +889,7 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
     assert len(public) == 2
     assert "Osaka" in public[0] and "Wszystkie ceny i historia" in public[0] and "marker=123.kanal" in public[0]
     # 👀 z Azji tylko świeże: Seul tak; Hongkong (stara cena), Tokio (STEAL spadł do 👀 przez starą cenę) i Barcelona nie
-    assert public[1].startswith("👀 <b>Warte uwagi · Azja</b>: Seul 2300")
+    assert public[1].startswith("👀🇰🇷 <b>Seul za 2300 zł</b> w obie strony")
     assert "Hongkong" not in public[1] and "Tokio" not in public[1] and "Barcelona" not in public[1]
     assert len([1 for c, _, _ in sent if c == "1"]) == 3   # Twoje alerty bez zmian: 🔥 Osaka + 👀 Azja + 👀 Europa
     # codzienne zestawienie: obie grupy, z linkami partnerskimi „kanal”
@@ -906,3 +907,16 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
     d = find_deal(cfg, "asia", "HKG", "economy", [replace(offer(1500, dest="HKG"), found_at=fresh)], None)
     app.dispatch(cfg, db, [d], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
     assert all(c == "1" for c, _, _ in sent)
+
+
+def test_public_post_format(cfg):
+    from dataclasses import replace
+    from flightdeals import public
+    o = replace(offer(138, dest="BCN", group="europe", origin="KRK"), airline="W6", transfers=0)
+    d = find_deal(cfg, "europe", "BCN", "economy", [o], None)
+    text = public.deal_post(cfg, d, NOW, "europa.html")
+    assert text.startswith("🔥🇪🇸 <b>Barcelona za 138 zł</b> w obie strony")
+    assert "📅 01.02–11.02.2027 (10 dni) · z Krakowa" in text
+    assert "Wizz Air · bez przesiadek" in text and "mały plecak" in text and "walizka w cenie" not in text
+    assert "Kup w Aviasales" in text and "europa.html" in text
+    assert public.flag("JP") == "🇯🇵" and public.flag(None) == "✈️"
