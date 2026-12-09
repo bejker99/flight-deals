@@ -327,14 +327,14 @@ world = ["steal", "good"]
 [discover]
 # „Gdziekolwiek z Polski”: co skan najtańsze loty z polskich lotnisk w dowolne miejsce spoza stałej listy.
 # Okazja = świeża cena (do max_age_hours) poniżej limitu dla odległości ALBO (gdy jest historia) o `drop` taniej niż zwykle.
-# Tylko na kanał: max_per_day wpisów dziennie, max_per_run na raz, w godzinach `hours`.
+# Tylko na kanał: max_per_day wpisów dziennie (6), max_per_run na raz, w godzinach `hours`.
 enabled = true
 stay_min_days = 3
 stay_max_days = 21
 max_age_hours = 48
 drop = 0.4
 history_min_days = 14
-max_per_day = 3
+max_per_day = 6
 max_per_run = 1
 repeat_days = 14
 hours = [8, 22]

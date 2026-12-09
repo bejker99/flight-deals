@@ -82,5 +82,5 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
   tylko z WAW i KRK (`origins` w grupie), zakładka `daleko.html`.
 - **Odkrycia „gdziekolwiek z Polski”** (`[discover]`, `flightdeals/discover.py`): co skan jedno zapytanie na polskie
   lotnisko bez celu. Okazja = świeża cena (do 48 h) poniżej limitu dla odległości (`bands`) albo — przy ≥ 14 dniach
-  historii — o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 3 dziennie, po 1 na raz,
+  historii — o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 6 dziennie, po 1 na raz,
   8:00–22:00. Podgląd na sucho: tryb `discover-probe` w workflow trackera.
