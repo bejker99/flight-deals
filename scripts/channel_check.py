@@ -62,7 +62,8 @@ def main() -> int:
         return 1
     member = api(token, "getChatMember", chat_id=chat, user_id=me["id"]).get("result", {})
     can_post = member.get("status") == "administrator" and member.get("can_post_messages")
-    print(f"Kanał: {info['result'].get('title')} ({chat}); bot @{me['username']}: {member.get('status')}, "
+    print(f"Kanał: {info['result'].get('title')} ({chat}, nr {info['result'].get('id')}); "
+          f"bot @{me['username']}: {member.get('status')}, "
           f"publikowanie: {'tak' if can_post else 'NIE'}")
     if not can_post:
         print("::error::Bot nie jest administratorem kanału z prawem publikowania wiadomości")
