@@ -183,6 +183,15 @@ VIE = "Wiedeń"
 enabled = true
 groups = ["asia"]
 airports = ["BER", "VNO", "PRG", "VIE"]   # Berlin, Wilno, Praga, Wiedeń
+# alarm z zagranicy tylko, gdy bilet jest WYRAŹNIE tańszy niż najtańszy z Polski (dojazd kosztuje czas i pieniądze):
+# oszczędność co najmniej min_saving_pln ORAZ co najmniej min_saving_pct ceny z Polski
+min_saving_pln = 400
+min_saving_pct = 0.12
+
+[combo]
+# bilety łączone = osobne bilety na odcinki, przesiadka na własną rękę. Zmiana lotniska po drodze (np. MXP→BGY)
+# to najbardziej ryzykowny wariant — taka oferta jest najwyżej 👀 (bez SMS), chyba że ustawisz true
+steal_with_airport_change = false
 
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)

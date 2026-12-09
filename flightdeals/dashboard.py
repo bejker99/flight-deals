@@ -9,11 +9,11 @@ from urllib.parse import urlencode
 
 from . import links
 from .db import Database
-from .deals import LEVEL_ORDER, baggage_text, classify, find_deal, from_elsewhere, no_checked_bag, thresholds, typical_price
+from .deals import LEVEL_ORDER, abroad_saving_ok, baggage_text, classify, find_deal, from_elsewhere, no_checked_bag, thresholds, typical_price
 from .airlines import NAMES as AIRLINE_NAMES
 from .models import Offer, age_hours, age_text
 from .route import day
-from .notify import STALE_HOURS, carrier_text, name, name_from, price_diff, price_lines, route_lines, via_home
+from .notify import STALE_HOURS, carrier_text, combo_text, name, name_from, price_diff, price_lines, route_lines, via_home
 from .verify import Verification, google_airports, summary_lines
 
 # ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
@@ -171,6 +171,9 @@ dostaje najwyżej 👀. Po {guard_days} dniach zbierania danych cena poniżej pr
 gdy jest też co najmniej {guard_pct} niższa niż typowa na tej trasie.</li>
 <li><b>Bagaż</b> i <b>przewoźnik</b> to typowe zasady linii pierwszego odcinka, nie dane konkretnej taryfy.
 Ryanair/Wizz w locie do Azji = bilety łączone (sam się przesiadasz i nadajesz bagaż). W biznesie źródło podaje tylko sprzedawcę.</li>
+<li><b>🧩 Bilety łączone</b> = osobne bilety na odcinki: gdy pierwszy lot się spóźni, następny przepada bez zwrotu.
+Oferta ze <b>zmianą lotniska po drodze</b> (np. MXP→BGY) jest najwyżej 👀 — nigdy 🔥 i bez SMS-a. Przy takiej ofercie
+widać też najtańszą na jednym bilecie.</li>
 {google}<li><b>📆 Miesiące</b>: najtańszy bilet przy wylocie w danym miesiącu. Kolor = poniżej progu, ramka = najtańszy miesiąc.
 Dotknij miesiąca, żeby otworzyć Google Flights z tymi datami.</li>
 <li>{chart}<b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
@@ -327,6 +330,14 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     if rl:
         rows.append('<div class="route">' + "".join(
             f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in rl) + '</div>')
+    ct = combo_text(cfg, best)
+    if ct:
+        rows.append(f'<div class="kv warn">{e(ct)}</div>')
+        calt = deal.combo_alt if deal else None
+        if calt is not None:
+            rows.append(f'<div class="kv muted">   na jednym bilecie najtaniej: <b>{calt.price:.0f} zł</b> '
+                        f'({price_diff(calt.price, best.price)}) — {e(carrier_text(cfg, calt))}, '
+                        f'{calt.depart:%d.%m}–{calt.ret:%d.%m}</div>')
     rows.append(f'<div class="kv">🧳 {e(baggage_text(cfg, best))}</div>')
     if from_elsewhere(cfg, best):
         tail = "" if abroad else ", nie z Warszawy"
@@ -470,7 +481,9 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     if abroad:
         airports = ", ".join(html.escape(name(cfg, k)) for k in cfg["origins"]["secondary"])
         out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Dojazd na lotnisko jest po Twojej '
-                   f'stronie. Kolumna <b>vs 🇵🇱</b> porównuje z najtańszym biletem z Polski (na zielono = taniej z zagranicy).</p>')
+                   f'stronie. Kolumna <b>vs 🇵🇱</b> porównuje z najtańszym biletem z Polski (na zielono = taniej z zagranicy). '
+                   f'Okazja i alert tylko, gdy taniej o co najmniej {cfg.get("abroad", {}).get("min_saving_pln", 0):.0f} zł '
+                   f'i {cfg.get("abroad", {}).get("min_saving_pct", 0):.0%} — inaczej dojazd się nie opłaca.</p>')
 
     ov = overview(cfg, db, today)
     order = {(r["dest"], r["cabin"]): i for i, r in enumerate(ov)}
@@ -479,9 +492,9 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
         a = r.get("alt_deal")
         return a.price if a is not None else r["eff"]
 
-    def cheaper_at_home(r):  # strona "z zagranicy": z Polski taniej → to nie okazja (i alertu nie będzie)
+    def cheaper_at_home(r):  # strona "z zagranicy": nie wyraźnie taniej niż z Polski → to nie okazja (i alertu nie będzie)
         pl = compare.get((r["dest"], r["cabin"])) if compare is not None else None
-        return pl is not None and price_of(r) >= pl
+        return pl is not None and not abroad_saving_ok(cfg, price_of(r), pl)
 
     def is_hit(r):
         return r["level"] is not None and not cheaper_at_home(r)

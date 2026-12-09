@@ -7,7 +7,7 @@ import pytest
 
 from flightdeals import app, rss
 from flightdeals.db import Database
-from flightdeals.deals import baggage_text, classify, effective_price, find_deal, is_valid
+from flightdeals.deals import abroad_saving_ok, baggage_text, classify, effective_price, find_deal, is_valid
 from flightdeals.models import Offer
 from flightdeals.notify import format_deal, format_sms
 from flightdeals.travelpayouts import parse_v2_latest, parse_v3
@@ -798,3 +798,34 @@ def test_google_blind_to_airline_does_not_downgrade(cfg, db, monkeypatch):
     far = parse({"best_flights": [{"flights": [{"airline": "Etihad"}], "price": 14218}]})
     assert "Etihad" not in carrier_text(cfg, biz, far)
     assert summary_lines(far, 7600) == ["🔎 Google Flights: najtaniej 14218 zł (drożej o 6618 zł) — to inny lot niż w ofercie; szczegóły w linku"]
+
+
+def test_abroad_needs_clear_saving(cfg):
+    # z Polski 3100: z zagranicy musi być taniej o max(400 zł, 12% = 372 zł) = 400 zł
+    assert abroad_saving_ok(cfg, 2700, 3100) and not abroad_saving_ok(cfg, 2750, 3100)
+    # biznes 10 000: 12% = 1200 zł
+    assert not app.abroad_saving_ok(cfg, 9000, 10000) and abroad_saving_ok(cfg, 8800, 10000)
+    assert abroad_saving_ok(cfg, 5000, None)       # brak ceny z Polski — nie blokujemy
+
+
+def test_combo_with_airport_change_is_not_steal(cfg):
+    from dataclasses import replace
+    from flightdeals.notify import combo_text, format_deal, headline
+    # TYO_COMBO: Ryanair na 1. odcinku i zmiany lotnisk MXP→BGY, CRL→BRU; podróż 46 h → limity czasu wyłączamy
+    cfg["groups"]["asia"]["max_travel_hours"] = 60
+    cfg["groups"]["asia"]["steal_max_travel_hours"] = 60
+    combo = replace(offer(1500, d0=date(2027, 1, 10)), link=TYO_COMBO, airline="FR", transfers_to=4, transfers_back=2)
+    plain = replace(offer(2150, d0=date(2027, 1, 20)), airline="CA")
+    deal = find_deal(cfg, "asia", "TYO", "economy", [combo, plain], None)
+    # najtańsza ze zmianą lotniska spada do 👀; na jednym bilecie 2150 zł (≤ progu STEAL) wygrywa jako STEAL
+    assert deal.level == "steal" and deal.offer is plain
+    only_combo = find_deal(cfg, "asia", "TYO", "economy", [combo], None)
+    assert only_combo.level == "good" and "bilety łączone ze zmianą lotniska (MXP→BGY, CRL→BRU)" in only_combo.reason
+    text = combo_text(cfg, combo)
+    assert text.startswith("🧩 Bilety łączone") and "MXP→BGY" in text and combo_text(cfg, plain) == ""
+    assert "bilety łączone ze zmianą lotniska" in headline(cfg, only_combo)
+    with_alt = find_deal(cfg, "asia", "TYO", "economy", [combo, replace(plain, price=4000)], None)
+    assert with_alt.offer is combo and with_alt.combo_alt is not None
+    assert "z walizką w cenie i na jednym bilecie najtaniej: <b>4000 zł</b>" in format_deal(cfg, with_alt, NOW)
+    cfg["combo"]["steal_with_airport_change"] = True
+    assert find_deal(cfg, "asia", "TYO", "economy", [combo], None).level == "steal"

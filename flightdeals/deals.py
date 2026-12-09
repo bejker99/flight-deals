@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from .airlines import FULL_BAG_LONGHAUL, LOWCOST, airline_name
 from .models import Deal, Offer
-from .route import total_minutes
+from .route import parse_route, total_minutes
 
 # Europejskie tanie linie — jeśli to "przewoźnik" lotu do Azji, to jest tylko pierwszy odcinek
 # biletów łączonych (przesiadka na własną rękę).
@@ -42,6 +42,29 @@ def baggage_status(cfg: dict, offer: Offer) -> str:
 def is_combo(cfg: dict, offer: Offer) -> bool:
     """Lot do Azji "liniami" Ryanair/Wizz = prawie na pewno bilety łączone z samodzielną przesiadką."""
     return bool(cfg["groups"][offer.group].get("longhaul")) and offer.airline.upper() in EU_LOWCOST
+
+
+def airport_change(offer: Offer) -> str:
+    """Zmiana lotniska po drodze (np. „MXP→BGY”) — najbardziej ryzykowny rodzaj biletów łączonych; "" gdy brak."""
+    r = parse_route(offer)
+    if not r:
+        return ""
+    pairs = [f"{a}→{b}" for leg in (r.out, r.back) for a, b in leg.airport_changes]
+    if pairs:
+        return ", ".join(pairs)
+    return "po drodze" if r.out.extra_airports or r.back.extra_airports else ""
+
+
+def is_self_transfer(cfg: dict, offer: Offer) -> bool:
+    """Bilety łączone: osobne bilety na odcinki, przesiadka (i bagaż) na własną rękę."""
+    return is_combo(cfg, offer) or bool(airport_change(offer))
+
+
+def steal_blocker(cfg: dict, offer: Offer) -> str:
+    """Zmiana lotniska po drodze wyklucza STEAL (chyba że [combo] steal_with_airport_change = true)."""
+    if cfg.get("combo", {}).get("steal_with_airport_change"):
+        return ""
+    return airport_change(offer)
 
 
 def baggage_text(cfg: dict, offer: Offer) -> str:
@@ -143,13 +166,17 @@ def _classify(cfg, group, destination, cabin, eff, baseline, typical):
 
 
 def classify(cfg: dict, group: str, destination: str, cabin: str, eff: float, baseline: float | None,
-             typical: float | None = None, long_trip: bool = False) -> tuple[str | None, str]:
+             typical: float | None = None, long_trip: bool = False, risky: str = "") -> tuple[str | None, str]:
     """Poziom okazji. `typical` — typowa cena z >= 14 dni (bezpiecznik progów), `long_trip` — podróż
-    dłuższa niż `steal_max_travel_hours` w którąś stronę (wtedy najwyżej WARTE UWAGI)."""
+    dłuższa niż `steal_max_travel_hours` w którąś stronę, `risky` — zmiana lotniska po drodze (w obu
+    przypadkach najwyżej WARTE UWAGI)."""
     level, reason = _classify(cfg, group, destination, cabin, eff, baseline, typical)
     if level == "steal" and long_trip:
         h = cfg["groups"][group].get("steal_max_travel_hours")
         return "good", f"{reason} — ale podróż w jedną stronę trwa ponad {h} h, więc nie STEAL"
+    if level == "steal" and risky:
+        where = f" ({risky})" if risky != "po drodze" else ""
+        return "good", f"{reason} — ale to bilety łączone ze zmianą lotniska{where}, więc nie STEAL"
     return level, reason
 
 
@@ -161,7 +188,7 @@ def find_deal(cfg: dict, group: str, destination: str, cabin: str, offers: list[
     rated = []  # (oferta, poziom, powód) — od najtańszej, aż do pierwszej, która nie jest okazją
     for o in ranked:
         level, reason = classify(cfg, group, destination, cabin, effective_price(cfg, o), baseline,
-                                 typical, too_long_for_steal(cfg, o))
+                                 typical, too_long_for_steal(cfg, o), steal_blocker(cfg, o))
         if not level:
             break
         rated.append((o, level, reason))
@@ -182,5 +209,16 @@ def find_deal(cfg: dict, group: str, destination: str, cabin: str, offers: list[
                 if from_elsewhere(cfg, best) else None)
     bag_alt = (next((o for o in ranked if not no_checked_bag(cfg, o)), None)
                if no_checked_bag(cfg, best) else None)
+    combo_alt = (next((o for o in ranked if not is_self_transfer(cfg, o)), None)
+                 if is_self_transfer(cfg, best) else None)
     return Deal(level=level, offer=best, effective_price=eff, baseline=baseline, typical=typical,
-                reason=reason, alternatives=alts, home_alt=home_alt, bag_alt=bag_alt)
+                reason=reason, alternatives=alts, home_alt=home_alt, bag_alt=bag_alt, combo_alt=combo_alt)
+
+
+def abroad_saving_ok(cfg: dict, eff: float, poland: float | None) -> bool:
+    """Czy bilet z zagranicy jest na tyle tańszy niż z Polski, że warto dojechać (próg z [abroad])."""
+    if poland is None:
+        return True  # nie ma z czym porównać
+    ab = cfg.get("abroad", {})
+    need = max(ab.get("min_saving_pln", 0), ab.get("min_saving_pct", 0) * poland)
+    return poland - eff >= max(need, 1)

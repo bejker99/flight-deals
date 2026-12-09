@@ -12,7 +12,7 @@ import requests
 
 from . import links
 from .airlines import airline_name
-from .deals import baggage_status, baggage_text, from_elsewhere, is_combo, no_checked_bag
+from .deals import airport_change, baggage_status, baggage_text, from_elsewhere, is_combo, is_self_transfer, no_checked_bag
 from .db import Database
 from .models import Deal, Offer, age_hours, age_text
 from .route import day, leg_text, parse_route, total_minutes
@@ -251,14 +251,23 @@ def flags(cfg: dict, o: Offer) -> list[str]:
     out = []
     if no_checked_bag(cfg, o):
         out.append("bez walizki")
-    r = parse_route(o)
-    if is_combo(cfg, o) or (r and (r.out.airport_changes or r.back.airport_changes
-                                   or r.out.extra_airports or r.back.extra_airports)):
-        out.append("bilety łączone")
+    if is_self_transfer(cfg, o):
+        out.append("bilety łączone" + (" ze zmianą lotniska" if airport_change(o) else ""))
     longest = max([m for m in total_minutes(o) if m] or [0])
     if longest >= 24 * 60:
         out.append(f"{longest // 60} h w podróży")
     return out
+
+
+def combo_text(cfg: dict, o: Offer) -> str:
+    """Wyjaśnienie biletów łączonych (bez HTML) albo "" — co to znaczy w praktyce."""
+    if not is_self_transfer(cfg, o):
+        return ""
+    change = airport_change(o)
+    where = (f"; po drodze zmiana lotniska ({change}) — sam dojeżdżasz między lotniskami" if change and change != "po drodze"
+             else "; po drodze zmiana lotniska — sam dojeżdżasz między lotniskami" if change else "")
+    return ("🧩 Bilety łączone: każdy odcinek to osobny bilet — gdy pierwszy lot się spóźni, następny przepada "
+            "bez zwrotu, bagaż odbierasz i nadajesz sam; na przesiadkę zaplanuj min. 3–4 h" + where)
 
 
 def via_home(cfg: dict, o: Offer) -> str | None:
@@ -303,10 +312,17 @@ def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
         f"✈️ {html.escape(carrier_text(cfg, o, deal.verification))}",
     ]
     lines += [html.escape(x) for x in route_lines(o)]
+    ct = combo_text(cfg, o)
+    if ct:
+        lines.append(f"<b>{html.escape(ct.split(':', 1)[0])}</b>:{html.escape(ct.split(':', 1)[1])}")
+        if deal.combo_alt is not None and not any(deal.combo_alt is x for x in (deal.bag_alt, deal.home_alt)):
+            lines.append(_alt_text(cfg, "   na jednym bilecie najtaniej", deal.combo_alt, o))
     lines.append(_bag_line(cfg, o))
     same_alt = deal.bag_alt is not None and deal.bag_alt is deal.home_alt
     if deal.bag_alt is not None:
-        label = "   z walizką w cenie i z Warszawy najtaniej" if same_alt else "   z walizką w cenie najtaniej"
+        parts = ["z walizką w cenie"] + (["z Warszawy"] if same_alt else []) + (
+            ["na jednym bilecie"] if deal.bag_alt is deal.combo_alt else [])
+        label = "   " + (", ".join(parts[:-1]) + " i " + parts[-1] if len(parts) > 1 else parts[0]) + " najtaniej"
         lines.append(_alt_text(cfg, label, deal.bag_alt, o))
     if from_elsewhere(cfg, o):
         where = "za granicą — dojazd po Twojej stronie" if cfg.get("_abroad") else "nie z Warszawy"

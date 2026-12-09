@@ -10,7 +10,7 @@ from pathlib import Path
 from . import dashboard, rss
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
-                    too_long_for_steal, typical_price)
+                    abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
 from .models import Deal, Offer, age_hours, age_text
 from .notify import (CABIN_PL, FRESHNESS_NOTE, GOOGLE_GAP, SmsApi, google_gap, Telegram, ascii_text, format_deal, format_sms, name,
                      name_from)
@@ -133,7 +133,7 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
         return not cfg.get("verify", {}).get("sms_requires_verification")
     eff = deal.effective_price - deal.offer.price + v.price
     level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline,
-                        deal.typical, too_long_for_steal(cfg, deal.offer))
+                        deal.typical, too_long_for_steal(cfg, deal.offer), steal_blocker(cfg, deal.offer))
     return level == "steal"
 
 
@@ -347,9 +347,9 @@ def scan_abroad(cfg: dict, acfg: dict, db: Database, adb: Database, client: Trav
     adb.set("last_scan", now.isoformat(timespec="seconds"))
     adb.set("last_scan_info", info)
     acfg["_compare"] = poland_prices(cfg, db)
-    # z zagranicy alarmujemy tylko, gdy bilet jest tańszy niż najtańszy z Polski
+    # z zagranicy alarmujemy tylko, gdy bilet jest WYRAŹNIE tańszy niż najtańszy z Polski
     deals = [d for d in deals
-             if d.effective_price < acfg["_compare"].get((d.offer.destination, d.offer.cabin), float("inf"))]
+             if abroad_saving_ok(cfg, d.effective_price, acfg["_compare"].get((d.offer.destination, d.offer.cabin)))]
     dispatch(acfg, adb, deals, tg, SmsApi(None, None), now, None)
     adb.prune(now.date())
 
@@ -393,7 +393,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
         acfg, adb = abroad
         pl = poland_prices(cfg, db)
         better = sorted(((r, pl[(r["dest"], r["cabin"])] - r["eff"]) for r in dashboard.overview(acfg, adb, today)
-                         if (r["dest"], r["cabin"]) in pl and r["eff"] < pl[(r["dest"], r["cabin"])]),
+                         if (r["dest"], r["cabin"]) in pl and abroad_saving_ok(cfg, r["eff"], pl[(r["dest"], r["cabin"])])),
                         key=lambda x: -x[1])[:3]
         lines.append("\n<b>🌍 Z zagranicy</b> (dojazd na lotnisko we własnym zakresie)")
         if better:
@@ -402,7 +402,8 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
                 lines.append(f"{html.escape(name(acfg, r['dest']))}{biz} z {html.escape(name_from(acfg, r['origin']))}: "
                              f"<b>{r['eff']:.0f} zł</b> — taniej o {saving:.0f} zł niż z Polski")
         else:
-            lines.append("nic tańszego niż z Polski")
+            lines.append(f"nic wyraźnie tańszego niż z Polski (próg: {cfg.get('abroad', {}).get('min_saving_pln', 0):.0f} zł "
+                         f"i {cfg.get('abroad', {}).get('min_saving_pct', 0):.0%})")
     runs = db.conn.execute(
         "SELECT COUNT(*), SUM(ok) FROM runs WHERE kind = 'scan' AND ts >= ?", (today.isoformat(),)
     ).fetchone()
