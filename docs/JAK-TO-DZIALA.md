@@ -1,0 +1,63 @@
+# Jak to wszystko działa
+
+```
+                ┌──────────── co 30 min ────────────┐
+ cron-job.org ──►  GitHub Actions: TRACKER          │
+                   1. pobiera ceny z Aviasales       │
+                   2. ocenia (🔥 / 👀)               │
+                   3. ważne potwierdza w Google      │
+                   4. wysyła Telegram / SMS          │
+                   5. buduje stronę ─────────────────┼──► GitHub Pages ◄── bejkerlata.pl (domena z OVH)
+                └────────────────────────────────────┘          │
+                                                                 ▼
+                                                   telefon: aplikacja „Loty”
+                                                   zakładki: Azja · Europa · Z zagranicy · 🔎 Szukaj
+                                                                 │ (wyszukiwanie)
+                                                                 ▼
+                                    Cloudflare: SERWER WYSZUKIWARKI ──► Aviasales (za darmo)
+                                    (flight-search.bejker.workers.dev) ──► Google Flights (z limitu)
+```
+
+## 1. Tracker
+- Uruchamia go **cron-job.org co 30 min** (token GitHub wygasa **9.03.2027**). Harmonogram GitHuba to tylko zapas.
+- Każdy przebieg (~5–6 min, GitHub Actions):
+  1. Ceny z **Aviasales** (ceny znalezione przez innych w ostatnich dniach, do ~7 dni; zapisujemy, kiedy cenę znaleziono).
+  2. Ocena tras wg progów z `config.toml` (historia cen, czas podróży — STEAL tylko do 24 h, bagaż).
+  3. **Google Flights (SerpApi)** potwierdza każdy STEAL przed alertem + raz dziennie Tokio. Tracker zużywa maks. 150 z 250 darmowych zapytań/mies.
+  4. **Telegram** (🔥 osobno, 👀 zbiorczo, podsumowanie wieczorem), **SMS** tylko potwierdzony 🔥 do Azji (maks. 3/dzień). Bez powtórek, chyba że wyraźnie taniej.
+  5. Buduje stronę i publikuje na GitHub Pages.
+- Zasady jakości: cena starsza niż 3 dni może być STEAL tylko po potwierdzeniu w Google; Google ≥ 30% drożej → „STEAL niepotwierdzony”.
+- Dane: gałąź `data` (baza SQLite z historią), kod: gałąź `main`.
+
+## 2. Strona i aplikacja
+- **bejkerlata.pl** (domena OVH → DNS na GitHub Pages; hosting za darmo). Odświeża się po każdym przebiegu.
+- **Aplikacja „Loty”** = ta sama strona zainstalowana na telefonie (PWA); offline pokazuje ostatnią wersję.
+- Karta: cena, 🕒 wiek ceny (> 3 dni przygaszona), trasa, bagaż, ceny wg źródeł, przyciski Aviasales / Google / Kiwi / Skyscanner (nowa karta) i **🔄 Sprawdź teraz** (wyszukiwarka z tymi datami).
+
+## 3. Wyszukiwarka (🔎 Szukaj)
+- Strona = formularz; **serwer na Cloudflare** trzyma klucze, sprawdza PIN i pyta źródła.
+- **Konkretne daty:** Aviasales za darmo (te dni albo ±3 dni) + **Google na żywo** top 5 (1 zapytanie; filtr przewoźnika, ocena „cena niska/typowa/wysoka”). Lot powrotny na kliknięcie (+1).
+- **Elastyczne daty:** Aviasales za darmo → 5 najtańszych par dat; przy każdej „Sprawdź w Google” (1).
+- Ochrona: licznik limitu (darmowe sprawdzanie), zapas dla trackera (5/dzień do końca miesiąca), pamięć wyników 6 h, PIN z blokadą po 10 błędach, bez Google działają Aviasales i linki.
+- Aviasales i Google się różnią: tańsze oferty pośredników (Aviasales) bywają prawdziwe, ale szybko znikają — sprawdzaj w linku.
+
+## 4. Konta, koszty, daty
+| Co | Do czego | Koszt | Pamiętaj |
+|---|---|---|---|
+| GitHub | kod, tracker, strona, sekrety | 0 zł | — |
+| cron-job.org | uruchamianie co 30 min | 0 zł | token wygasa 9.03.2027 |
+| OVH | domena bejkerlata.pl | ~72 zł/rok od 12.2027 | auto-odnawianie |
+| Cloudflare | serwer wyszukiwarki | 0 zł | token bez wygasania |
+| Travelpayouts | ceny Aviasales | 0 zł | — |
+| SerpApi | Google Flights | 0 zł (250/mies.) | więcej: 25 $/mies. |
+| SMSAPI | SMS | płatne za SMS | — |
+| Telegram | powiadomienia | 0 zł | — |
+
+Sekrety (repo → Settings → Secrets → Actions): TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
+SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
+
+## 5. Gdy coś nie działa
+- „⚠️ Dane nie były odświeżane od X h” → cron-job.org (historia, kod 204) i GitHub → Actions.
+- „Zły PIN” → wpisz ponownie (sekret SEARCH_PIN).
+- „Limit Google wykorzystany” → do końca miesiąca tylko Aviasales i linki.
+- bejkerlata.pl nie działa, a bejker99.github.io/flight-deals tak → DNS w OVH.
