@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, links, public, rss, social, threads
+from . import dashboard, discover, extras, links, public, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -544,6 +544,12 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     acfg = abroad_config(cfg) if abroad_db is not None else None
     tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
     links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""))
+    if cfg.get("extras", {}).get("enabled", True) and env.get("TRAVELPAYOUTS_TOKEN"):
+        links.set_partner(extras.Partners(db, env["TRAVELPAYOUTS_TOKEN"], now))
+        try:  # raz dziennie: gotowe linki dla wszystkich naszych kierunków (potem są w bazie)
+            extras.warm(cfg, db, now)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Dodatki (eSIM/atrakcje): %s", exc)
     chan = cfg.get("channel", {}).get("chat")
     channel = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), chan, db) if chan else None
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))

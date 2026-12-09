@@ -100,7 +100,8 @@ def deal_payload(cfg: dict, deal: Deal, country: str | None = None) -> dict:
     return {"kind": deal.level, "city": city, "country": country or COUNTRY.get(o.destination, ""),
             "price": round(o.price), "from": frm, "stops": _stops(o), "pills": pills, "usual": usual and round(usual),
             "warn": warn, "depart": o.depart.isoformat(), "ret": o.ret.isoformat(), "stay": o.stay_days,
-            "hashtag": _tag(name(cfg, o.destination)), "url": links.raw_aviasales(o)}
+            "hashtag": _tag(name(cfg, o.destination)), "url": links.raw_aviasales(o),
+            "dest": o.destination}
 
 
 def find_payload(cfg: dict, f) -> dict:
@@ -113,7 +114,8 @@ def find_payload(cfg: dict, f) -> dict:
     return {"kind": "discover", "city": f.name, "country": f.country, "price": round(o.price),
             "from": "z " + name_from(cfg, o.origin), "stops": _stops(o), "pills": pills,
             "usual": usual and round(usual), "warn": "", "depart": o.depart.isoformat(), "ret": o.ret.isoformat(),
-            "stay": o.stay_days, "hashtag": _tag(f.name), "url": links.raw_aviasales(o)}
+            "stay": o.stay_days, "hashtag": _tag(f.name), "url": links.raw_aviasales(o),
+            "dest": o.destination}
 
 
 def enqueue(cfg: dict, db: Database, payload: dict, now: datetime) -> None:

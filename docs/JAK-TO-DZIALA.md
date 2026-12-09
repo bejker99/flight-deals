@@ -84,6 +84,12 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
   lotnisko bez celu. Okazja = świeża cena (do 48 h) poniżej limitu dla odległości (`bands`) albo — przy ≥ 14 dniach
   historii — o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 6 dziennie, po 1 na raz,
   8:00–22:00. Podgląd na sucho: tryb `discover-probe` w workflow trackera.
+- **Dodatki pod okazją** (`[extras]`, `flightdeals/extras.py`): na kanale linia „🧳 Na miejscu: 📶 internet (eSIM)
+  · 🎟️ atrakcje i wycieczki”, na Threads osobne linie, jeśli mieszczą się w limicie znaków. eSIM (Yesim, 18%,
+  cookie 90 dni) tylko do krajów spoza roamingu UE; strony krajów z yesim.app/llms.txt, inne kraje → yesim.app/pl/.
+  Klook (2-5%) tylko dla Azji i grupy Daleko. Linki partnerskie robi API Travelpayouts raz na adres i SubID
+  (baza: `partner:<sub>:<adres>`); gdy API odmówi, powód jest w `partner_err:...`, próba znowu następnego dnia,
+  a post wychodzi bez dodatku. Raz dziennie przebieg przygotowuje linki dla wszystkich kierunków z configu.
 
 ## 📸 Instagram (Kapitan Okazja)
 

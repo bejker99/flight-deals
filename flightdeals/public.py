@@ -8,7 +8,7 @@ from __future__ import annotations
 import html
 from datetime import datetime
 
-from . import links
+from . import extras, links
 from .airlines import airline_name
 from .deals import airport_change, from_elsewhere, is_self_transfer, no_checked_bag
 from .models import Deal, Offer, age_hours, age_text
@@ -114,6 +114,9 @@ def footer(cfg: dict, page: str = "") -> str:
 def deal_post(cfg: dict, deal: Deal, now: datetime, page: str = "", country: str | None = None) -> str:
     """Jedna okazja = jeden wpis."""
     parts = [title(cfg, deal, country), *facts(cfg, deal, now), "", buy(deal.offer)]
+    extra = extras.channel_line(country or COUNTRY.get(deal.offer.destination), deal.offer.destination)
+    if extra:
+        parts.append(extra)
     f = footer(cfg, page)
     return "\n".join(parts + ([f] if f else []))
 

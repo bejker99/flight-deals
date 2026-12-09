@@ -433,3 +433,9 @@ max_per_day = 5
 max_per_run = 1
 max_age_hours = 12
 hours = [8, 23]
+
+# Dodatki pod okazją na kanale i na Threads: 📶 eSIM (Yesim) do krajów spoza roamingu UE
+# i 🎟️ atrakcje (Klook) w Azji i dalekich kierunkach. Linki partnerskie z API Travelpayouts
+# (SubID kanal / threads), robione raz i trzymane w bazie. false = bez dodatków.
+[extras]
+enabled = true

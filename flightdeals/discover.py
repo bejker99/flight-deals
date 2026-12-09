@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
-from . import links, public, social
+from . import extras, links, public, social
 from .db import Database
 from .models import Offer, age_hours, age_text
 from .notify import name_from
@@ -141,6 +141,9 @@ def post(cfg: dict, f: Find, now: datetime) -> str:
     h = age_hours(o, now)
     lines.append(f"🕒 cena {age_text(h)} - tanie bilety szybko znikają; bagaż sprawdź przy zakupie")
     lines += ["", public.buy(o)]
+    extra = extras.channel_line(f.country, o.destination)
+    if extra:
+        lines.append(extra)
     foot = public.footer(cfg)
     return "\n".join(lines + ([foot] if foot else []))
 

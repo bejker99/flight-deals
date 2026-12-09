@@ -142,6 +142,9 @@ def main(argv: list[str]) -> int:
             from . import social, threads
             from . import links
             links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""))
+            if env.get("TRAVELPAYOUTS_TOKEN"):
+                from . import extras
+                links.set_partner(extras.Partners(db, env["TRAVELPAYOUTS_TOKEN"], now))
             social.backfill_urls(cfg, db, now)
             try:
                 n = threads.publish(cfg, db, env, now)

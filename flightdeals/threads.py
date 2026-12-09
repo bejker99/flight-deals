@@ -16,7 +16,7 @@ from urllib.parse import urlencode
 
 import requests
 
-from . import links, social
+from . import extras, links, social
 from .db import Database
 from .public import flag
 
@@ -117,26 +117,33 @@ def length(text: str) -> int:
     return sum(len(ch.encode()) if ord(ch) > 0x2000 else 1 for ch in text)
 
 
-def text(cfg: dict, p: dict, link: str) -> str:
+def text(cfg: dict, p: dict, link: str, extra: list | tuple = ()) -> str:
+    """Tekst posta. `extra` = [(emoji, opis, link)] - eSIM/atrakcje; wypadają pierwsze, gdy brak miejsca."""
     ch = cfg.get("channel", {}).get("username", "")
     head = {"steal": "🔥", "good": "👀", "discover": "🎯"}[p["kind"]]
     d1, d2 = date.fromisoformat(p["depart"]), date.fromisoformat(p["ret"])
     lines = [f"{head} {p['city']} {flag(p['country'])} za {social._price(p['price'])} zł w obie strony!",
              f"🗓️ {d1:%d.%m}-{d2:%d.%m.%Y} ({social._days(p['stay'])}) · {p['from']}"]
-    extra = [p["stops"]] + [t for _, t in p["pills"][1:]]
-    if extra:
-        lines.append("✈️ " + " · ".join(x for x in extra if x))
+    trip = [p["stops"]] + [t for _, t in p["pills"][1:]]
+    if trip:
+        lines.append("✈️ " + " · ".join(x for x in trip if x))
     if p.get("usual"):
         lines.append(f"📉 zwykle ~{social._price(p['usual'])} zł, taniej o {1 - p['price'] / p['usual']:.0%}")
     if p.get("warn"):
         lines.append(f"⚠️ {p['warn']}")
-    tail = [""] + ([f"👉 Bilety: {link} (link partnerski)"] if link else []) + \
-        ([f"Więcej okazji: t.me/{ch}"] if ch else [])
+    more = [f"{e} {label[0].upper() + label[1:]}: {url}" for e, label, url in extra] if link else []
+    foot = [f"Więcej okazji: t.me/{ch}"] if ch else []
     full = list(lines)
-    out = "\n".join(lines + tail)
-    while length(out) > LIMIT and len(lines) > 2:  # za długo - tniemy szczegóły od końca
+
+    def build():
+        return "\n".join(lines + [""] + ([f"👉 Bilety: {link} (link partnerski)"] if link else []) + more + foot)
+    out = build()
+    while length(out) > LIMIT and more:  # najpierw rezygnujemy z dodatków
+        more.pop()
+        out = build()
+    while length(out) > LIMIT and len(lines) > 2:  # potem tniemy szczegóły od końca
         lines.pop()
-        out = "\n".join(lines + tail)
+        out = build()
     if length(out) > LIMIT:  # link nadal się nie mieści - odsyłamy na kanał, tam jest pełny link do biletów
         lines = full
         tail = ["", f"👉 Link do biletów: t.me/{ch}" if ch else ""]
@@ -207,7 +214,8 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.imag
                     link = links.affiliate(search_url(p["url"]))
                 kind_link = "link do wyszukiwania"
         try:
-            media = post(token, uid, url, text(cfg, p, link))
+            extra = extras.links_for(p.get("country"), p.get("dest"), "threads") if link else []
+            media = post(token, uid, url, text(cfg, p, link, extra))
         except ThreadsError as exc:
             log.warning("Threads: %s - %s", pid, exc)
             db.conn.execute("UPDATE social SET th_tries = COALESCE(th_tries, 0) + 1, th_info = ?, th_status = "

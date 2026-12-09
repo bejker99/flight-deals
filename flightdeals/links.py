@@ -52,12 +52,13 @@ def aviasales(o: Offer) -> str:
     return affiliate(raw_aviasales(o))
 
 
-def short_affiliate(url: str, token: str, sub: str, session=None) -> str | None:
-    """Krótki link partnerski (np. aviasales.tpx.lt/...) z API Travelpayouts; None, gdy się nie da.
-    Projekt (trs) i marker bierzemy z szablonu [affiliate] aviasales."""
+def create_partner(url: str, token: str, sub: str, session=None) -> tuple[str | None, str]:
+    """Link partnerski z API Travelpayouts (links/v1/create) dla adresu dowolnego programu, do którego
+    należy projekt (Aviasales, Yesim, Klook...). Projekt (trs) i marker z szablonu [affiliate] aviasales.
+    Zwraca (link albo None, opis błędu)."""
     m, t = re.search(r"marker=(\d+)", AFFILIATE), re.search(r"trs=(\d+)", AFFILIATE)
-    if not (m and t and token and "aviasales." in url):
-        return None
+    if not (m and t and token):
+        return None, "brak tokenu albo szablonu [affiliate]"
     import requests
     try:
         r = (session or requests).post("https://api.travelpayouts.com/links/v1/create", timeout=20,
@@ -65,8 +66,8 @@ def short_affiliate(url: str, token: str, sub: str, session=None) -> str | None:
                                        json={"trs": int(t.group(1)), "marker": int(m.group(1)), "shorten": True,
                                              "links": [{"url": url, "sub_id": sub}]})
         data = r.json()
-    except Exception:  # noqa: BLE001 - brak krótkiego linku to nie błąd, użyjemy długiego
-        return None
+    except Exception as exc:  # noqa: BLE001 - brak linku partnerskiego to nie błąd przebiegu
+        return None, f"API: {exc}"[:200]
     found = []
 
     def walk(x):
@@ -79,7 +80,35 @@ def short_affiliate(url: str, token: str, sub: str, session=None) -> str | None:
             for v in x:
                 walk(v)
     walk(data)
-    return found[0] if found and found[0].startswith("https://") else None
+    if found and found[0].startswith("https://"):
+        return found[0], ""
+    return None, str(data)[:300]
+
+
+def short_affiliate(url: str, token: str, sub: str, session=None) -> str | None:
+    """Krótki link partnerski (np. aviasales.tpx.lt/...) do Aviasales; None, gdy się nie da."""
+    if "aviasales." not in url:
+        return None
+    return create_partner(url, token, sub, session)[0]
+
+
+# Linki partnerskie do innych programów (eSIM, atrakcje): app.run ustawia funkcję (adres, SubID) → link,
+# która pamięta gotowe linki w bazie (extras.Partners). Bez niej dodatków nie pokazujemy.
+PARTNER = None
+
+
+def set_partner(fn) -> None:
+    global PARTNER
+    PARTNER = fn
+
+
+def partner(url: str, sub: str) -> str | None:
+    if PARTNER is None:
+        return None
+    try:
+        return PARTNER(url, sub)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def kiwi(o: Offer) -> str:

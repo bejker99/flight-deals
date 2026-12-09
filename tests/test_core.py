@@ -1115,3 +1115,42 @@ def test_short_affiliate_parses_partner_url(monkeypatch):
             return Resp()
     assert links.short_affiliate("https://www.aviasales.com/search/X", "tok", "threads", S()) == "https://aviasales.tpx.lt/Ab1"
     assert links.short_affiliate("https://www.google.com/", "tok", "threads", S()) is None
+
+
+def test_extras_esim_and_klook_links(cfg, db):
+    from dataclasses import replace
+    from flightdeals import extras, links, public, threads
+    assert extras.esim_url("ES") is None and extras.esim_url("PL") is None and extras.esim_url("") is None
+    assert extras.esim_url("JP") == "https://yesim.app/country/japan/"
+    assert extras.esim_url("KR") == extras.YESIM_HOME  # kraj bez potwierdzonej strony → strona główna
+    assert extras.klook_url("TYO") == "https://www.klook.com/search/result/?query=Tokyo"
+    assert extras.klook_url("BCN") is None
+    calls = []
+
+    def create(url, token, sub, session=None):
+        calls.append((url, sub))
+        if "klook" in url:
+            return None, "program nieaktywny"
+        return f"https://yesim.tpx.lt/{len(calls)}", ""
+    links.set_partner(extras.Partners(db, "tok", NOW, create=create))
+    try:
+        line = extras.channel_line("JP", "TYO")
+        assert "📶" in line and "yesim.tpx.lt/1" in line and "atrakcje" not in line  # Klook odmówił - bez niego
+        assert extras.channel_line("JP", "TYO") == line and len(calls) == 2  # z bazy; błąd Klook - dopiero jutro
+        assert db.get("partner_err:kanal:https://www.klook.com/search/result/?query=Tokyo").endswith("nieaktywny")
+        assert extras.channel_line("ES", "BCN") == ""  # UE - bez dodatków
+        o = replace(offer(2100, dest="TYO"), transfers=1, found_at="2026-12-08T09:00:00Z")
+        d = find_deal(cfg, "asia", "TYO", "economy", [o], None)
+        post = public.deal_post(cfg, d, NOW, "azja.html")
+        assert "🧳 Na miejscu: 📶" in post and post.index("Kup w Aviasales") < post.index("eSIM")
+        assert extras.warm(cfg, db, NOW) > 0 and extras.warm(cfg, db, NOW) == 0  # raz dziennie
+        p = {"kind": "steal", "city": "Tokio", "country": "JP", "price": 2100, "from": "z Warszawy",
+             "stops": "1 przesiadka", "pills": [["🗓️", "x"]], "usual": None, "warn": "",
+             "depart": "2027-02-01", "ret": "2027-02-11", "stay": 10, "url": "u", "dest": "TYO"}
+        ex = extras.links_for("JP", "TYO", "threads")
+        t = threads.text(cfg, p, "https://aviasales.tpx.lt/abc", ex)
+        assert "📶 Internet (eSIM): https://yesim.tpx.lt/" in t and threads.length(t) <= threads.LIMIT
+        t2 = threads.text(cfg, p, "https://tp.media/r?" + "x" * 270, ex)  # za mało miejsca: dodatek wypada pierwszy
+        assert "eSIM" not in t2 and "tp.media" in t2 and "✈️" in t2
+    finally:
+        links.set_partner(None)
