@@ -105,10 +105,10 @@ jobs:
           echo "Podpowiedzi:"; curl -s "$URL/api/places?term=tokio" | jq -c '[.places[] | {code, type, name, airports}] | .[0:3]'
           BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin}')
           echo "Limit Google:"; curl -s -X POST "$URL/api/status" -H 'content-type: application/json' -d "$BODY" | jq -c .
-          BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin, from:"WAW", to:"TYO", cabin:"economy", mode:"flex", month:"2027-03", stay_min:7, stay_max:14, google:false}')
-          echo "Aviasales, Tokio marzec 7–14 dni:"
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin, from:"WAW", to:"HND", cabin:"economy", mode:"flex", month:"2027-02", stay_min:5, stay_max:15, airline:"QR", google:false}')
+          echo "Aviasales, Tokio-Haneda luty 5–15 dni, filtr QR:"
           curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" \
-            | jq -c '{error, note: .aviasales.note, offers: [.aviasales.offers[]? | {depart, ret, price, airline, found_at}]}'
+            | jq -c '{error, note: .aviasales.note, notes: .aviasales.notes, airline_missing: .aviasales.airline_missing, offers: [.aviasales.offers[]? | {depart, ret, price, airline, found_at}]}'
 
       - name: Test Google na żywo (Tokio biznes, Qatar)
         if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.google_test
