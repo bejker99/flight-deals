@@ -1,6 +1,6 @@
 """„Gdziekolwiek z Polski”: najtańsze loty z polskich lotnisk w dowolne miejsce (spoza stałej listy kierunków).
 
-Co skan (co 30 min) po jednym zapytaniu na lotnisko (/aviasales/v3/get_latest_prices bez celu — zwraca też
+Co skan (co 30 min) po jednym zapytaniu na lotnisko (/aviasales/v3/get_latest_prices bez celu - zwraca też
 odległość i kiedy cenę znaleziono). Okazja = świeża cena wyraźnie niska jak na tę odległość
 ([discover] bands) albo, gdy jest już historia, dużo niższa niż zwykle na tym kierunku.
 Na kanał: najwyżej `max_per_day` wpisów dziennie, jeden na uruchomienie, tylko w ciągu dnia.
@@ -15,15 +15,15 @@ from datetime import date, datetime, timedelta
 
 import requests
 
-from . import links, public
+from . import links, public, social
 from .db import Database
 from .models import Offer, age_hours, age_text
 from .notify import name_from
 
 log = logging.getLogger(__name__)
 
-CABIN = "discover"   # osobna „klasa” w daily_min — historia cen odkryć nie miesza się ze stałymi kierunkami
-# lotniska krajowe — lot po Polsce to nie „odkrycie” (gdy autouzupełnianie nie poda kraju)
+CABIN = "discover"   # osobna „klasa” w daily_min - historia cen odkryć nie miesza się ze stałymi kierunkami
+# lotniska krajowe - lot po Polsce to nie „odkrycie” (gdy autouzupełnianie nie poda kraju)
 POLAND = {"WAW", "WMI", "KRK", "KTW", "GDN", "WRO", "POZ", "IEG", "SZZ", "LUZ", "RZE", "BZG", "LCJ", "SZY", "RDO"}
 DEFAULT_BANDS = [[800, 100], [1500, 120], [2500, 160], [3500, 250], [5000, 600], [7000, 1400], [9000, 2000],
                  [99999, 2600]]
@@ -46,7 +46,7 @@ def band_limit(cfg: dict, km: int) -> float:
 
 
 def place(db: Database, code: str, session: requests.Session | None = None) -> tuple[str, str]:
-    """(nazwa po polsku, kod kraju) — z autouzupełniania Travelpayouts, zapamiętane w bazie."""
+    """(nazwa po polsku, kod kraju) - z autouzupełniania Travelpayouts, zapamiętane w bazie."""
     cached = db.get(f"place:{code}")
     if cached:
         d = json.loads(cached)
@@ -62,7 +62,7 @@ def place(db: Database, code: str, session: requests.Session | None = None) -> t
             name = hit.get("city_name") if hit.get("type") == "airport" and hit.get("city_name") else hit.get("name", code)
             country = hit.get("country_code") or ("PL" if hit.get("country_name") == "Polska" else "")
             db.set(f"place:{code}", json.dumps({"name": name, "country": country}, ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001 — bez nazwy pokażemy kod
+    except Exception as exc:  # noqa: BLE001 - bez nazwy pokażemy kod
         log.info("Nazwa %s niedostępna: %s", code, exc)
     return name, country
 
@@ -110,7 +110,7 @@ def find(cfg: dict, db: Database, items: list[dict], now: datetime, session=None
         cheap_for_distance = km > 0 and o.price <= band_limit(cfg, km)
         cheap_for_route = usual is not None and o.price <= usual * (1 - dc.get("drop", 0.4))
         if usual is not None and o.price > usual * 0.9:
-            continue  # tu zawsze tak tanio — to nie odkrycie
+            continue  # tu zawsze tak tanio - to nie odkrycie
         if not (cheap_for_distance or cheap_for_route):
             continue
         name, country = place(db, dest, session)
@@ -132,14 +132,14 @@ def should_post(db: Database, f: Find, now: datetime, repeat_days: int = 14) -> 
 def post(cfg: dict, f: Find, now: datetime) -> str:
     o = f.offer
     lines = [f"🎯{public.flag(f.country)} <b>{html.escape(f.name)} za {o.price:.0f} zł</b> w obie strony",
-             f"📅 {o.depart:%d.%m}–{o.ret:%d.%m}.{o.ret:%Y} ({o.stay_days} dni) · z {html.escape(name_from(cfg, o.origin))}"]
+             f"📅 {o.depart:%d.%m}-{o.ret:%d.%m}.{o.ret:%Y} ({o.stay_days} dni) · z {html.escape(name_from(cfg, o.origin))}"]
     trip = " · ".join(x for x in [public._stops(o), f"ok. {f.distance:,} km".replace(",", " ") if f.distance else ""] if x)
     if trip:
         lines.append(f"✈️ {trip}")
     if f.usual:
-        lines.append(f"📉 zwykle ~{f.usual:.0f} zł — taniej o {1 - o.price / f.usual:.0%}")
+        lines.append(f"📉 zwykle ~{f.usual:.0f} zł - taniej o {1 - o.price / f.usual:.0%}")
     h = age_hours(o, now)
-    lines.append(f"🕒 cena {age_text(h)} — tanie bilety szybko znikają; bagaż sprawdź przy zakupie")
+    lines.append(f"🕒 cena {age_text(h)} - tanie bilety szybko znikają; bagaż sprawdź przy zakupie")
     lines += ["", public.buy(o)]
     foot = public.footer(cfg)
     return "\n".join(lines + ([foot] if foot else []))
@@ -154,7 +154,7 @@ def run_discover(cfg: dict, db: Database, client, channel, now: datetime) -> int
     for origin in dc.get("origins", cfg["origins"]["main"] + cfg["origins"].get("secondary", [])):
         try:
             items += client.latest_anywhere(origin)
-        except Exception as exc:  # noqa: BLE001 — odkrycia to dodatek, nie psują skanu
+        except Exception as exc:  # noqa: BLE001 - odkrycia to dodatek, nie psują skanu
             log.warning("Odkrycia z %s: %s", origin, exc)
     finds = find(cfg, db, items, now)
     log.info("Odkrycia: %d ofert, %d okazji", len(items), len(finds))
@@ -171,6 +171,7 @@ def run_discover(cfg: dict, db: Database, client, channel, now: datetime) -> int
             continue
         if channel.send(post(cfg, f, now)):
             db.record_alert(f"discover|{f.offer.destination}", "discover", f.offer.price, now)
+            social.enqueue(cfg, db, social.find_payload(cfg, f), now)
             sent += 1
     if sent:
         db.set(f"discover_posts:{day}", str(done + sent))

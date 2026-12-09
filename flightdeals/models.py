@@ -69,7 +69,7 @@ def age_hours(o: Offer, now: datetime) -> float | None:
 
 
 def age_text(hours: float | None) -> str:
-    """'sprzed 5 h', 'sprzed 3 dni' — do pokazania przy cenie."""
+    """'sprzed 5 h', 'sprzed 3 dni' - do pokazania przy cenie."""
     if hours is None:
         return "wiek ceny nieznany"
     if hours < 1:

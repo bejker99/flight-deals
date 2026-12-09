@@ -38,10 +38,10 @@ const PL_DAYS = ["nd", "pon", "wt", "śr", "czw", "pt", "sob"];
 export const HELP = [
   "🔎 <b>Wyszukiwarka w Telegramie</b>",
   "Napisz np.:",
-  "• <code>/szukaj Tokio marzec</code> — najtańsze terminy w miesiącu (pobyt 7–14 dni)",
+  "• <code>/szukaj Tokio marzec</code> - najtańsze terminy w miesiącu (pobyt 7-14 dni)",
   "• <code>/szukaj Tokio marzec biznes 10-14 dni</code>",
-  "• <code>/szukaj Seul 8.03-22.03</code> — konkretne daty: Aviasales + Google na żywo (1 z limitu)",
-  "• <code>/szukaj z Krakowa do Bangkoku luty QR</code> — inne lotnisko wylotu, tylko Qatar",
+  "• <code>/szukaj Seul 8.03-22.03</code> - konkretne daty: Aviasales + Google na żywo (1 z limitu)",
+  "• <code>/szukaj z Krakowa do Bangkoku luty QR</code> - inne lotnisko wylotu, tylko Qatar",
   "",
   "Bez „z …” szukam z Warszawy. Wystarczy też sama wiadomość bez /szukaj.",
 ].join("\n");
@@ -65,11 +65,11 @@ export function parseCommand(text, today = new Date()) {
   if (!t || /^\/(start|pomoc|help)\b/i.test(t)) return { help: true };
   if (t.startsWith("/")) return { help: true };
   const q = { cabin: "economy", stay_min: 7, stay_max: 14, google: true };
-  let touched = false;  // czy wiadomość coś ustawia (do „a w kwietniu?” — dopowiedzenia do poprzedniego szukania)
+  let touched = false;  // czy wiadomość coś ustawia (do „a w kwietniu?” - dopowiedzenia do poprzedniego szukania)
   const take = (re, fn) => { t = t.replace(re, (...m) => { touched = true; fn(m); return " "; }); };
 
-  // konkretne daty: 8.03-22.03, 8.03.2027 – 22.03.2027
-  take(/(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\s*[-–—]\s*(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?/, m => {
+  // konkretne daty: 8.03-22.03, 8.03.2027 - 22.03.2027
+  take(/(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\s*[---]\s*(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?/, m => {
     const [d1, m1, y1, d2, m2, y2] = m.slice(1, 7).map(x => (x ? Number(x) : 0));
     const yo = resolveYear(m1, d1, today, y1);
     let yr = y2 ? resolveYear(m2, d2, today, y2) : yo;
@@ -79,7 +79,7 @@ export function parseCommand(text, today = new Date()) {
     q.ret = iso(new Date(Date.UTC(yr, m2 - 1, d2)));
   });
   // długość pobytu: 10-14 dni / 10 dni
-  take(/(\d{1,2})\s*[-–]\s*(\d{1,2})\s*(dni|dnia|d)\b/i, m => { q.stay_min = Number(m[1]); q.stay_max = Number(m[2]); q.stay_set = true; });
+  take(/(\d{1,2})\s*[--]\s*(\d{1,2})\s*(dni|dnia|d)\b/i, m => { q.stay_min = Number(m[1]); q.stay_max = Number(m[2]); q.stay_set = true; });
   take(/(\d{1,2})\s*(dni|dnia)\b/i, m => { q.stay_min = q.stay_max = Number(m[1]); q.stay_set = true; });
   // miesiąc liczbowo: 2027-03, 03.2027, 3/2027
   take(/\b(20\d\d)-(\d{1,2})\b/, m => { q.month = `${m[1]}-${String(m[2]).padStart(2, "0")}`; });
@@ -94,7 +94,7 @@ export function parseCommand(text, today = new Date()) {
   take(/\b(?:linia|linie|linią|przewoźnik)\s+([A-Za-z0-9]{2})\b/i, m => { q.airline = m[1].toUpperCase(); });
   take(/(?<![\p{L}\d])([A-Z][A-Z0-9]|[0-9][A-Z])(?![\p{L}\d])/u, m => { q.airline = q.airline || m[1]; });
 
-  // poprawka „Chin nie Chicago”, „do Chin, nie do Chicago” — wszystko po „nie” pomijamy
+  // poprawka „Chin nie Chicago”, „do Chin, nie do Chicago” - wszystko po „nie” pomijamy
   t = t.replace(/[,;]?\s+nie\s+.*$/i, " ");
   // miesiąc słownie (+ ewentualny rok)
   const words = t.split(/\s+/).filter(Boolean);
@@ -126,7 +126,7 @@ export function parseCommand(text, today = new Date()) {
   q.to_term = toWords.join(" ").trim();
   q.from_term = fromWords.join(" ").trim();
   if (!q.to_term) {
-    return { error: "Nie wiem, dokąd — napisz np. „/szukaj Tokio marzec”.", partial: touched ? q : null };
+    return { error: "Nie wiem, dokąd - napisz np. „/szukaj Tokio marzec”.", partial: touched ? q : null };
   }
   if (!q.mode) {
     q.mode = "flex";
@@ -141,7 +141,7 @@ export function parseCommand(text, today = new Date()) {
   return { query: q };
 }
 
-// odmiana: „Bangkoku” → „Bangkok”, „Krakowa” → „Krakow” — autouzupełnianie szuka po początku nazwy
+// odmiana: „Bangkoku” → „Bangkok”, „Krakowa” → „Krakow” - autouzupełnianie szuka po początku nazwy
 const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
 
 // kraje → główne miasta (Aviasales i Google znają miasta, nie kraje); dopasowanie po początku słowa: „Chin”, „Chinach”
@@ -196,7 +196,7 @@ export async function resolvePlace(term, placesFn) {
   for (const cand of termCandidates(term)) {
     const c = plain(cand);
     const { places = [] } = await placesFn(cand);
-    // tylko nazwy zaczynające się od wpisanego tekstu — „To” nie może dać Poznania
+    // tylko nazwy zaczynające się od wpisanego tekstu - „To” nie może dać Poznania
     const ok = places.filter(p => [p.name, p.city_name].some(n => plain(n).startsWith(c)) || p.code === cand.toUpperCase());
     const pick = ok.find(p => p.type === "city") || ok[0];
     if (pick) {
@@ -266,14 +266,14 @@ export function pageLink(site, q) {
 export function formatReply(q, r, site, now = Date.now()) {
   const biz = q.cabin === "business" ? " · biznes" : "";
   const when = q.mode === "dates"
-    ? `${dm(q.out)}–${dm(q.ret)}.${q.ret.slice(0, 4)} (${daysBetween(q.out, q.ret)} dni)`
-    : `${MONTH_NAME[Number(q.month.slice(5)) - 1]} ${q.month.slice(0, 4)} · pobyt ${q.stay_min === q.stay_max ? q.stay_min : `${q.stay_min}–${q.stay_max}`} dni`;
+    ? `${dm(q.out)}-${dm(q.ret)}.${q.ret.slice(0, 4)} (${daysBetween(q.out, q.ret)} dni)`
+    : `${MONTH_NAME[Number(q.month.slice(5)) - 1]} ${q.month.slice(0, 4)} · pobyt ${q.stay_min === q.stay_max ? q.stay_min : `${q.stay_min}-${q.stay_max}`} dni`;
   const dest = q.country ? `${q.country}` : q.to_name;
   const lines = [`🔎 <b>${esc(q.from_name)} → ${esc(dest)}</b>${biz} · ${esc(when)}${q.airline ? ` · linia ${esc(q.airline)}` : ""}`];
   if (q.country) lines.push(`<i>${esc(q.country)}: sprawdzam ${esc(q.cities.map(c => c.name).join(", "))}</i>`);
-  if (q.month_guessed) lines.push("<i>(bez miesiąca — biorę następny; dopisz np. „marzec”)</i>");
-  if (q.inherited) lines.push("<i>(termin i klasa jak w poprzednim szukaniu — dopisz miesiąc, żeby zmienić)</i>");
-  if (r.fallback_city) lines.push(`<i>Aviasales nie ma cen do żadnego z tych miast — Google dla: ${esc(r.fallback_city)}</i>`);
+  if (q.month_guessed) lines.push("<i>(bez miesiąca - biorę następny; dopisz np. „marzec”)</i>");
+  if (q.inherited) lines.push("<i>(termin i klasa jak w poprzednim szukaniu - dopisz miesiąc, żeby zmienić)</i>");
+  if (r.fallback_city) lines.push(`<i>Aviasales nie ma cen do żadnego z tych miast - Google dla: ${esc(r.fallback_city)}</i>`);
   if (r.error) { lines.push("⚠️ " + esc(r.error)); return lines.join("\n"); }
 
   const g = r.google;
@@ -283,13 +283,13 @@ export function formatReply(q, r, site, now = Date.now()) {
     else if (!(g.flights || []).length) lines.push("🔎 Google Flights: brak lotów dla tych dat");
     else {
       const lvl = { low: "cena NISKA ✅", typical: "cena typowa", high: "cena wysoka" }[g.insights?.level] || "";
-      const typ = g.insights?.typical ? `typowo ${zl(g.insights.typical[0])}–${zl(g.insights.typical[1])}` : "";
+      const typ = g.insights?.typical ? `typowo ${zl(g.insights.typical[0])}-${zl(g.insights.typical[1])}` : "";
       lines.push(`🔎 <b>Google Flights na żywo</b>${[lvl, typ].filter(Boolean).length ? " · " + esc([lvl, typ].filter(Boolean).join(" · ")) : ""}`);
-      if (g.airline_missing) lines.push(`⚠️ Google nie ma w te daty lotów ${esc(q.airline)} — najtańsze z innymi liniami:`);
+      if (g.airline_missing) lines.push(`⚠️ Google nie ma w te daty lotów ${esc(q.airline)} - najtańsze z innymi liniami:`);
       for (const f of g.flights.slice(0, 3)) {
         const lay = (f.layovers || []).map(l => l.id).join(", ");
         const long = (f.layovers || []).some(l => l.duration >= 8 * 60) ? " ⚠️ długa przesiadka" : "";
-        lines.push(`• <b>${zl(f.price)}</b> — ${esc((f.airlines || []).join(", "))} · ${dur(f.total)} tam` +
+        lines.push(`• <b>${zl(f.price)}</b> - ${esc((f.airlines || []).join(", "))} · ${dur(f.total)} tam` +
                    `${lay ? ` · przez ${esc(lay)}` : " · bez przesiadek"}${long}`);
       }
       if (g.url) lines.push(`<a href="${esc(g.url)}">Otwórz w Google Flights</a> (zakładka „Najtaniej” pokazuje czasem więcej)`);
@@ -303,17 +303,17 @@ export function formatReply(q, r, site, now = Date.now()) {
     else if (!(c.days || []).length) lines.push("📅 Kalendarz Google: brak lotów w tym miesiącu");
     else {
       const min = c.cheapest[0].price;
-      lines.push(`📅 <b>Google — najtańsze dni wylotu</b>${c.from ? ` ${esc(c.from)} → ${esc(c.to)}` : ""} (ceny na żywo dla pobytu ${c.stay} dni; najtaniej ${zl(min)})`);
+      lines.push(`📅 <b>Google - najtańsze dni wylotu</b>${c.from ? ` ${esc(c.from)} → ${esc(c.to)}` : ""} (ceny na żywo dla pobytu ${c.stay} dni; najtaniej ${zl(min)})`);
       for (const d of c.cheapest.slice(0, 5)) {
         const day = new Date(d.out + "T12:00:00Z");
-        lines.push(`• <b>${zl(d.price)}</b> — ${PL_DAYS[day.getUTCDay()]} ${dm(d.out)}–${dm(d.ret)}${d.low ? " ✅ niska" : ""}`);
+        lines.push(`• <b>${zl(d.price)}</b> - ${PL_DAYS[day.getUTCDay()]} ${dm(d.out)}-${dm(d.ret)}${d.low ? " ✅ niska" : ""}`);
       }
       if (c.url) lines.push(`<a href="${esc(c.url)}">Kalendarz w Google Flights</a> · szczegóły lotu: napisz np. „${esc(q.to_name)} ${dm(c.cheapest[0].out)}-${dm(c.cheapest[0].ret)}”`);
     }
   }
 
   const a = r.aviasales || { offers: [] };
-  lines.push("", `💰 <b>Aviasales</b> — ceny z wyszukiwań z ostatnich dni`);
+  lines.push("", `💰 <b>Aviasales</b> - ceny z wyszukiwań z ostatnich dni`);
   for (const n of [a.note, a.error, ...(a.notes || [])].filter(Boolean)) lines.push("ℹ️ " + esc(n));
   if (!a.offers || !a.offers.length) lines.push("brak zapamiętanych cen dla tych warunków");
   for (const o of (a.offers || []).slice(0, 5)) {
@@ -322,10 +322,10 @@ export function formatReply(q, r, site, now = Date.now()) {
     const age = ageText(o.found_at, now);
     const old = o.found_at && (now - Date.parse(o.found_at)) / 36e5 > 72 ? " ⚠️" : "";
     const d = new Date(o.depart + "T12:00:00Z");
-    lines.push(`• <b>${zl(o.price)}</b> — ${PL_DAYS[d.getUTCDay()]} ${dm(o.depart)}–${dm(o.ret)} (${daysBetween(o.depart, o.ret)} dni)` +
-               `${who}${stops}${age ? ` · ${age}${old}` : ""} — <a href="${esc(aviaLink(o.city_code ? { ...q, to: o.city_code } : q, o, r.affiliate))}">kup</a>`);
+    lines.push(`• <b>${zl(o.price)}</b> - ${PL_DAYS[d.getUTCDay()]} ${dm(o.depart)}-${dm(o.ret)} (${daysBetween(o.depart, o.ret)} dni)` +
+               `${who}${stops}${age ? ` · ${age}${old}` : ""} - <a href="${esc(aviaLink(o.city_code ? { ...q, to: o.city_code } : q, o, r.affiliate))}">kup</a>`);
   }
-  lines.push("", `<a href="${esc(pageLink(site, q))}">Otwórz w wyszukiwarce</a> — tam sprawdzisz termin w Google jednym kliknięciem`);
+  lines.push("", `<a href="${esc(pageLink(site, q))}">Otwórz w wyszukiwarce</a> - tam sprawdzisz termin w Google jednym kliknięciem`);
   if (r.budget && r.budget.available != null) lines.push(`<i>Google: ${r.budget.available} wyszukiwań do wykorzystania w tym miesiącu</i>`);
   return lines.join("\n");
 }
@@ -347,11 +347,11 @@ export async function buildQuery(text, deps, today = new Date(), last = null) {
   const parsed = parseCommand(text, today);
   if (parsed.error && parsed.partial && last) return { query: mergeFollowUp(last, parsed.partial), followup: true };
   if (parsed.error && last) {
-    return { error: `${parsed.error} Ostatnio: ${last.from_name} → ${last.to_name} — dopisz np. „${last.to_name} kwiecień” albo „a w kwietniu”.` };
+    return { error: `${parsed.error} Ostatnio: ${last.from_name} → ${last.to_name} - dopisz np. „${last.to_name} kwiecień” albo „a w kwietniu”.` };
   }
   if (parsed.help || parsed.error) return parsed;
   const q = parsed.query;
-  if (last && q.mode === "flex" && q.month_guessed) {  // „a do Chin?” — miesiąc/daty jak w poprzednim szukaniu
+  if (last && q.mode === "flex" && q.month_guessed) {  // „a do Chin?” - miesiąc/daty jak w poprzednim szukaniu
     if (last.mode === "dates") { q.mode = "dates"; q.out = last.out; q.ret = last.ret; delete q.month; }
     else q.month = last.month;
     delete q.month_guessed;
@@ -367,13 +367,13 @@ export async function buildQuery(text, deps, today = new Date(), last = null) {
     q.cities = country.cities;
   } else to = await resolvePlace(q.to_term, deps.places);
   if (to && to.weak) {
-    if (last && q.touched) {  // „Ale w lutym” — to zmiana poprzedniego szukania, nie nowe miejsce
+    if (last && q.touched) {  // „Ale w lutym” - to zmiana poprzedniego szukania, nie nowe miejsce
       return { query: mergeFollowUp(last, q), followup: true };
     }
     const where = to.country ? ` (${to.country})` : "";
-    return { error: `Nie jestem pewien, o co chodzi w „${q.to_term}” — o ${to.name}${where}? Napisz pełną nazwę miasta albo kraju.` };
+    return { error: `Nie jestem pewien, o co chodzi w „${q.to_term}” - o ${to.name}${where}? Napisz pełną nazwę miasta albo kraju.` };
   }
-  if (!to) return { error: `Nie znam miejsca „${q.to_term}” — spróbuj nazwy miasta, kraju albo kodu lotniska (np. TYO, HND).` };
+  if (!to) return { error: `Nie znam miejsca „${q.to_term}” - spróbuj nazwy miasta, kraju albo kodu lotniska (np. TYO, HND).` };
   const from = q.from_term ? await resolvePlace(q.from_term, deps.places)
     : { code: "WAW", name: "Warszawa", type: "city", city_code: "WAW", airports: "WAW,WMI" };
   if (!from) return { error: `Nie znam miejsca wylotu „${q.from_term}”.` };

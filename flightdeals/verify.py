@@ -4,7 +4,7 @@ Daje to, czego nie ma w danych z cache: aktualną cenę, wszystkie linie na tras
 przesiadki (i czy nocna), ocenę Google (cena niska/typowa/wysoka + typowy przedział).
 
 Ceny są zawsze za lot w obie strony. Google zwraca szczegóły lotu TAM w pierwszym zapytaniu, a szczegóły
-POWROTU (dla wybranego lotu tam) w drugim — dlatego jedno sprawdzenie = 2 zapytania SerpApi.
+POWROTU (dla wybranego lotu tam) w drugim - dlatego jedno sprawdzenie = 2 zapytania SerpApi.
 """
 from __future__ import annotations
 
@@ -194,7 +194,7 @@ class Verifier:
         if hit:
             return hit
         if not self._budget_ok(now):
-            log.info("Limit zapytań do Google Flights wyczerpany — pomijam %s", offer.key)
+            log.info("Limit zapytań do Google Flights wyczerpany - pomijam %s", offer.key)
             self.over_budget = True
             return None
         params = {
@@ -209,7 +209,7 @@ class Verifier:
             "currency": "PLN",
             "hl": "en",
             "gl": "pl",
-            "sort_by": 2,          # jak zakładka „Najtaniej” — domyślne „Najlepsze” pomija część tanich lotów
+            "sort_by": 2,          # jak zakładka „Najtaniej” - domyślne „Najlepsze” pomija część tanich lotów
             "deep_search": "true", # pełne wyniki jak w przeglądarce (ten sam koszt, wolniej)
             "api_key": self.key,
         }
@@ -225,7 +225,7 @@ class Verifier:
         except Exception as exc:  # noqa: BLE001
             log.warning("Google Flights (SerpApi) %s: %s", offer.key, exc)
             if "result" not in locals():
-                # nieudane zapytanie też zużywa limit SerpApi — zapisujemy je (bez danych), żeby limit się zgadzał
+                # nieudane zapytanie też zużywa limit SerpApi - zapisujemy je (bez danych), żeby limit się zgadzał
                 self.db.conn.execute(
                     "INSERT INTO verifications (ts, key, destination, cabin, data, calls) VALUES (?, ?, '', ?, '{}', ?)",
                     (now.isoformat(timespec="seconds"), "failed:" + offer.key, offer.cabin, calls))
@@ -275,12 +275,12 @@ def layover_text(layovers: list[Layover]) -> str:
 def summary_lines(v: Verification, cache_price: float) -> list[str]:
     """Linie do powiadomienia / dashboardu (bez HTML)."""
     if v.price is None:
-        return ["🔎 Google Flights: brak lotów dla tych dat — oferta mogła zniknąć"]
-    if v.airline_seen is False:  # szczegóły dotyczyłyby innych linii — nie pokazujemy ich jako „tego” lotu
-        return [f"🔎 Google Flights nie pokazuje lotów {airline_name(v.airline)} w te daty — nie potwierdzi tej ceny "
+        return ["🔎 Google Flights: brak lotów dla tych dat - oferta mogła zniknąć"]
+    if v.airline_seen is False:  # szczegóły dotyczyłyby innych linii - nie pokazujemy ich jako „tego” lotu
+        return [f"🔎 Google Flights nie pokazuje lotów {airline_name(v.airline)} w te daty - nie potwierdzi tej ceny "
                 f"(z innymi liniami najtaniej {v.price:.0f} zł)"]
     if cache_price and v.price >= cache_price * (1 + BLIND_GAP):
-        return [f"🔎 Google Flights: najtaniej {v.price:.0f} zł (drożej o {v.price - cache_price:.0f} zł) — "
+        return [f"🔎 Google Flights: najtaniej {v.price:.0f} zł (drożej o {v.price - cache_price:.0f} zł) - "
                 "to inny lot niż w ofercie; szczegóły w linku"]
     diff = v.price - cache_price
     if abs(diff) < 0.03 * cache_price:
@@ -292,7 +292,7 @@ def summary_lines(v: Verification, cache_price: float) -> list[str]:
     lines = [f"🔎 Google Flights: {price_txt}"]
     lvl = LEVEL_PL.get(v.price_level, "")
     if v.typical_low and v.typical_high:
-        lvl = (lvl + " · " if lvl else "") + f"typowo {v.typical_low:.0f}–{v.typical_high:.0f} zł"
+        lvl = (lvl + " · " if lvl else "") + f"typowo {v.typical_low:.0f}-{v.typical_high:.0f} zł"
     if lvl:
         lines.append(lvl)
     lines.append(f"🛫 Tam: {', '.join(v.airlines) or '?'} · {_h(v.total_minutes)} w podróży · {layover_text(v.layovers)}")
@@ -300,7 +300,7 @@ def summary_lines(v: Verification, cache_price: float) -> list[str]:
         lines.append(f"🛬 Powrót: {', '.join(v.ret_airlines) or '?'} · {_h(v.ret_total_minutes)} w podróży · "
                      f"{layover_text(v.ret_layovers)}")
     else:
-        lines.append("🛬 Powrót: szczegółów nie udało się pobrać — sprawdź w linku")
+        lines.append("🛬 Powrót: szczegółów nie udało się pobrać - sprawdź w linku")
     if v.notes:
         lines.append("ℹ️ " + "; ".join(v.notes))
     return lines

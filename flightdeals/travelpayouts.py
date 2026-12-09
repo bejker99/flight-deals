@@ -3,7 +3,7 @@
 Ekonomiczna: /aviasales/v3/prices_for_dates
 Biznes:      /aviasales/v3/get_latest_prices z trip_class=1 (prices_for_dates nie obsługuje klasy)
 
-API zwraca ceny z ostatnich dni, więc nie są to ceny "na żywo" — dlatego okazje
+API zwraca ceny z ostatnich dni, więc nie są to ceny "na żywo" - dlatego okazje
 warto potwierdzić (linki do Kiwi/Skyscanner/Google w powiadomieniu).
 """
 from __future__ import annotations
@@ -61,7 +61,7 @@ class TravelpayoutsClient:
                 time.sleep(2 ** attempt)
                 continue
             if resp.status_code in (401, 403):
-                raise TravelpayoutsError(f"{path}: HTTP {resp.status_code} — sprawdź token")
+                raise TravelpayoutsError(f"{path}: HTTP {resp.status_code} - sprawdź token")
             if resp.status_code == 429 or resp.status_code >= 500:
                 if attempt == self.max_retries:
                     raise TravelpayoutsError(f"{path}: HTTP {resp.status_code}")
@@ -100,7 +100,7 @@ class TravelpayoutsClient:
         return parse_v3(payload, origin, destination, group, found)
 
     def _economy_found_at(self, origin: str, destination: str) -> dict:
-        """prices_for_dates nie podaje, kiedy cenę znaleziono — get_latest_prices zwraca te same oferty z found_at.
+        """prices_for_dates nie podaje, kiedy cenę znaleziono - get_latest_prices zwraca te same oferty z found_at.
         Błąd tu nie psuje skanu: wtedy po prostu nie znamy wieku cen."""
         try:
             payload = self._get(

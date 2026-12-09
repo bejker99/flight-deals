@@ -7,7 +7,7 @@ from .airlines import FULL_BAG_LONGHAUL, LOWCOST, airline_name
 from .models import Deal, Offer
 from .route import parse_route, total_minutes
 
-# Europejskie tanie linie — jeśli to "przewoźnik" lotu do Azji, to jest tylko pierwszy odcinek
+# Europejskie tanie linie - jeśli to "przewoźnik" lotu do Azji, to jest tylko pierwszy odcinek
 # biletów łączonych (przesiadka na własną rękę).
 EU_LOWCOST = {"FR", "RK", "RR", "AL", "W6", "W4", "W9", "U2", "EC", "DS", "VY", "V7", "HV", "TO", "LS",
               "EW", "DY", "D8"}
@@ -24,9 +24,9 @@ def thresholds(cfg: dict, group: str, destination: str, cabin: str) -> dict:
 def baggage_status(cfg: dict, offer: Offer) -> str:
     """Czy bagaż rejestrowany jest prawdopodobnie w cenie najtańszej taryfy.
 
-    "included" — biznes albo linia, która na trasach dalekich ma bagaż w ekonomicznej,
-    "lowcost"  — tania linia (tylko mały bagaż pod siedzenie),
-    "light"    — pozostałe (najtańsza taryfa Light/Basic zwykle bez bagażu rejestrowanego).
+    "included" - biznes albo linia, która na trasach dalekich ma bagaż w ekonomicznej,
+    "lowcost"  - tania linia (tylko mały bagaż pod siedzenie),
+    "light"    - pozostałe (najtańsza taryfa Light/Basic zwykle bez bagażu rejestrowanego).
     """
     if offer.cabin == "business":
         return "included"
@@ -45,7 +45,7 @@ def is_combo(cfg: dict, offer: Offer) -> bool:
 
 
 def airport_change(offer: Offer) -> str:
-    """Zmiana lotniska po drodze (np. „MXP→BGY”) — najbardziej ryzykowny rodzaj biletów łączonych; "" gdy brak."""
+    """Zmiana lotniska po drodze (np. „MXP→BGY”) - najbardziej ryzykowny rodzaj biletów łączonych; "" gdy brak."""
     r = parse_route(offer)
     if not r:
         return ""
@@ -72,19 +72,19 @@ def baggage_text(cfg: dict, offer: Offer) -> str:
     extra = bag_cost(cfg, offer)
     name = airline_name(offer.airline)
     if offer.cabin == "business":
-        return "biznes: zwykle 2 bagaże rejestrowane (2×23–32 kg) + podręczny"
+        return "biznes: zwykle 2 bagaże rejestrowane (2×23-32 kg) + podręczny"
     if cfg["groups"][offer.group].get("carry_on_only"):
         if status == "lowcost":
             return f"{name or 'tania linia'}: w cenie plecak pod siedzenie (ok. 40×30×20 cm)"
-        return "w cenie podręczny 7–8 kg (plecak się zmieści)"
+        return "w cenie podręczny 7-8 kg (plecak się zmieści)"
     if status == "included":
-        return f"walizka w cenie: zwykle 1 × 23 kg + podręczny 7–8 kg (tak ma {name})" if name else \
-            "walizka w cenie: zwykle 1 × 23 kg + podręczny 7–8 kg"
+        return f"walizka w cenie: zwykle 1 × 23 kg + podręczny 7-8 kg (tak ma {name})" if name else \
+            "walizka w cenie: zwykle 1 × 23 kg + podręczny 7-8 kg"
     if status == "lowcost":
         return (f"{name or 'tania linia'}: w cenie tylko mały bagaż pod siedzenie (ok. 40×30×20 cm); "
                 f"walizka rejestrowana dodatkowo, zwykle ~{extra:.0f} zł w obie strony")
     who = f"u {name} " if name else ""
-    return (f"najtańsza taryfa {who}zwykle bez bagażu rejestrowanego (tylko podręczny 7–8 kg); "
+    return (f"najtańsza taryfa {who}zwykle bez bagażu rejestrowanego (tylko podręczny 7-8 kg); "
             f"walizka dodatkowo, zwykle ~{extra:.0f} zł w obie strony")
 
 
@@ -96,7 +96,7 @@ def bag_cost(cfg: dict, offer: Offer) -> float:
 
 def effective_price(cfg: dict, offer: Offer) -> float:
     """Cena do porównań z progami = sam bilet. Brak walizki i wylot spoza Warszawy pokazujemy
-    tylko jako informację — nic nie doliczamy."""
+    tylko jako informację - nic nie doliczamy."""
     return float(offer.price)
 
 
@@ -106,18 +106,18 @@ def from_elsewhere(cfg: dict, offer: Offer) -> bool:
 
 
 def no_checked_bag(cfg: dict, offer: Offer) -> bool:
-    """Taryfa prawdopodobnie bez walizki rejestrowanej — i to ma znaczenie (nie dotyczy lotów z plecakiem)."""
+    """Taryfa prawdopodobnie bez walizki rejestrowanej - i to ma znaczenie (nie dotyczy lotów z plecakiem)."""
     return (offer.cabin != "business" and not cfg["groups"][offer.group].get("carry_on_only")
             and baggage_status(cfg, offer) != "included")
 
 
 def leg_minutes(offer: Offer) -> list[int]:
-    """Czas podróży tam i z powrotem: całkowity (z przesiadkami) z linku; bez linku — sam czas lotu."""
+    """Czas podróży tam i z powrotem: całkowity (z przesiadkami) z linku; bez linku - sam czas lotu."""
     return [t or a for t, a in zip(total_minutes(offer), (offer.duration_to, offer.duration_back)) if t or a]
 
 
 def too_long_for_steal(cfg: dict, offer: Offer) -> bool:
-    """Podróż w którąś stronę dłuższa niż `steal_max_travel_hours` — taka oferta nie jest STEAL."""
+    """Podróż w którąś stronę dłuższa niż `steal_max_travel_hours` - taka oferta nie jest STEAL."""
     h = cfg["groups"][offer.group].get("steal_max_travel_hours")
     return bool(h) and any(m > h * 60 for m in leg_minutes(offer))
 
@@ -136,7 +136,7 @@ def is_valid(cfg: dict, offer: Offer, today: date) -> bool:
 
 
 def typical_price(cfg: dict, db, dest: str, cabin: str, today: date) -> float | None:
-    """Typowa cena do bezpiecznika progów — dopiero gdy jest >= `typical_min_days` dni historii."""
+    """Typowa cena do bezpiecznika progów - dopiero gdy jest >= `typical_min_days` dni historii."""
     hist = cfg["history"]
     if not hist.get("typical_min_drop"):
         return None
@@ -144,7 +144,7 @@ def typical_price(cfg: dict, db, dest: str, cabin: str, today: date) -> float | 
 
 
 def usual_price(cfg: dict, eff: float, typical: float | None) -> bool:
-    """Cena niewiele niższa od typowej (gdy znamy już typową z >= 14 dni) — próg kwotowy wtedy nie wystarcza."""
+    """Cena niewiele niższa od typowej (gdy znamy już typową z >= 14 dni) - próg kwotowy wtedy nie wystarcza."""
     min_drop = cfg["history"].get("typical_min_drop")
     return bool(typical and min_drop) and eff > typical * (1 - min_drop)
 
@@ -167,16 +167,16 @@ def _classify(cfg, group, destination, cabin, eff, baseline, typical):
 
 def classify(cfg: dict, group: str, destination: str, cabin: str, eff: float, baseline: float | None,
              typical: float | None = None, long_trip: bool = False, risky: str = "") -> tuple[str | None, str]:
-    """Poziom okazji. `typical` — typowa cena z >= 14 dni (bezpiecznik progów), `long_trip` — podróż
-    dłuższa niż `steal_max_travel_hours` w którąś stronę, `risky` — zmiana lotniska po drodze (w obu
+    """Poziom okazji. `typical` - typowa cena z >= 14 dni (bezpiecznik progów), `long_trip` - podróż
+    dłuższa niż `steal_max_travel_hours` w którąś stronę, `risky` - zmiana lotniska po drodze (w obu
     przypadkach najwyżej WARTE UWAGI)."""
     level, reason = _classify(cfg, group, destination, cabin, eff, baseline, typical)
     if level == "steal" and long_trip:
         h = cfg["groups"][group].get("steal_max_travel_hours")
-        return "good", f"{reason} — ale podróż w jedną stronę trwa ponad {h} h, więc nie STEAL"
+        return "good", f"{reason} - ale podróż w jedną stronę trwa ponad {h} h, więc nie STEAL"
     if level == "steal" and risky:
         where = f" ({risky})" if risky != "po drodze" else ""
-        return "good", f"{reason} — ale to bilety łączone ze zmianą lotniska{where}, więc nie STEAL"
+        return "good", f"{reason} - ale to bilety łączone ze zmianą lotniska{where}, więc nie STEAL"
     return level, reason
 
 
@@ -185,7 +185,7 @@ def find_deal(cfg: dict, group: str, destination: str, cabin: str, offers: list[
     """Z listy (już przefiltrowanych) ofert dla kierunku + klasy wybierz najlepszą okazję:
     najtańszą z najwyższym poziomem (STEAL do 24 h podróży wygrywa z tańszą, ale dłuższą podróżą)."""
     ranked = sorted(offers, key=lambda o: (effective_price(cfg, o), o.depart))
-    rated = []  # (oferta, poziom, powód) — od najtańszej, aż do pierwszej, która nie jest okazją
+    rated = []  # (oferta, poziom, powód) - od najtańszej, aż do pierwszej, która nie jest okazją
     for o in ranked:
         level, reason = classify(cfg, group, destination, cabin, effective_price(cfg, o), baseline,
                                  typical, too_long_for_steal(cfg, o), steal_blocker(cfg, o))
@@ -202,7 +202,7 @@ def find_deal(cfg: dict, group: str, destination: str, cabin: str, offers: list[
     for o, _, _ in rated:
         if len(alts) >= n_alts:
             break
-        # inne terminy — pomijamy prawie identyczne daty
+        # inne terminy - pomijamy prawie identyczne daty
         if o is not best and all(abs((o.depart - x.depart).days) >= 3 for x in [best, *alts]):
             alts.append(o)
     home_alt = (next((o for o in ranked if not from_elsewhere(cfg, o)), None)

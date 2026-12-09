@@ -8,7 +8,7 @@ on:
       mode:
         description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa, sms-przyklad = SMS jak przy prawdziwej okazji"
         type: choice
-        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe]
+        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe, ig-check]
         default: run
 
 permissions:
@@ -62,7 +62,20 @@ jobs:
           SMSAPI_TOKEN: ${{ secrets.SMSAPI_TOKEN }}
           SMS_TO: ${{ secrets.SMS_TO }}
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
         run: python -m flightdeals "${{ inputs.mode || 'run' }}"
+
+      # Karty na Instagram: przeglądarka instaluje się tylko, gdy w kolejce są nowe okazje.
+      - name: Karty na Instagram
+        if: always() && steps.load.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 6
+        run: |
+          if python -m flightdeals social-pending; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq fonts-inter fonts-noto-color-emoji > /dev/null
+            pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
+            python -m flightdeals social-render
+          fi
 
       - name: Zapisz dane
         if: always() && steps.load.outcome == 'success'
@@ -94,6 +107,7 @@ jobs:
         run: |
           mkdir -p site
           if [ -f data/index.html ]; then cp data/*.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+          if [ -d data/ig ]; then mkdir -p site/ig && cp data/ig/* site/ig/; fi   # karty na Instagram + podgląd
           cp web/* site/ 2>/dev/null || true   # ikony, manifest i service worker (aplikacja na telefon)
 
       - uses: actions/upload-pages-artifact@v4

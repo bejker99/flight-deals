@@ -26,7 +26,7 @@ CABIN_PL = {"economy": "ekonomiczna", "business": "biznes"}
 class Telegram:
     """Wysyła wiadomości do Twojego czatu z botem.
 
-    Jeśli nie podasz TELEGRAM_CHAT_ID, wystarczy napisać cokolwiek do bota —
+    Jeśli nie podasz TELEGRAM_CHAT_ID, wystarczy napisać cokolwiek do bota -
     przy najbliższym uruchomieniu odczytamy ID czatu i zapamiętamy je w bazie.
     """
 
@@ -60,7 +60,7 @@ class Telegram:
             params["disable_notification"] = True
         try:
             self._api("sendMessage", **params)
-        except RuntimeError as exc:  # 429 Too Many Requests — Telegram mówi, ile odczekać
+        except RuntimeError as exc:  # 429 Too Many Requests - Telegram mówi, ile odczekać
             wait = getattr(exc, "retry_after", None)
             if not wait or wait > 60:
                 raise
@@ -91,7 +91,7 @@ class Telegram:
             bot = "@" + self._api("getMe")["result"]["username"]
         except Exception:  # noqa: BLE001
             bot = "swojego bota"
-        log.warning("Brak wiadomości do bota — otwórz %s (https://t.me/%s) i napisz /start.",
+        log.warning("Brak wiadomości do bota - otwórz %s (https://t.me/%s) i napisz /start.",
                     bot, bot.lstrip("@"))
         return None
 
@@ -102,7 +102,7 @@ class Telegram:
             return False
         for i, chunk in enumerate(_chunks(text, 3900, visible_len)):
             if i:
-                time.sleep(self.pause)  # bez serii wiadomości naraz — Telegram ogranicza tempo
+                time.sleep(self.pause)  # bez serii wiadomości naraz - Telegram ogranicza tempo
             try:
                 self._send_chunk(chunk, silent)
             except Exception as exc:  # noqa: BLE001
@@ -113,7 +113,7 @@ class Telegram:
 
 
 class SmsApi:
-    """SMSAPI.pl — https://www.smsapi.pl (token OAuth z panelu)."""
+    """SMSAPI.pl - https://www.smsapi.pl (token OAuth z panelu)."""
 
     def __init__(self, token: str | None, to: str | None, session: requests.Session | None = None):
         self.token = token
@@ -147,8 +147,8 @@ def visible_len(text: str) -> int:
 
 
 def _chunks(text: str, size: int, measure=len) -> list[str]:
-    """Dzieli długą wiadomość: najpierw na granicach bloków (pusta linia — np. między ofertami),
-    a dopiero blok dłuższy niż limit — na granicach linii."""
+    """Dzieli długą wiadomość: najpierw na granicach bloków (pusta linia - np. między ofertami),
+    a dopiero blok dłuższy niż limit - na granicach linii."""
     parts, cur = [], ""
     for block in text.split("\n\n"):
         pieces = [block] if measure(block) <= size else _split_lines(block, size, measure)
@@ -228,11 +228,11 @@ def carrier_text(cfg: dict, o: Offer, verification=None) -> str:
         if airlines:
             return " + ".join(airlines) + " (wg Google Flights)"
         seller = f" (sprzedaje {o.seller})" if o.seller else ""
-        return f"linia nieznana{seller} — sprawdź w Google Flights"
+        return f"linia nieznana{seller} - sprawdź w Google Flights"
     name = airline_name(o.airline)
     label = f"{name} ({o.airline})" if name and name != o.airline else o.airline
     if is_combo(cfg, o):
-        return f"{label} na 1. odcinku — prawdopodobnie bilety łączone (przesiadka i bagaż na własną rękę)"
+        return f"{label} na 1. odcinku - prawdopodobnie bilety łączone (przesiadka i bagaż na własną rękę)"
     return label
 
 
@@ -243,12 +243,12 @@ def _transfers(o: Offer) -> str:
 
 
 def _bag_line(cfg: dict, o: Offer) -> str:
-    head = "<b>Bez walizki rejestrowanej</b> — " if no_checked_bag(cfg, o) else ""
+    head = "<b>Bez walizki rejestrowanej</b> - " if no_checked_bag(cfg, o) else ""
     return f"🧳 {head}{html.escape(baggage_text(cfg, o))}"
 
 
 def flags(cfg: dict, o: Offer) -> list[str]:
-    """Najważniejsze haczyki w kilku słowach — do pierwszej linii (widać ją na ekranie blokady)."""
+    """Najważniejsze haczyki w kilku słowach - do pierwszej linii (widać ją na ekranie blokady)."""
     out = []
     if no_checked_bag(cfg, o):
         out.append("bez walizki")
@@ -261,18 +261,18 @@ def flags(cfg: dict, o: Offer) -> list[str]:
 
 
 def combo_text(cfg: dict, o: Offer) -> str:
-    """Wyjaśnienie biletów łączonych (bez HTML) albo "" — co to znaczy w praktyce."""
+    """Wyjaśnienie biletów łączonych (bez HTML) albo "" - co to znaczy w praktyce."""
     if not is_self_transfer(cfg, o):
         return ""
     change = airport_change(o)
-    where = (f"; po drodze zmiana lotniska ({change}) — sam dojeżdżasz między lotniskami" if change and change != "po drodze"
-             else "; po drodze zmiana lotniska — sam dojeżdżasz między lotniskami" if change else "")
-    return ("🧩 Bilety łączone: każdy odcinek to osobny bilet — gdy pierwszy lot się spóźni, następny przepada "
-            "bez zwrotu, bagaż odbierasz i nadajesz sam; na przesiadkę zaplanuj min. 3–4 h" + where)
+    where = (f"; po drodze zmiana lotniska ({change}) - sam dojeżdżasz między lotniskami" if change and change != "po drodze"
+             else "; po drodze zmiana lotniska - sam dojeżdżasz między lotniskami" if change else "")
+    return ("🧩 Bilety łączone: każdy odcinek to osobny bilet - gdy pierwszy lot się spóźni, następny przepada "
+            "bez zwrotu, bagaż odbierasz i nadajesz sam; na przesiadkę zaplanuj min. 3-4 h" + where)
 
 
 def via_home(cfg: dict, o: Offer) -> str | None:
-    """Lot z zagranicy z przesiadką w Polsce — kusi, żeby wsiąść dopiero tam, ale wtedy linia anuluje resztę biletu."""
+    """Lot z zagranicy z przesiadką w Polsce - kusi, żeby wsiąść dopiero tam, ale wtedy linia anuluje resztę biletu."""
     r = parse_route(o)
     if not r:
         return None
@@ -282,7 +282,7 @@ def via_home(cfg: dict, o: Offer) -> str | None:
 
 
 def headline(cfg: dict, deal: Deal) -> str:
-    """Pierwsza linia — widoczna na ekranie blokady: co, za ile, skąd, kiedy."""
+    """Pierwsza linia - widoczna na ekranie blokady: co, za ile, skąd, kiedy."""
     o = deal.offer
     icon = "🔥 <b>STEAL</b>" if deal.level == "steal" else "👀"
     biz = " biznes" if o.cabin == "business" else ""
@@ -290,7 +290,7 @@ def headline(cfg: dict, deal: Deal) -> str:
     fl = flags(cfg, o)
     extra = f" · ⚠️ {html.escape(', '.join(fl))}" if fl else ""
     return (f"{icon} <b>{html.escape(name(cfg, o.destination))}{biz} {o.price:.0f} zł</b>{frm} · "
-            f"{o.depart:%d.%m}–{o.ret:%d.%m}{extra}")
+            f"{o.depart:%d.%m}-{o.ret:%d.%m}{extra}")
 
 
 def price_diff(alt: float, best: float) -> str:
@@ -300,15 +300,15 @@ def price_diff(alt: float, best: float) -> str:
 
 def _alt_text(cfg: dict, label: str, alt: Offer, best: Offer) -> str:
     frm = f", z {html.escape(alt.origin_airport)}" if from_elsewhere(cfg, alt) else ""
-    return (f"{label}: <b>{alt.price:.0f} zł</b> ({price_diff(alt.price, best.price)}) — "
-            f"{html.escape(carrier_text(cfg, alt))}, {alt.depart:%d.%m}–{alt.ret:%d.%m}{frm}")
+    return (f"{label}: <b>{alt.price:.0f} zł</b> ({price_diff(alt.price, best.price)}) - "
+            f"{html.escape(carrier_text(cfg, alt))}, {alt.depart:%d.%m}-{alt.ret:%d.%m}{frm}")
 
 
 def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
     o = deal.offer
     lines = [
         ("🌍 " if cfg.get("_abroad") else "") + headline(cfg, deal),
-        f"📅 {day(o.depart)} – {day(o.ret)}.{o.ret:%Y} ({o.stay_days} dni) · bilet w obie strony, "
+        f"📅 {day(o.depart)} - {day(o.ret)}.{o.ret:%Y} ({o.stay_days} dni) · bilet w obie strony, "
         f"{html.escape(o.origin_airport)} → {html.escape(o.destination_airport)}",
         f"✈️ {html.escape(carrier_text(cfg, o, deal.verification))}",
     ]
@@ -326,12 +326,12 @@ def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
         label = "   " + (", ".join(parts[:-1]) + " i " + parts[-1] if len(parts) > 1 else parts[0]) + " najtaniej"
         lines.append(_alt_text(cfg, label, deal.bag_alt, o))
     if from_elsewhere(cfg, o):
-        where = "za granicą — dojazd po Twojej stronie" if cfg.get("_abroad") else "nie z Warszawy"
+        where = "za granicą - dojazd po Twojej stronie" if cfg.get("_abroad") else "nie z Warszawy"
         lines.append(f"📍 <b>Wylot z {html.escape(name_from(cfg, o.origin))}</b> ({where})")
         if deal.home_alt is not None and not same_alt:
             lines.append(_alt_text(cfg, "   z Warszawy najtaniej", deal.home_alt, o))
     if cfg.get("_abroad") and via_home(cfg, o):
-        lines.append(f"⚠️ przesiadka w Polsce ({html.escape(via_home(cfg, o))}) — nie da się wsiąść dopiero tam: "
+        lines.append(f"⚠️ przesiadka w Polsce ({html.escape(via_home(cfg, o))}) - nie da się wsiąść dopiero tam: "
                      "pominięcie pierwszego odcinka anuluje resztę biletu")
     pl = cfg.get("_compare", {}).get((o.destination, o.cabin))
     if pl is not None:
@@ -347,7 +347,7 @@ def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
         lines += [html.escape(x) for x in summary_lines(v, o.price)[1:]]  # linie, godziny przesiadek, ocena ceny
     if deal.alternatives:
         alts = ", ".join(
-            f"{a.depart:%d.%m}–{a.ret:%d.%m} {a.price:.0f} zł"
+            f"{a.depart:%d.%m}-{a.ret:%d.%m} {a.price:.0f} zł"
             + ("" if a.origin_airport == o.origin_airport else f" ({a.origin_airport})")
             + (" ⚠️ ponad dobę" if any(m and m >= 24 * 60 for m in total_minutes(a)) else "")
             for a in deal.alternatives
@@ -383,21 +383,21 @@ def is_stale(o: Offer, now: datetime | None = None, stale_hours: float = STALE_H
 
 def price_lines(o: Offer, v, short: bool = False, now: datetime | None = None,
                 stale_hours: float = STALE_HOURS) -> list[str]:
-    """Ceny dla tych dat według źródeł (bez HTML). `v` — sprawdzenie w Google Flights dla tej oferty albo None."""
+    """Ceny dla tych dat według źródeł (bez HTML). `v` - sprawdzenie w Google Flights dla tej oferty albo None."""
     seller = f", sprzedawca {o.seller}" if o.seller else ""
     h = age_hours(o, now or datetime.now(timezone.utc))
     age = f"cena {age_text(h)}" if h is not None else "cena z wyszukiwań z ostatnich dni"
-    lines = [f"💰 Aviasales: {o.price:.0f} zł{seller} — {age}"
+    lines = [f"💰 Aviasales: {o.price:.0f} zł{seller} - {age}"
              + ("" if o.link else " (link otwiera wyszukiwanie tych dat)")]
     if h is not None and h > stale_hours and (v is None or v.price is None):
-        lines.append("⚠️ To stara cena — mogła już zniknąć. Sprawdź aktualną w linku.")
+        lines.append("⚠️ To stara cena - mogła już zniknąć. Sprawdź aktualną w linku.")
     if v is None:
         if not short:
             lines.append("🔎 Google Flights: nie sprawdzano (sprawdzam tylko 🔥 i codziennie Tokio)")
     elif v.price is None:
-        lines.append("🔎 Google Flights: brak lotów dla tych dat — oferta mogła zniknąć")
+        lines.append("🔎 Google Flights: brak lotów dla tych dat - oferta mogła zniknąć")
     elif getattr(v, "airline_seen", None) is False:
-        lines.append(f"🔎 Google Flights nie pokazuje lotów {airline_name(o.airline)} w te daty — nie potwierdzi tej ceny "
+        lines.append(f"🔎 Google Flights nie pokazuje lotów {airline_name(o.airline)} w te daty - nie potwierdzi tej ceny "
                      f"(Google przez API nie widzi wszystkich taryf; z innymi liniami najtaniej {v.price:.0f} zł)")
     else:
         d = v.price - o.price
@@ -407,14 +407,14 @@ def price_lines(o: Offer, v, short: bool = False, now: datetime | None = None,
         lines.append(f"🔎 Google Flights: {v.price:.0f} zł na żywo ({cmp}{when})")
         gap = google_gap(o, v)
         if gap is not None and gap >= GOOGLE_GAP:
-            lines.append(f"⚠️ Google pokazuje o {gap:.0%} więcej — cena {o.price:.0f} zł mogła już zniknąć albo Google "
+            lines.append(f"⚠️ Google pokazuje o {gap:.0%} więcej - cena {o.price:.0f} zł mogła już zniknąć albo Google "
                          "jej nie widzi (przez API nie pokazuje wszystkich taryf, np. linii chińskich). Sprawdź w Aviasales.")
     if not short:
-        lines.append("🔗 Kiwi, Skyscanner: cen nie pobieram — przyciski tylko wyszukują te daty")
+        lines.append("🔗 Kiwi, Skyscanner: cen nie pobieram - przyciski tylko wyszukują te daty")
     return lines
 
 
-FRESHNESS_NOTE = "ℹ️ Ceny z Aviasales mają do kilku dni (wiek przy cenie) — przed zakupem sprawdź w linku."
+FRESHNESS_NOTE = "ℹ️ Ceny z Aviasales mają do kilku dni (wiek przy cenie) - przed zakupem sprawdź w linku."
 
 
 def ascii_text(text: str) -> str:

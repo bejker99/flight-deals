@@ -3,7 +3,7 @@
 Link oferty z Travelpayouts (`...?t=...`) koduje cały bilet:
     <przewoźnik 2 zn.> [<wylot 10 cyfr><przylot 10 cyfr><czas 6 cyfr><lotniska po 3 litery>] x2 _<hash>
 Czasy wylotu/przylotu to lokalne godziny zapisane jak znacznik UNIX (bez strefy), a "czas" to
-CAŁKOWITY czas podróży w minutach — razem z przesiadkami. Lotniska to kolejne porty na trasie;
+CAŁKOWITY czas podróży w minutach - razem z przesiadkami. Lotniska to kolejne porty na trasie;
 jeśli jest ich więcej niż (przesiadki + 2), po drodze trzeba zmienić lotnisko (np. MXP → BGY).
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from .models import Offer
 _LEG = r"(\d{10})(\d{10})(\d{6})((?:[A-Z]{3})+)"
 _TOKEN = re.compile(r"^[A-Z0-9]{2}" + _LEG + _LEG + r"$")
 
-# lotniska w tym samym mieście — przejazd między nimi = "zmiana lotniska"
+# lotniska w tym samym mieście - przejazd między nimi = "zmiana lotniska"
 METRO = {
     "WAW": "Warszawa", "WMI": "Warszawa", "MXP": "Mediolan", "BGY": "Mediolan", "LIN": "Mediolan",
     "LHR": "Londyn", "LGW": "Londyn", "STN": "Londyn", "LTN": "Londyn", "LCY": "Londyn",
@@ -125,9 +125,9 @@ def warnings(route: Route) -> list[str]:
     for label, leg in (("tam", route.out), ("z powrotem", route.back)):
         if leg.airport_changes:
             pairs = ", ".join(f"{a}→{b}" for a, b in leg.airport_changes)
-            out.append(f"⚠️ {label}: zmiana lotniska po drodze ({pairs}) — przejazd na własną rękę")
+            out.append(f"⚠️ {label}: zmiana lotniska po drodze ({pairs}) - przejazd na własną rękę")
         elif leg.extra_airports:
-            out.append(f"⚠️ {label}: po drodze zmiana lotniska — przejazd na własną rękę")
+            out.append(f"⚠️ {label}: po drodze zmiana lotniska - przejazd na własną rękę")
         if leg.total_minutes >= 24 * 60:
             out.append(f"⚠️ {label}: ponad dobę w podróży ({fmt_minutes(leg.total_minutes)})")
     other = route.return_from_other_airport

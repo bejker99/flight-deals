@@ -1,9 +1,9 @@
 # Konfiguracja śledzenia lotów. Ceny w PLN, za 1 osobę, lot w obie strony.
-# Zmieniasz progi / kierunki tutaj — kod czyta ten plik przy każdym uruchomieniu.
+# Zmieniasz progi / kierunki tutaj - kod czyta ten plik przy każdym uruchomieniu.
 
 currency = "pln"
 priority = ["TYO"]          # te kierunki zawsze na górze (dashboard, powiadomienia, podsumowanie)
-scan_every_hours = 0.5      # pełny skan co pół godziny (~6 min z wiekiem cen, ok. 130 zapytań/min — limit Travelpayouts to 300/min)
+scan_every_hours = 0.5      # pełny skan co pół godziny (~6 min z wiekiem cen, ok. 130 zapytań/min - limit Travelpayouts to 300/min)
 stay_min_days = 5           # długość pobytu: od...
 stay_max_days = 14          # ...do
 min_days_ahead = 3          # pomijamy wyloty wcześniejsze niż za X dni
@@ -12,7 +12,7 @@ max_days_ahead = 300        # i późniejsze niż za Y dni
 [freshness]
 # Aviasales trzyma ceny do ~7 dni. Przy każdej cenie pokazujemy, kiedy ktoś ją znalazł.
 stale_hours = 72            # starsza cena: przygaszona na stronie i może być 🔥 STEAL tylko po potwierdzeniu w Google
-economy_found_at = true     # +1 zapytanie na trasę (ekonomiczna), żeby znać wiek ceny — skan trwa wtedy ok. 2× dłużej
+economy_found_at = true     # +1 zapytanie na trasę (ekonomiczna), żeby znać wiek ceny - skan trwa wtedy ok. 2× dłużej
 
 [history]
 window_days = 60            # z ilu dni liczymy "typową najniższą cenę" (mediana dziennych minimów)
@@ -34,7 +34,7 @@ cabins = ["economy", "business"]
 bag_cost = 500                   # tylko informacja: typowa dopłata za walizkę w obie strony (NIE doliczamy do ceny)
 longhaul = true                  # trasy dalekie: linie typu Air China/Qatar/LOT mają bagaż w ekonomicznej
 max_travel_hours = 36            # pomijamy oferty, gdzie podróż w jedną stronę (z przesiadkami) trwa dłużej
-steal_max_travel_hours = 24      # STEAL tylko, gdy podróż w każdą stronę trwa do 24 h; dłuższe — najwyżej 👀
+steal_max_travel_hours = 24      # STEAL tylko, gdy podróż w każdą stronę trwa do 24 h; dłuższe - najwyżej 👀
 destinations = ["BJS", "SHA", "HKG", "BKK", "HKT", "SEL", "TYO", "OSA", "SGN", "HAN", "DAD"]
 
 [groups.asia.thresholds.economy]
@@ -83,7 +83,7 @@ steal = 1200
 good = 1500
 
 # Bagaż: oznaczamy oferty, których najtańsza taryfa prawdopodobnie nie ma walizki rejestrowanej
-# (tanie linie, taryfy Light/Basic). Nic nie doliczamy — to tylko informacja. Biznes = zawsze z bagażem.
+# (tanie linie, taryfy Light/Basic). Nic nie doliczamy - to tylko informacja. Biznes = zawsze z bagażem.
 [baggage]
 # Domyślne listy linii są w flightdeals/airlines.py. Tu możesz je rozszerzyć kodami IATA:
 extra_lowcost = []     # dodatkowe tanie linie (tylko mały bagaż w cenie)
@@ -91,7 +91,7 @@ extra_full_bag = []    # dodatkowe linie z bagażem rejestrowanym w cenie na tra
 
 # Progi dla pojedynczych kierunków (nadpisują progi grupy).
 
-# Japonia — typowo: Tokio ~3500, Osaka ~4700 (08.12.2026); 3000 do Tokio to dziś zwykła cena
+# Japonia - typowo: Tokio ~3500, Osaka ~4700 (08.12.2026); 3000 do Tokio to dziś zwykła cena
 [overrides.TYO.economy]
 steal = 2500
 good = 2800
@@ -100,7 +100,7 @@ good = 2800
 steal = 2500
 good = 3000
 
-# Korea, Chiny, Hongkong — typowo ~2800–3100 (Seul 2800, Pekin 3100, Szanghaj 3000, Hongkong 3000)
+# Korea, Chiny, Hongkong - typowo ~2800-3100 (Seul 2800, Pekin 3100, Szanghaj 3000, Hongkong 3000)
 [overrides.SEL.economy]
 steal = 2000
 good = 2400
@@ -119,7 +119,7 @@ good = 2400
 
 # Europa:
 # Kanary są droższe (pierwszy skan: Teneryfa 446 zł, Gran Canaria 552 zł za bilet).
-# Hiszpania jest dalej niż Włochy — wyższe progi
+# Hiszpania jest dalej niż Włochy - wyższe progi
 [overrides.BCN.economy]
 steal = 140
 good = 175
@@ -288,7 +288,7 @@ VNO = "Wilno"
 PRG = "Praga"
 VIE = "Wiedeń"
 
-# Wylot z lotnisk za granicą — osobna zakładka na dashboardzie, osobne alerty (z dopiskiem 🌍).
+# Wylot z lotnisk za granicą - osobna zakładka na dashboardzie, osobne alerty (z dopiskiem 🌍).
 # Ceny to sam bilet (dojazd po Twojej stronie). Alert tylko, gdy bilet jest poniżej progu
 # I tańszy niż najtańszy z Polski.
 [abroad]
@@ -302,17 +302,18 @@ min_saving_pct = 0.12
 
 [combo]
 # bilety łączone = osobne bilety na odcinki, przesiadka na własną rękę. Zmiana lotniska po drodze (np. MXP→BGY)
-# to najbardziej ryzykowny wariant — taka oferta jest najwyżej 👀 (bez SMS), chyba że ustawisz true
+# to najbardziej ryzykowny wariant - taka oferta jest najwyżej 👀 (bez SMS), chyba że ustawisz true
 steal_with_airport_change = false
 
 [affiliate]
-# Link partnerski Travelpayouts do Aviasales — od biletów kupionych przez Twoje linki dostajesz prowizję.
+# Link partnerski Travelpayouts do Aviasales - od biletów kupionych przez Twoje linki dostajesz prowizję.
 # Szablon z generatora linków (projekt Bejkerlata): {url} = zakodowany adres strony Aviasales.
 # Puste = zwykłe linki (bez prowizji). SubID (alert/kanal/strona/bot/szukaj) dopisuje kod.
 aviasales = "https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&u={url}"
 
 [channel]
 # Publiczny kanał Telegram z okazjami. Bot musi być adminem kanału. Twoje prywatne alerty i SMS-y bez zmian.
+username = "kapitanokazja"             # adres kanału (t.me/...), na kartach i w opisach
 chat = "-1005855182201"              # stały numer kanału (nie zmienia się przy zmianie nazwy/adresu); puste = wyłączone
 cabins = ["economy", "business"]
 summary_hour = 18                    # codzienne zestawienie najtańszych cen (bez dźwięku) po tej godzinie; usuń = bez
@@ -338,7 +339,7 @@ max_per_day = 6
 max_per_run = 1
 repeat_days = 14
 hours = [8, 22]
-# [odległość w jedną stronę do (km), cena w obie strony do (zł)] — sonda 09.12.2026: z Warszawy Bratysława 125,
+# [odległość w jedną stronę do (km), cena w obie strony do (zł)] - sonda 09.12.2026: z Warszawy Bratysława 125,
 # Wenecja 131, Sofia 145, Kopenhaga 149 to zwykłe ceny tanich linii; te progi łapią dopiero wyraźnie tańsze
 bands = [[800, 100], [1500, 120], [2500, 160], [3500, 250], [5000, 600], [7000, 1400], [9000, 2000], [99999, 2600]]
 
@@ -363,12 +364,12 @@ priority_daily_cabins = ["economy", "business"]   # Tokio eko + biznes: 4 zapyta
 sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi cenę (jeśli SerpApi skonfigurowane)
 
 [search]
-# Wyszukiwarka (strona 🔎 Szukaj) — serwer na Cloudflare Workers (worker/, wdrażany przez .github/workflows/search.yml).
+# Wyszukiwarka (strona 🔎 Szukaj) - serwer na Cloudflare Workers (worker/, wdrażany przez .github/workflows/search.yml).
 api_url = "https://flight-search.bejker.workers.dev"
 
 [rss]
 # Serwisy z okazjami. Wpis przechodzi filtr, jeśli wspomina któryś z naszych kierunków
-# (a dla zagranicznych serwisów — także polskie miasto/Polskę).
+# (a dla zagranicznych serwisów - także polskie miasto/Polskę).
 destination_keywords = [
   "Chiny", "China", "Pekin", "Beijing", "Szanghaj", "Shanghai", "Hongkong", "Hong Kong",
   "Tajlandia", "Thailand", "Bangkok", "Phuket", "Krabi", "Koh Samui", "Chiang Mai",
@@ -395,13 +396,13 @@ error_fare_keywords = ["error fare", "błąd taryfowy", "błąd cenowy", "pomył
 [[rss.feeds]]
 name = "Fly4free"
 url = "https://www.fly4free.pl/feed/"
-require_origin_keyword = false   # polski serwis — wszystko z Polski
+require_origin_keyword = false   # polski serwis - wszystko z Polski
 # pomijamy pakiety "lot + hotel" i wczasy (sprawdzane w tytule)
 exclude_keywords = ["hotel", "hotelem", "hotelu", "hotele", "nocleg", "noclegiem", "noclegami",
                     "all inclusive", "wczasy", "rejs"]
 
 [[rss.feeds]]
-# Niemiecki serwis z okazjami w klasie biznes (wyloty głównie z Niemiec/Europy — blisko z Polski).
+# Niemiecki serwis z okazjami w klasie biznes (wyloty głównie z Niemiec/Europy - blisko z Polski).
 name = "Travel Dealz"
 url = "https://travel-dealz.com/feed/"
 require_origin_keyword = false
@@ -409,3 +410,15 @@ require_keywords = ["business class"]
 exclude_keywords = ["cruise", "hotel", "night", "nights", "miles", "points", "avios"]
 
 # Secret Flying blokuje automatyczne czytniki (HTTP 403), więc go nie używamy.
+
+[instagram]
+# Karty z okazjami na Instagram (konto Kapitana Okazji). Okazja z kanału → karta (krok „Karty na Instagram”
+# w workflow) → strona bejkerlata.pl/ig/ (podgląd) → publikacja w kolejnym przebiegu. Token: sekret INSTAGRAM_TOKEN.
+enabled = true                        # kolejka + rysowanie kart + podgląd na bejkerlata.pl/ig/
+publish = false                       # publikacja na Instagramie - włącz po akceptacji wyglądu
+account_id = "17841461155261980"      # konto kapitanokazja (z panelu Meta; puste = weź z tokenu)
+image_base = "https://bejkerlata.pl/ig/"
+max_per_day = 5                       # postów dziennie (Instagram pozwala 100)
+max_per_run = 1                       # najwyżej jeden post na przebieg (co 30 min)
+max_age_hours = 12                    # starszych kart nie publikujemy - cena mogła zniknąć
+hours = [8, 22]                       # publikujemy tylko w ciągu dnia

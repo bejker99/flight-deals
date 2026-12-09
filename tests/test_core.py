@@ -25,7 +25,7 @@ def cfg():
 
 @pytest.fixture(autouse=True)
 def plain_links():
-    """Link partnerski to stan modułu (ustawia go app.run) — każdy test zaczyna od zwykłych linków."""
+    """Link partnerski to stan modułu (ustawia go app.run) - każdy test zaczyna od zwykłych linków."""
     from flightdeals import links
     links.set_affiliate("")
     yield
@@ -300,7 +300,7 @@ def test_verification_gates_sms_and_caches(cfg, db, monkeypatch):
     assert "Google Flights: 3150 zł na żywo (drożej o 1450 zł" in sent[0] and "o 85% więcej" in sent[0]
     assert "STEAL niepotwierdzony" in sent[0] and "Nowe okazje" in sent[0]   # spada do 👀
     assert sms_sent == []                       # nie potwierdzone -> bez SMS
-    # kolejny skan: ta sama oferta znowu wygląda na STEAL, ale Google (z pamięci) mówi swoje — bez nowego alertu
+    # kolejny skan: ta sama oferta znowu wygląda na STEAL, ale Google (z pamięci) mówi swoje - bez nowego alertu
     sent.clear()
     again = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
     app.dispatch(cfg, db, [again], Telegram("t", "1", db), SmsApi("x", "y"), NOW + timedelta(minutes=30), verifier)
@@ -430,7 +430,7 @@ def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     assert asia.count('class="on"') == 1 and '<a href="index.html" class="on">' in asia
     assert '<a href="europa.html" class="on">' in europe
     text = app.daily_summary(cfg, db, NOW, (app.abroad_config(cfg), adb))
-    assert "🌍 Z zagranicy" in text and "Tokio z Berlina: <b>2000 zł</b> — taniej o 1100 zł" in text
+    assert "🌍 Z zagranicy" in text and "Tokio z Berlina: <b>2000 zł</b> - taniej o 1100 zł" in text
     adb.close()
 
 
@@ -463,12 +463,12 @@ def test_route_from_link(cfg):
     text = "\n".join(route_lines(o))
     assert "45h 55m w podróży (lot 16h 25m, czekanie 29h 30m)" in text
     assert "zmiana lotniska po drodze (MXP→BGY, CRL→BRU)" in text and "powrót z innego lotniska: HND" in text
-    assert not is_valid(cfg, o, NOW.date())          # 46 h w jedną stronę > 36 h — odpada
+    assert not is_valid(cfg, o, NOW.date())          # 46 h w jedną stronę > 36 h - odpada
     ok = replace(offer(2503, dest="SEL", d0=date(2027, 1, 20), stay=8), link=SEL_LINK, transfers_to=1,
                  transfers_back=1, duration_to=785, duration_back=900)
     assert is_valid(cfg, ok, NOW.date())
     assert "20h 00m w podróży (lot 13h 05m, czekanie 6h 55m)" in "\n".join(route_lines(ok))
-    assert parse_route(offer(100)) is None           # bez linku — bez trasy, bez błędu
+    assert parse_route(offer(100)) is None           # bez linku - bez trasy, bez błędu
 
 
 def test_failed_telegram_send_does_not_lose_deals_or_rss(cfg, db, monkeypatch):
@@ -545,7 +545,7 @@ def long_offer(price, d0=date(2027, 2, 1)):
 
 def test_steal_only_for_trips_up_to_24h(cfg):
     from flightdeals.deals import too_long_for_steal
-    slow = long_offer(2300)                                   # 25 h tam — w limicie 36 h, ale nie na steal
+    slow = long_offer(2300)                                   # 25 h tam - w limicie 36 h, ale nie na steal
     assert is_valid(cfg, slow, NOW.date()) and too_long_for_steal(cfg, slow)
     d = find_deal(cfg, "asia", "TYO", "economy", [slow], None)
     assert d.level == "good" and "ponad 24 h" in d.reason
@@ -560,7 +560,7 @@ def test_threshold_needs_price_below_typical(cfg, db):
     assert classify(cfg, "asia", "TYO", "economy", 2700, None, typical=3200)[0] == "good"
     for i in range(1, 14):
         db.update_daily_min(NOW.date() - timedelta(days=i), "TYO", "economy", 2900)
-    assert typical_price(cfg, db, "TYO", "economy", NOW.date()) is None                   # 13 dni — za mało
+    assert typical_price(cfg, db, "TYO", "economy", NOW.date()) is None                   # 13 dni - za mało
     db.update_daily_min(NOW.date() - timedelta(days=14), "TYO", "economy", 2900)
     assert typical_price(cfg, db, "TYO", "economy", NOW.date()) == 2900
     assert find_deal(cfg, "asia", "TYO", "economy", [offer(2700)], 2900, 2900) is None
@@ -580,13 +580,13 @@ def test_overview_labels_match_alerts(cfg, db):
 # --- przegląd: powiadomienia i odporność ----------------------------------------------
 
 def test_downgrade_does_not_realert(cfg, db):
-    """STEAL (krótka podróż) znika, zostaje tańsza, ale długa 👀 — bez nowego alertu (inaczej huśtawka co skan)."""
+    """STEAL (krótka podróż) znika, zostaje tańsza, ale długa 👀 - bez nowego alertu (inaczej huśtawka co skan)."""
     steal = find_deal(cfg, "asia", "TYO", "economy", [long_offer(2300), offer(2480, d0=date(2027, 2, 10))], None)
     assert steal.level == "steal"
     db.record_alert("economy|TYO", "steal", steal.offer.price, NOW)
     good = find_deal(cfg, "asia", "TYO", "economy", [long_offer(2300)], None)
     assert good.level == "good" and not app.should_alert(cfg, db, good, NOW + timedelta(hours=1))
-    assert not app.should_alert(cfg, db, steal, NOW + timedelta(hours=2))   # ten sam STEAL wraca — też nie
+    assert not app.should_alert(cfg, db, steal, NOW + timedelta(hours=2))   # ten sam STEAL wraca - też nie
     assert app.should_alert(cfg, db, good, NOW + timedelta(days=8))         # po tygodniu tak
 
 
@@ -595,7 +595,7 @@ def test_sms_always_ascii(cfg, db):
     sent = []
     sms = SmsApi("t", "48500100200")
     sms.send = lambda t: sent.append(t)
-    app.send_sms(cfg, db, sms, "BŁĄD TARYFOWY: Łódź–Tokio za 1899 zł " + "x" * 200, NOW)
+    app.send_sms(cfg, db, sms, "BŁĄD TARYFOWY: Łódź-Tokio za 1899 zł " + "x" * 200, NOW)
     assert sent[0].startswith("BLAD TARYFOWY: Lodz") and len(sent[0]) == 160 and sent[0].isascii()
 
 
@@ -660,7 +660,7 @@ def test_telegram_partial_send_and_retry_after(db, monkeypatch):
 
             class R:
                 def json(self_inner):
-                    if len(calls) == 2:   # 429 — spróbuj za 3 s
+                    if len(calls) == 2:   # 429 - spróbuj za 3 s
                         return {"ok": False, "description": "Too Many Requests", "parameters": {"retry_after": 3}}
                     if len(calls) >= 4:   # trzecia część nie przechodzi wcale
                         return {"ok": False, "description": "Bad Request"}
@@ -700,7 +700,7 @@ def test_business_link_and_google_gap(cfg):
     v = Verification(price=15289.0)
     text = "\n".join(price_lines(biz, v))
     assert "Google Flights: 15289 zł na żywo (drożej o 7674 zł" in text and "o 101% więcej" in text
-    assert "⚠️" not in "\n".join(price_lines(biz, Verification(price=7800.0)))   # +2% — w porządku
+    assert "⚠️" not in "\n".join(price_lines(biz, Verification(price=7800.0)))   # +2% - w porządku
 
 
 def test_sms_only_for_asia(cfg, db, monkeypatch):
@@ -715,7 +715,7 @@ def test_sms_only_for_asia(cfg, db, monkeypatch):
     assert bcn.level == tyo.level == "steal"
     app.dispatch(cfg, db, [bcn, tyo], Telegram("t", "1", db), SmsApi("x", "y"), NOW)
     assert len(sms_sent) == 1 and "Tokio" in sms_sent[0]
-    # RSS: błąd taryfowy do Europy — tylko Telegram; do Azji — także SMS
+    # RSS: błąd taryfowy do Europy - tylko Telegram; do Azji - także SMS
     items = [rss.FeedItem("Fly4free", "e1", "Błąd taryfowy! Barcelona za 49 zł", "https://x", ""),
              rss.FeedItem("Fly4free", "e2", "Błąd taryfowy! Tokio z Warszawy za 1500 zł", "https://y", "")]
     monkeypatch.setattr(rss, "fetch", lambda feed, session=None: items if feed["name"] == "Fly4free" else [])
@@ -785,7 +785,7 @@ def test_old_steal_confirmed_by_google_stays(cfg, db):
 
 
 def test_google_blind_to_airline_does_not_downgrade(cfg, db, monkeypatch):
-    """Google przez API nie widzi części taryf (np. Air China) — wtedy nie podważa ceny ze źródła."""
+    """Google przez API nie widzi części taryf (np. Air China) - wtedy nie podważa ceny ze źródła."""
     import copy
     from dataclasses import replace
     from flightdeals.notify import SmsApi, Telegram, carrier_text
@@ -818,7 +818,7 @@ def test_google_blind_to_airline_does_not_downgrade(cfg, db, monkeypatch):
     biz = replace(offer(7600, cabin="business"), airline="", seller="Gotogate")
     far = parse({"best_flights": [{"flights": [{"airline": "Etihad"}], "price": 14218}]})
     assert "Etihad" not in carrier_text(cfg, biz, far)
-    assert summary_lines(far, 7600) == ["🔎 Google Flights: najtaniej 14218 zł (drożej o 6618 zł) — to inny lot niż w ofercie; szczegóły w linku"]
+    assert summary_lines(far, 7600) == ["🔎 Google Flights: najtaniej 14218 zł (drożej o 6618 zł) - to inny lot niż w ofercie; szczegóły w linku"]
 
 
 def test_abroad_needs_clear_saving(cfg):
@@ -826,7 +826,7 @@ def test_abroad_needs_clear_saving(cfg):
     assert abroad_saving_ok(cfg, 2700, 3100) and not abroad_saving_ok(cfg, 2750, 3100)
     # biznes 10 000: 12% = 1200 zł
     assert not app.abroad_saving_ok(cfg, 9000, 10000) and abroad_saving_ok(cfg, 8800, 10000)
-    assert abroad_saving_ok(cfg, 5000, None)       # brak ceny z Polski — nie blokujemy
+    assert abroad_saving_ok(cfg, 5000, None)       # brak ceny z Polski - nie blokujemy
 
 
 def test_combo_with_airport_change_is_not_steal(cfg):
@@ -903,7 +903,7 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
                                                           o.ret.isoformat(), o.origin_airport, 0, 0)])
     text = app.channel_summary(cfg, db, NOW)
     assert "Najtańsze loty · 08.12" in text and "<b>Azja</b>" in text and "<b>Europa</b>" in text
-    assert "Osaka: <b>1650 zł</b> · 01.02–11.02" in text and "Barcelona: <b>170 zł</b>" in text
+    assert "Osaka: <b>1650 zł</b> · 01.02-11.02" in text and "Barcelona: <b>170 zł</b>" in text
     assert "marker=123.kanal" in text and "Wszystkie ceny i historia" in text
     # bez kanału nic publicznie
     sent.clear()
@@ -920,7 +920,7 @@ def test_public_post_format(cfg):
     d = find_deal(cfg, "europe", "BCN", "economy", [o], None)
     text = public.deal_post(cfg, d, NOW, "europa.html")
     assert text.startswith("🔥🇪🇸 <b>Barcelona za 138 zł</b> w obie strony")
-    assert "📅 01.02–11.02.2027 (10 dni) · z Krakowa" in text
+    assert "📅 01.02-11.02.2027 (10 dni) · z Krakowa" in text
     assert "Wizz Air · bez przesiadek" in text and "mały plecak" in text and "walizka w cenie" not in text
     assert "Kup w Aviasales" in text and "europa.html" in text
     assert public.flag("JP") == "🇯🇵" and public.flag(None) == "✈️"
@@ -956,12 +956,12 @@ def test_discover_finds_only_surprising_fresh_prices(cfg, db, monkeypatch):
     items = [
         _any("BTS", 125, 530),                      # zwykła cena tanich linii (limit 100)
         _any("TIA", 99, 1300),                      # okazja: 99 zł na 1300 km (limit 120)
-        _any("TIA", 119, 1300, origin="KTW"),       # droższa z Katowic — liczy się najtańsza
-        _any("GOI", 1900, 6200),                    # okazja: Goa 1900 (limit 1400)? nie — za drogo
-        _any("OSL", 60, 1050, found="2026-12-01T08:00:00Z"),  # stara cena (7 dni) — pomijamy
-        _any("ROM", 50, 1300),                      # stały kierunek — obsługuje zwykły skan
+        _any("TIA", 119, 1300, origin="KTW"),       # droższa z Katowic - liczy się najtańsza
+        _any("GOI", 1900, 6200),                    # okazja: Goa 1900 (limit 1400)? nie - za drogo
+        _any("OSL", 60, 1050, found="2026-12-01T08:00:00Z"),  # stara cena (7 dni) - pomijamy
+        _any("ROM", 50, 1300),                      # stały kierunek - obsługuje zwykły skan
         _any("GDN", 30, 280),                       # krajowy
-        _any("BTS", 80, 530, dep="2027-01-15", ret="2027-01-16"),  # 1 dzień pobytu — za krótko
+        _any("BTS", 80, 530, dep="2027-01-15", ret="2027-01-16"),  # 1 dzień pobytu - za krótko
     ]
     finds = discover.find(cfg, db, items, NOW)
     assert [(f.offer.destination, f.offer.price, f.name) for f in finds] == [("TIA", 99.0, "Tirana")]
@@ -997,3 +997,71 @@ def test_discover_skips_routes_that_are_always_cheap(cfg, db, monkeypatch):
     assert discover.find(cfg, db, [_any("TIA", 99, 1300)], NOW) == []
     found = discover.find(cfg, db, [_any("TIA", 55, 1300)], NOW)      # o 45% taniej niż zwykle
     assert found and found[0].usual == 100
+
+
+def test_social_card_and_caption(cfg):
+    from dataclasses import replace
+    from flightdeals import social
+    o = replace(offer(138, dest="BCN", group="europe", origin="KRK"), airline="W6", transfers=0)
+    d = find_deal(cfg, "europe", "BCN", "economy", [o], None)
+    d.typical = 300
+    p = social.deal_payload(cfg, d)
+    assert p["city"] == "Barcelona" and p["country"] == "ES" and p["from"] == "z Krakowa" and p["usual"] == 300
+    assert ["🎒", "mały plecak w cenie"] in p["pills"] and p["pills"][0] == ["🗓️", "1-11 lutego · 10 dni"]
+    text = social.caption(cfg, p)
+    assert text.startswith("🔥 OKAZJA: Barcelona 🇪🇸 za 138 zł w obie strony!")
+    assert "taniej o 54%" in text and "#barcelona" in text and "link w bio" in text
+    page = social.card_html(cfg, p)
+    assert "Barcelona" in page and "138" in page and "-54%" in page and "data:image/svg+xml" in page
+    for t in (text, page):  # bez długich myślników w tekstach dla ludzi
+        assert "—" not in t and "–" not in t
+    assert social.pl_dates(date(2027, 2, 28), date(2027, 3, 7)) == "28 lutego - 7 marca"
+
+
+def test_social_queue_and_publish_limits(cfg, db):
+    from flightdeals import social
+    cfg["instagram"].update(enabled=True, publish=True, max_per_day=2, max_per_run=1, max_age_hours=12)
+    base = {"city": "X", "country": "ES", "price": 100, "from": "z Krakowa", "stops": "", "pills": [], "usual": None,
+            "warn": "", "depart": "2027-02-01", "ret": "2027-02-08", "stay": 7, "hashtag": "x"}
+    social.enqueue(cfg, db, {**base, "kind": "good", "city": "Ateny"}, NOW - timedelta(hours=1))
+    social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Malta"}, NOW - timedelta(hours=2))
+    social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Rodos"}, NOW - timedelta(hours=20))  # za stara
+    assert social.pending(db) == 3
+    db.conn.execute("UPDATE social SET status = 'rendered', image = id || '.jpg'")
+    posted = []
+
+    def post(cfg, token, acc, url, text):
+        posted.append((acc, url, text.splitlines()[0]))
+        return "m1"
+
+    assert social.publish(cfg, db, "", NOW, ready=lambda u: True, post=post) == 0  # bez tokenu nic
+    assert social.publish(cfg, db, "T", NOW, ready=lambda u: False, post=post) == 0  # obrazka jeszcze nie ma
+    assert social.publish(cfg, db, "T", NOW, ready=lambda u: True, post=post) == 1
+    assert posted[0][0] == "17841461155261980" and posted[0][1].startswith("https://bejkerlata.pl/ig/")
+    assert "Malta" in posted[0][2]  # 🔥 przed 👀
+    assert social.publish(cfg, db, "T", NOW, ready=lambda u: True, post=post) == 1
+    assert "Ateny" in posted[1][2]
+    status = dict(db.conn.execute("SELECT payload, status FROM social").fetchall())
+    assert sorted(status.values()) == ["expired", "posted", "posted"]
+    night = NOW.replace(hour=23)
+    social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Faro"}, night)
+    db.conn.execute("UPDATE social SET status = 'rendered', image = 'f.jpg' WHERE status = 'new'")
+    assert social.publish(cfg, db, "T", night, ready=lambda u: True, post=post) == 0  # noc
+    cfg["instagram"]["publish"] = False
+    assert social.publish(cfg, db, "T", NOW + timedelta(days=1), ready=lambda u: True, post=post) == 0
+
+
+def test_channel_posts_go_to_instagram_queue(cfg, db):
+    from dataclasses import replace
+    from flightdeals import social
+    from flightdeals.notify import SmsApi, Telegram
+    sent = []
+    tg = Telegram("t", "me", db)
+    tg.send = lambda text, silent=False: True
+    ch = Telegram("t", cfg["channel"]["chat"], db)
+    ch.send = lambda text, silent=False: sent.append(text) or True
+    o = replace(offer(138, dest="BCN", group="europe", origin="KRK"), airline="W6", transfers=0,
+                found_at="2026-12-08T09:00:00Z")
+    d = find_deal(cfg, "europe", "BCN", "economy", [o], None)
+    app.dispatch(cfg, db, [d], tg, SmsApi(None, None), NOW, None, ch)
+    assert sent and social.pending(db) == 1

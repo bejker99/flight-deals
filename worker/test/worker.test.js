@@ -53,7 +53,7 @@ test("podpowiedzi: miasto dostaje swoje lotniska", () => {
   assert.equal(out[3].airports, "ICN,GMP");   // brak lotnisk w odpowiedzi → znana lista
 });
 
-test("Aviasales: dokładne daty, a gdy ich brak — najbliższe ±3 dni; jedna oferta na parę dat", () => {
+test("Aviasales: dokładne daty, a gdy ich brak - najbliższe ±3 dni; jedna oferta na parę dat", () => {
   const items = [
     { depart: "2027-03-08", ret: "2027-03-22", price: 3300, airline: "QR", transfers: 1 },
     { depart: "2027-03-08", ret: "2027-03-22", price: 3100, airline: "LO", transfers: 1 },
@@ -148,7 +148,7 @@ test("szukanie: Aviasales + Google; powtórka z pamięci nie zużywa limitu", as
   assert.equal(calls.filter(u => u.includes("serpapi.com/search")).length, before);
 });
 
-test("szukanie: gdy zostaje tylko zapas trackera — bez Google, Aviasales dalej działa", async () => {
+test("szukanie: gdy zostaje tylko zapas trackera - bez Google, Aviasales dalej działa", async () => {
   const env = ENV();
   const calls = mockFetch([
     [/account\.json/, { total_searches_left: 20 }],
@@ -231,7 +231,7 @@ test("kalendarz Google: zakres miesiąca, rozbiór i zapas, gdy Aviasales nie ma
   assert.match(cal, /date_range_start=2027-03-01/);
   assert.match(cal, /date_range_end=2027-03-31/);
   assert.match(cal, /travel_class=3/);
-  assert.match(cal, /arrival_id=ICN&/);                       // jedno lotnisko — lista daje pusty kalendarz
+  assert.match(cal, /arrival_id=ICN&/);                       // jedno lotnisko - lista daje pusty kalendarz
   assert.match(cal, /departure_id=WAW&/);
   const off = await (await worker.fetch(req("/api/search", { ...body, calendar: false }), env)).json();
   assert.equal(off.calendar, null);

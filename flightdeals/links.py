@@ -1,4 +1,4 @@
-"""Linki do wyszukiwarek z wpisanymi datami — żeby od razu sprawdzić/zarezerwować."""
+"""Linki do wyszukiwarek z wpisanymi datami - żeby od razu sprawdzić/zarezerwować."""
 from __future__ import annotations
 
 import re
@@ -39,7 +39,7 @@ def affiliate(url: str) -> str:
 
 
 def aviasales(o: Offer) -> str:
-    """Dokładna oferta (link ze źródła), a gdy go nie ma (biznes) — wyszukiwanie Aviasales z tymi datami.
+    """Dokładna oferta (link ze źródła), a gdy go nie ma (biznes) - wyszukiwanie Aviasales z tymi datami.
     Format: WAW2702HKT1103c1 = WAW→HKT 27.02, powrót 11.03, klasa biznes (c), 1 dorosły."""
     if o.link:
         return affiliate(o.link)

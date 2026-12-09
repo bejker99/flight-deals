@@ -84,3 +84,15 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
   lotnisko bez celu. Okazja = świeża cena (do 48 h) poniżej limitu dla odległości (`bands`) albo — przy ≥ 14 dniach
   historii — o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 6 dziennie, po 1 na raz,
   8:00–22:00. Podgląd na sucho: tryb `discover-probe` w workflow trackera.
+
+## 📸 Instagram (Kapitan Okazja)
+
+Każda okazja, która trafia na kanał Telegram, dostaje też kartę na Instagram (format 4:5, 1080×1350).
+
+1. **Kolejka:** po wysłaniu na kanał okazja trafia do tabeli `social`. Na Instagram nie idą 👀 z biletami łączonymi.
+2. **Karta:** krok „Karty na Instagram” w workflow rysuje ją w przeglądarce (Chromium, czcionki Inter i Noto Color Emoji). Przeglądarka instaluje się tylko wtedy, gdy w kolejce coś czeka.
+3. **Strona:** karta trafia na bejkerlata.pl/ig/. Tam jest też podgląd wszystkich kart z opisami i stanem (czeka, opublikowana, przeterminowana).
+4. **Publikacja:** w następnym przebiegu (~30 min) karta idzie na Instagram przez Graph API (`graph.facebook.com`, token systemowy Meta, który nie wygasa). Kolejność: 🔥, potem 🎯, potem 👀. Najwyżej 1 post na przebieg i 5 dziennie, tylko 8:00-22:00. Karty starsze niż 12 h nie są publikowane.
+
+Ustawienia: `[instagram]` w config.toml. `publish = false` oznacza tylko podgląd, bez publikacji.
+Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Tracker lotów → Run workflow → `ig-check`.

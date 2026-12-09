@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS rss_seen (guid TEXT PRIMARY KEY, ts TEXT);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS runs (ts TEXT, kind TEXT, ok INTEGER, info TEXT);
 CREATE TABLE IF NOT EXISTS verifications (ts TEXT, key TEXT, destination TEXT, cabin TEXT, data TEXT, calls INTEGER);
--- najtańsza (efektywna) oferta wg miesiąca wylotu z ostatniego skanu — "kiedy najtaniej"
+-- najtańsza (efektywna) oferta wg miesiąca wylotu z ostatniego skanu - "kiedy najtaniej"
 CREATE TABLE IF NOT EXISTS month_min (
     destination TEXT NOT NULL, cabin TEXT NOT NULL, month TEXT NOT NULL, effective REAL, price REAL,
     depart TEXT, ret TEXT, origin_airport TEXT, ts TEXT,

@@ -61,7 +61,7 @@ test("Telegram: nazwy miast rozwiązane przez podpowiedzi", async () => {
   assert.match((await buildQuery("Atlantyda luty", { places }, TODAY)).error, /Nie znam/);
 });
 
-test("Telegram: odpowiedź — Google, Aviasales, link do wyszukiwarki", () => {
+test("Telegram: odpowiedź - Google, Aviasales, link do wyszukiwarki", () => {
   const q = { from: "WAW", from_name: "Warszawa", from_airports: "WAW,WMI", to: "TYO", to_name: "Tokio", to_airports: "NRT,HND",
               cabin: "business", mode: "dates", out: "2027-03-08", ret: "2027-03-22", stay_min: 7, stay_max: 14 };
   const r = {
@@ -72,9 +72,9 @@ test("Telegram: odpowiedź — Google, Aviasales, link do wyszukiwarki", () => {
     budget: { available: 115 },
   };
   const text = formatReply(q, r, "https://bejkerlata.pl/", Date.parse("2026-12-09T10:00:00Z"));
-  assert.match(text, /Warszawa → Tokio<\/b> · biznes · 08\.03–22\.03\.2027 \(14 dni\)/);
-  assert.match(text, /<b>14 218 zł<\/b> — Etihad · 17h 10m tam · przez AUH/);
-  assert.match(text, /<b>7601 zł<\/b> — pon 08\.03–22\.03 \(14 dni\) · Gotogate · 1 przes\. · sprzed 3 dni/);
+  assert.match(text, /Warszawa → Tokio<\/b> · biznes · 08\.03-22\.03\.2027 \(14 dni\)/);
+  assert.match(text, /<b>14 218 zł<\/b> - Etihad · 17h 10m tam · przez AUH/);
+  assert.match(text, /<b>7601 zł<\/b> - pon 08\.03-22\.03 \(14 dni\) · Gotogate · 1 przes\. · sprzed 3 dni/);
   assert.match(text, /aviasales\.com\/search\/WAW0803TYO2203c1/);
   assert.match(text, /bejkerlata\.pl\/szukaj\.html\?from=WAW.*mode=dates.*out=2027-03-08/);
   assert.match(text, /115 wyszukiwań/);
@@ -99,7 +99,7 @@ test("Telegram: webhook tylko z sekretem i tylko z mojego czatu", async () => {
     body: JSON.stringify({ message: { chat: { id: chat }, text } }) });
   const good = await webhookSecret(env.TELEGRAM_BOT_TOKEN);
   assert.equal((await worker.fetch(hook("zly", 42), env, null)).status, 403);
-  await worker.fetch(hook(good, 999), env, null);                 // obcy czat — cisza
+  await worker.fetch(hook(good, 999), env, null);                 // obcy czat - cisza
   assert.equal(sent.length, 0);
   const r = await worker.fetch(hook(good, 42), env, null);
   assert.equal(r.status, 200);
@@ -116,7 +116,7 @@ test("Telegram: prawdziwe zdania z czatu", async () => {
   assert.equal(q.month, "2027-03");
   q = parseCommand("Seul biznes klasa w marcu", TODAY).query;
   assert.equal(q.to_term, "Seul");
-  // „To znajdź” — bez celu; z poprzednim szukaniem: podpowiedź zamiast przypadkowego miasta
+  // „To znajdź” - bez celu; z poprzednim szukaniem: podpowiedź zamiast przypadkowego miasta
   const places = async term => ({ places: [{ code: "POZ", type: "city", name: "Poznań" }, { code: "SEL", type: "city", name: "Seul" }]
     .filter(p => p.name.toLowerCase().startsWith(term.toLowerCase().slice(0, 2))) });
   const last = { from: "WAW", from_name: "Warszawa", to: "SEL", to_name: "Seul", cabin: "business", mode: "flex",
@@ -172,7 +172,7 @@ test("Telegram: kraje, poprawki i termin z poprzedniego szukania", async () => {
   assert.match(text, /<b>2500 zł<\/b>.*<b>Szanghaj<\/b>/);
 });
 
-test("Telegram: „Ale w lutym” zmienia poprzednie szukanie, a niepewne miejsce — dopytanie", async () => {
+test("Telegram: „Ale w lutym” zmienia poprzednie szukanie, a niepewne miejsce - dopytanie", async () => {
   const places = async term => ({ places: [{ code: "ALY", type: "city", name: "Aleksandria", country: "Egipt" },
                                            { code: "SEL", type: "city", name: "Seul" }]
     .filter(p => p.name.toLowerCase().startsWith(term.toLowerCase())) });
@@ -186,7 +186,7 @@ test("Telegram: „Ale w lutym” zmienia poprzednie szukanie, a niepewne miejsc
   assert.equal(b.query.month, "2027-04");
   b = await buildQuery("Ale", { places }, TODAY, null);
   assert.match(b.error, /Nie wiem, dokąd/);
-  b = await buildQuery("Alek", { places }, TODAY, null);                // krótki początek długiej nazwy — dopytaj
+  b = await buildQuery("Alek", { places }, TODAY, null);                // krótki początek długiej nazwy - dopytaj
   assert.match(b.error, /Nie jestem pewien.*Aleksandria \(Egipt\)/);
   b = await buildQuery("Aleksandria luty", { places }, TODAY, last);
   assert.equal(b.query.to, "ALY");

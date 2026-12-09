@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, links, public, rss
+from . import dashboard, discover, links, public, rss, social
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -41,7 +41,7 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
     with ThreadPoolExecutor(max_workers=cfg.get("scan_workers", 6)) as pool:
         _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter := {"found": 0, "failed": 0})
     if counter["failed"] >= MAX_FAILS_IN_ROW:
-        errors.append(f"Przerwano skan po {counter['failed']} błędach z rzędu — API Travelpayouts chyba nie działa")
+        errors.append(f"Przerwano skan po {counter['failed']} błędach z rzędu - API Travelpayouts chyba nie działa")
     return deals, errors, counter["found"]
 
 
@@ -68,7 +68,7 @@ def _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter) ->
                 def one(origin, fetch=fetch, dest=dest, gkey=gkey):
                     try:
                         return fetch(origin, dest, gkey), None
-                    except Exception as exc:  # noqa: BLE001 — błąd obsługujemy niżej, po kolei
+                    except Exception as exc:  # noqa: BLE001 - błąd obsługujemy niżej, po kolei
                         return [], exc
 
                 # lotniska jednej trasy naraz: odpowiedź API trwa ~2 s, po kolei skan nie mieścił się w 20 min
@@ -94,7 +94,7 @@ def _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter) ->
                 if valid:
                     ranked = sorted(valid, key=lambda o: effective_price(cfg, o))
                     keep = ranked[:KEEP_PER_ROUTE]
-                    # plus najtańsza z walizką w cenie i najtańsza z Warszawy — do porównań na dashboardzie
+                    # plus najtańsza z walizką w cenie i najtańsza z Warszawy - do porównań na dashboardzie
                     for pick in (lambda o: not no_checked_bag(cfg, o), lambda o: o.origin in cfg["origins"]["main"]):
                         extra = next((o for o in ranked if pick(o)), None)
                         if extra is not None and extra not in keep:
@@ -132,7 +132,7 @@ def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
     if LEVEL_ORDER[deal.level] > LEVEL_ORDER.get(prev_level, 0):
         return True
     if LEVEL_ORDER[deal.level] < LEVEL_ORDER.get(prev_level, 0):
-        # np. STEAL (krótka podróż) zniknął i została tańsza, ale długa 👀 — była już w "innych terminach";
+        # np. STEAL (krótka podróż) zniknął i została tańsza, ale długa 👀 - była już w "innych terminach";
         # bez tego STEAL i 👀 mogłyby przychodzić na zmianę co skan
         return False
     # ponownie tylko przy wyraźnym spadku: ≥ 5% i co najmniej 20 zł (5% od 125 zł to tylko 6 zł)
@@ -144,8 +144,8 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
     """Czy STEAL nadal jest STEAL po aktualnej cenie z Google Flights."""
     v = deal.verification
     if v is None:
-        return True  # nie sprawdzono (brak SerpApi albo wyczerpany limit) — nie blokujemy SMS-a
-    if v.price is None or v.airline_seen is False:  # Google nie widzi tej linii — nie potwierdza ani nie podważa
+        return True  # nie sprawdzono (brak SerpApi albo wyczerpany limit) - nie blokujemy SMS-a
+    if v.price is None or v.airline_seen is False:  # Google nie widzi tej linii - nie potwierdza ani nie podważa
         return not cfg.get("verify", {}).get("sms_requires_verification")
     eff = deal.effective_price - deal.offer.price + v.price
     level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline,
@@ -161,13 +161,13 @@ def apply_verification(cfg: dict, deal: Deal) -> None:
     gap = google_gap(deal.offer, v)
     if gap is not None and gap >= GOOGLE_GAP and not confirmed_steal(cfg, deal):
         deal.level = "good"
-        deal.reason += (f" — ale Google Flights pokazuje najtaniej {v.price:.0f} zł (cena mogła zniknąć albo Google "
+        deal.reason += (f" - ale Google Flights pokazuje najtaniej {v.price:.0f} zł (cena mogła zniknąć albo Google "
                         "jej nie widzi), więc STEAL niepotwierdzony")
 
 
 def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
     """Stara cena (sprzed > stale_hours) może być STEAL tylko, gdy Google Flights ją potwierdza.
-    Aviasales trzyma ceny do ~7 dni — bez tego alarm (i SMS) mógłby przyjść o bilet, którego już nie ma."""
+    Aviasales trzyma ceny do ~7 dni - bez tego alarm (i SMS) mógłby przyjść o bilet, którego już nie ma."""
     limit = cfg.get("freshness", {}).get("stale_hours")
     h = age_hours(deal.offer, now)
     if deal.level != "steal" or not limit or h is None or h <= limit:
@@ -176,12 +176,12 @@ def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
     if v is not None and v.price is not None and v.airline_seen is not False and confirmed_steal(cfg, deal):
         return
     deal.level = "good"
-    deal.reason += f" — ale to cena {age_text(h)}, a Google Flights jej nie potwierdził, więc STEAL niepotwierdzony"
+    deal.reason += f" - ale to cena {age_text(h)}, a Google Flights jej nie potwierdził, więc STEAL niepotwierdzony"
 
 
 def channel_wants(cfg: dict, deal: Deal, now: datetime) -> bool:
     """Czy okazja idzie też na publiczny kanał. [channel] levels mówi, które poziomy z której grupy
-    (np. Azja: 🔥 i 👀, Europa: tylko 🔥). 🔥 — potwierdzony jak do SMS-a; 👀 — tylko świeża cena."""
+    (np. Azja: 🔥 i 👀, Europa: tylko 🔥). 🔥 - potwierdzony jak do SMS-a; 👀 - tylko świeża cena."""
     ch = cfg.get("channel", {})
     if not ch.get("chat") or cfg.get("_abroad") or deal.offer.cabin not in ch.get("cabins", ["economy", "business"]):
         return False
@@ -193,7 +193,7 @@ def channel_wants(cfg: dict, deal: Deal, now: datetime) -> bool:
 
 
 def channel_post(cfg: dict, deal: Deal, now: datetime) -> str:
-    """Wpis 🔥 na publiczny kanał — krótki format (public.py), nie Twój szczegółowy alert."""
+    """Wpis 🔥 na publiczny kanał - krótki format (public.py), nie Twój szczegółowy alert."""
     return public.deal_post(cfg, deal, now, dashboard.page_for_group(deal.offer.group))
 
 
@@ -212,13 +212,13 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
                                          group_order.index(d.offer.group) if d.offer.group in group_order else 9,
                                          d.effective_price))
     if not tg.enabled:
-        # bez Telegrama nic nie wysyłamy — i nie zapamiętujemy, żeby okazje przyszły, gdy go podłączysz
+        # bez Telegrama nic nie wysyłamy - i nie zapamiętujemy, żeby okazje przyszły, gdy go podłączysz
         for deal in deals:
-            log.info("Okazja (niewysłana): %s %s %.0f zł — %s", deal.level, deal.offer.destination,
+            log.info("Okazja (niewysłana): %s %s %.0f zł - %s", deal.level, deal.offer.destination,
                      deal.offer.price, deal.reason)
         return []
     use_google = verifier is not None and verifier.enabled
-    if use_google:  # STEAL już sprawdzony w Google (ostatnie ~20 h): ocena jak po sprawdzeniu — bez nowych zapytań
+    if use_google:  # STEAL już sprawdzony w Google (ostatnie ~20 h): ocena jak po sprawdzeniu - bez nowych zapytań
         for deal in deals:
             if deal.level == "steal":
                 cached = verifier.cached(deal.offer, verifier.cfg.get("cache_hours", 20), now)
@@ -250,10 +250,11 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         if tg.send(format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE):
             record(deal)
             if channel is not None and channel.enabled and channel_wants(cfg, deal, now):
-                channel.send(channel_post(cfg, deal, now))  # błąd kanału nie blokuje Twoich alertów
+                if channel.send(channel_post(cfg, deal, now)):  # błąd kanału nie blokuje Twoich alertów
+                    social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
             if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
-    # 👀 zbiorczo — osobna wiadomość dla każdej grupy (Azja, potem Europa), żeby się nie mieszały
+    # 👀 zbiorczo - osobna wiadomość dla każdej grupy (Azja, potem Europa), żeby się nie mieszały
     for gkey in dict.fromkeys(d.offer.group for d in goods):
         batch = [d for d in goods if d.offer.group == gkey]
         url = cfg["notify"].get("dashboard_url")
@@ -261,7 +262,7 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             url = url.rstrip("/") + "/" + dashboard.page_for_group(gkey)
         footer = f'\n\n{FRESHNESS_NOTE}' + (f'\n<a href="{html.escape(url)}">📈 Dashboard</a>' if url else "")
         gname = html.escape(cfg["groups"][gkey]["name"])
-        title = ("🌍 <b>Z zagranicy — nowe okazje</b>" if cfg.get("_abroad")
+        title = ("🌍 <b>Z zagranicy - nowe okazje</b>" if cfg.get("_abroad")
                  else f"✈️ <b>Nowe okazje · {gname}</b>")
         summary = " · ".join(f"{html.escape(name(cfg, d.offer.destination))}"
                              f"{' biznes' if d.offer.cabin == 'business' else ''} {d.offer.price:.0f}" for d in batch)
@@ -270,8 +271,9 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             for deal in batch:
                 record(deal)
             public = [d for d in batch if channel is not None and channel.enabled and channel_wants(cfg, d, now)]
-            if public:
-                channel.send(channel_batch(cfg, public, now))
+            if public and channel.send(channel_batch(cfg, public, now)):
+                for deal in public:
+                    social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
     return sent
 
 
@@ -295,7 +297,7 @@ def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) 
                                       typical_price(cfg, db, dest, cabin, now.date()))
             target = deal.offer if deal else offers[0]  # ta sama oferta, którą pokazuje karta i alert
             if verifier.verify(target, now) is None and verifier.over_budget:
-                done = False  # limit — spróbujemy w następnym przebiegu (brak wyników w Google to też odpowiedź)
+                done = False  # limit - spróbujemy w następnym przebiegu (brak wyników w Google to też odpowiedź)
     if done:
         db.set("priority_verify_day", now.date().isoformat())
 
@@ -342,7 +344,7 @@ def check_rss(cfg: dict, db: Database, tg: Telegram, sms: SmsApi, now: datetime,
                 tags.append("💺 biznes")
             head = " · ".join(tags + [f"📰 {html.escape(item.feed)}"])
             if not tg.send(f"{head}\n<b>{html.escape(item.title)}</b>\n{html.escape(item.link)}"):
-                continue  # nie doszło — spróbujemy przy następnym przebiegu
+                continue  # nie doszło - spróbujemy przy następnym przebiegu
             db.rss_mark_seen(item.guid, now)
             sent += 1
             if info["error_fare"] and rss.matches(f"{item.title} {item.summary}", rss_cfg.get("sms_keywords")):
@@ -373,7 +375,7 @@ def abroad_config(cfg: dict) -> dict | None:
 
 
 def poland_prices(cfg: dict, db: Database) -> dict:
-    """{(kierunek, klasa): najtańszy bilet z Polski} — do porównań z wylotem z zagranicy."""
+    """{(kierunek, klasa): najtańszy bilet z Polski} - do porównań z wylotem z zagranicy."""
     return {(r["dest"], r["cabin"]): r["eff"] for r in dashboard.overview(cfg, db)}
 
 
@@ -420,17 +422,17 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
         frm = "" if r["origin"] in ("WAW", "WMI") else f" z {html.escape(name_from(cfg, r['origin']))}"
         return (f"{html.escape(name(cfg, r['dest']))}{biz}: <b>{r['eff']:.0f} zł</b>{ticket} · "
                 f"{dashboard.gap_text(r)}" + (f" · zwykle ~{base:.0f}" if base else "") +
-                f"\n   najtaniej {m}: {r['depart'][8:10]}.{r['depart'][5:7]}–"
+                f"\n   najtaniej {m}: {r['depart'][8:10]}.{r['depart'][5:7]}-"
                 f"{r['ret'][8:10]}.{r['ret'][5:7]}{frm}")
 
     top = [r for r in ov if r["prio"]]
     if top:
         lines.append("\n<b>⭐ Priorytet</b>")
         lines += [line(r) for r in top]
-    for gkey, group in cfg["groups"].items():  # osobno Azja i Europa — inaczej tanie Włochy zasłaniają Azję
+    for gkey, group in cfg["groups"].items():  # osobno Azja i Europa - inaczej tanie Włochy zasłaniają Azję
         rest = [r for r in ov if not r["prio"] and r["group"] == gkey][:3]
         if rest:
-            lines.append(f"\n<b>🎯 {html.escape(group['name'])} — najbliżej okazji</b>")
+            lines.append(f"\n<b>🎯 {html.escape(group['name'])} - najbliżej okazji</b>")
             lines += [line(r) for r in rest]
     if not ov:
         lines.append("Brak danych z ostatniego skanu.")
@@ -445,7 +447,7 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
             for r, saving in better:
                 biz = " biznes" if r["cabin"] == "business" else ""
                 lines.append(f"{html.escape(name(acfg, r['dest']))}{biz} z {html.escape(name_from(acfg, r['origin']))}: "
-                             f"<b>{r['eff']:.0f} zł</b> — taniej o {saving:.0f} zł niż z Polski")
+                             f"<b>{r['eff']:.0f} zł</b> - taniej o {saving:.0f} zł niż z Polski")
         else:
             lines.append(f"nic wyraźnie tańszego niż z Polski (próg: {cfg.get('abroad', {}).get('min_saving_pln', 0):.0f} zł "
                          f"i {cfg.get('abroad', {}).get('min_saving_pct', 0):.0%})")
@@ -483,10 +485,10 @@ def channel_summary(cfg: dict, db: Database, now: datetime) -> str:
             with links.subid("kanal"):
                 buy = f' · <a href="{html.escape(links.aviasales(offer))}">kup</a>' if offer else ""
             lines.append(f"{mark}{html.escape(name(cfg, r['dest']))}{biz}: <b>{r['eff']:.0f} zł</b> · "
-                         f"{r['depart'][8:10]}.{r['depart'][5:7]}–{r['ret'][8:10]}.{r['ret'][5:7]}{frm}{bag}{usual}{buy}")
+                         f"{r['depart'][8:10]}.{r['depart'][5:7]}-{r['ret'][8:10]}.{r['ret'][5:7]}{frm}{bag}{usual}{buy}")
     if len(lines) == 1:
         return ""
-    lines.append("\n🔥 okazja · 👀 warte uwagi · ceny z ostatnich dni — przed zakupem sprawdź w linku")
+    lines.append("\n🔥 okazja · 👀 warte uwagi · ceny z ostatnich dni - przed zakupem sprawdź w linku")
     url = cfg["notify"].get("dashboard_url")
     if url:
         lines.append(f'<a href="{html.escape(url)}">📈 Wszystkie ceny i historia</a>')
@@ -499,8 +501,8 @@ def write_status(cfg: dict, db: Database, path: Path, now: datetime, last_deals:
         "# Status trackera lotów",
         "",
         f"- Ostatnie uruchomienie: {now:%Y-%m-%d %H:%M} (czas polski)",
-        f"- Ostatni skan cen: {db.get('last_scan', '—')}",
-        f"- Ostatni wynik skanu: {db.get('last_scan_info', '—')}",
+        f"- Ostatni skan cen: {db.get('last_scan', '-')}",
+        f"- Ostatni wynik skanu: {db.get('last_scan_info', '-')}",
         "",
         "## Najtańsze dziś",
         "",
@@ -512,7 +514,7 @@ def write_status(cfg: dict, db: Database, path: Path, now: datetime, last_deals:
         base = db.baseline(dest, cabin, today, hist["window_days"], hist["min_days"])
         out.append(
             f"| {name(cfg, dest)} | {CABIN_PL[cabin]} | {price:.0f} zł | "
-            f"{f'{base:.0f} zł' if base else '—'} | {origin_ap} | {depart} → {ret} |"
+            f"{f'{base:.0f} zł' if base else '-'} | {origin_ap} | {depart} → {ret} |"
         )
     out += ["", "\\* „Typowo” = mediana najniższych cen z ostatnich 60 dni (pojawi się po tygodniu)."]
     if last_deals:
@@ -520,12 +522,12 @@ def write_status(cfg: dict, db: Database, path: Path, now: datetime, last_deals:
         for d in last_deals:
             o = d.offer
             out.append(f"- **{d.level.upper()}** {name(cfg, o.destination)} ({CABIN_PL[o.cabin]}) "
-                       f"{o.price:.0f} zł, {o.origin_airport} {o.depart} → {o.ret} — {d.reason}")
+                       f"{o.price:.0f} zł, {o.origin_airport} {o.depart} → {o.ret} - {d.reason}")
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 def warn(db: Database, tg: Telegram, text: str, now: datetime, kind: str) -> None:
-    """Ostrzeżenie o awarii — ten sam rodzaj nie częściej niż co kilka godzin."""
+    """Ostrzeżenie o awarii - ten sam rodzaj nie częściej niż co kilka godzin."""
     key = f"last_warning:{kind}"
     last = db.get(key)
     if last and now - datetime.fromisoformat(last) < timedelta(hours=WARNING_COOLDOWN_HOURS):
@@ -558,7 +560,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                                             "Codziennie wieczorem dostaniesz krótkie podsumowanie."):
         db.set("hello_sent", now.isoformat(timespec="seconds"))
 
-    # 1) RSS — co uruchomienie
+    # 1) RSS - co uruchomienie
     rss_sent, rss_errors = check_rss(cfg, db, tg, sms, now)
     db.record_run(now, "rss", not rss_errors, f"wysłane: {rss_sent}; błędy: {len(rss_errors)}")
     for e in rss_errors:
@@ -567,7 +569,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     if feeds and len(rss_errors) == len(feeds):
         warn(db, tg, "Żaden kanał RSS nie odpowiada: " + "; ".join(rss_errors), now, "rss")
 
-    # 2) Skan cen — co `scan_every_hours`
+    # 2) Skan cen - co `scan_every_hours`
     last_scan = db.get("last_scan")
     due = force_scan or not last_scan or (
         now - datetime.fromisoformat(last_scan) >= timedelta(hours=cfg["scan_every_hours"]) - timedelta(minutes=20)
@@ -576,7 +578,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     if due:
         token = env.get("TRAVELPAYOUTS_TOKEN")
         if not token:
-            warn(db, tg, "Brak sekretu TRAVELPAYOUTS_TOKEN — skan cen pominięty.", now, "token")
+            warn(db, tg, "Brak sekretu TRAVELPAYOUTS_TOKEN - skan cen pominięty.", now, "token")
         else:
             client = TravelpayoutsClient(token, cfg.get("currency", "pln"),
                                          economy_found_at=cfg.get("freshness", {}).get("economy_found_at", True))
@@ -601,7 +603,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                 dispatch(cfg, db, deals, tg, sms, now, verifier, channel)
                 try:
                     discover.run_discover(cfg, db, client, channel, now)
-                except Exception:  # noqa: BLE001 — odkrycia to dodatek, nie mogą zatrzymać przebiegu
+                except Exception:  # noqa: BLE001 - odkrycia to dodatek, nie mogą zatrzymać przebiegu
                     log.exception("Odkrycia: błąd")
                 db.prune(now.date())
                 if acfg is not None:
@@ -616,8 +618,18 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     if (channel is not None and channel.enabled and hour is not None and now.hour >= hour
             and db.get("channel_summary_day") != today):
         text = channel_summary(cfg, db, now)
-        if text and channel.send(text, silent=True):  # bez dźwięku — to nie jest pilna okazja
+        if text and channel.send(text, silent=True):  # bez dźwięku - to nie jest pilna okazja
             db.set("channel_summary_day", today)
+
+    # 4) Instagram: publikacja kart narysowanych w poprzednim przebiegu (już są na stronie)
+    if cfg.get("instagram", {}).get("enabled"):
+        ig_dir = status_path.parent / "ig"
+        try:
+            social.publish(cfg, db, env.get("INSTAGRAM_TOKEN", ""), now)
+            social.prune(db, ig_dir, now)
+            social.write_index(cfg, db, ig_dir, now)
+        except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu
+            log.exception("Instagram: błąd")
 
     write_status(cfg, db, status_path, now, deals)
     links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""), "strona")

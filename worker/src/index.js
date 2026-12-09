@@ -1,10 +1,10 @@
-// Wyszukiwarka lotów — mały serwer na Cloudflare Workers.
+// Wyszukiwarka lotów - mały serwer na Cloudflare Workers.
 // Trzyma klucze (Travelpayouts, SerpApi) i odpowiada stronie "🔎 Szukaj":
 //   GET  /api/places?term=tokio   podpowiedzi miast i lotnisk (za darmo)
 //   POST /api/status              ile zapytań Google zostało w miesiącu (za darmo)
 //   POST /api/search              Aviasales (za darmo) + opcjonalnie Google Flights na żywo (1 zapytanie)
 //   POST /api/return              szczegóły lotu powrotnego z Google (1 zapytanie)
-//   POST /telegram                wiadomości z Telegrama (/szukaj …) — webhook, tylko czat TELEGRAM_CHAT_ID
+//   POST /telegram                wiadomości z Telegrama (/szukaj …) - webhook, tylko czat TELEGRAM_CHAT_ID
 //   POST /api/telegram-setup      podłącza webhook bota (PIN)
 //   POST /api/telegram-test       odpowiedź na tekst jak w Telegramie, bez wysyłania (PIN; do testów)
 // Sekrety: TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, SEARCH_PIN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
@@ -16,7 +16,7 @@ const SERP = "https://serpapi.com/search.json";
 const SERP_ACCOUNT = "https://serpapi.com/account.json";
 const PLACES = "https://autocomplete.travelpayouts.com/places2";
 
-// Google Flights nie zna części kodów miast — wtedy pytamy o lotniska (jak w trackerze)
+// Google Flights nie zna części kodów miast - wtedy pytamy o lotniska (jak w trackerze)
 export const CITY_AIRPORTS = {
   TYO: "NRT,HND", OSA: "KIX,ITM", SEL: "ICN,GMP", BJS: "PEK,PKX", SHA: "PVG,SHA", MIL: "MXP,LIN,BGY",
   ROM: "FCO,CIA", TCI: "TFS,TFN", LON: "LHR,LGW,STN,LTN,LCY", PAR: "CDG,ORY", NYC: "JFK,EWR,LGA",
@@ -84,7 +84,7 @@ async function checkPin(request, env, pin) {
   const ip = request.headers.get("cf-connecting-ip") || "?";
   const key = "fail:" + ip;
   const fails = Number(env.CACHE ? await env.CACHE.get(key) : 0) || 0;
-  if (fails >= PIN_MAX_FAILS) return "Za dużo błędnych PIN-ów — spróbuj za godzinę";
+  if (fails >= PIN_MAX_FAILS) return "Za dużo błędnych PIN-ów - spróbuj za godzinę";
   if (typeof pin === "string" && timingSafeEqual(pin, String(env.SEARCH_PIN))) return null;
   if (env.CACHE) await env.CACHE.put(key, String(fails + 1), { expirationTtl: 3600 });
   return "Zły PIN";
@@ -134,7 +134,7 @@ export function simplifyPlaces(items) {
     code: p.code, type: p.type, name: p.name, city_code: p.city_code || (p.type === "city" ? p.code : ""),
     city_name: p.city_name || "", country: p.country_name || "",
   })).filter(p => p.code && /^[A-Z]{3}$/.test(p.code));
-  for (const city of out.filter(p => p.type === "city")) {  // lotniska miasta — do zapytania w Google
+  for (const city of out.filter(p => p.type === "city")) {  // lotniska miasta - do zapytania w Google
     const ap = out.filter(p => p.type === "airport" && p.city_code === city.code).map(p => p.code);
     city.airports = ap.length ? ap.join(",") : (CITY_AIRPORTS[city.code] || city.code);
   }
@@ -169,7 +169,7 @@ export function validate(b) {
   } else if (b.mode === "flex") {
     if (typeof b.month !== "string" || !/^\d{4}-\d{2}$/.test(b.month)) return "Podaj miesiąc";
     const lo = Number(b.stay_min), hi = Number(b.stay_max);
-    if (!(lo >= 1 && hi >= lo && hi <= 60)) return "Podaj długość pobytu (od–do dni)";
+    if (!(lo >= 1 && hi >= lo && hi <= 60)) return "Podaj długość pobytu (od-do dni)";
   } else return "Nieznany tryb dat";
   if (b.airline && !/^([A-Z0-9]{2}|STAR_ALLIANCE|SKYTEAM|ONEWORLD)$/.test(b.airline)) return "Nieznany przewoźnik";
   return null;
@@ -193,7 +193,7 @@ async function search(env, b) {
 }
 
 // Kalendarz cen Google Flights: najtańsza cena dla każdego dnia wylotu w miesiącu (1 zapytanie SerpApi).
-// Google liczy go zawsze dla pobytu 7 dni — innej długości SerpApi nie przyjmuje.
+// Google liczy go zawsze dla pobytu 7 dni - innej długości SerpApi nie przyjmuje.
 export const CALENDAR_STAY = 7;
 
 export function calendarRange(month, now = new Date()) {
@@ -204,7 +204,7 @@ export function calendarRange(month, now = new Date()) {
   return start > last ? null : [start.toISOString().slice(0, 10), last.toISOString().slice(0, 10)];
 }
 
-// kalendarz przyjmuje tylko jedno lotnisko (lista „ICN,GMP” daje pusty wynik) — bierzemy główne lotnisko miasta
+// kalendarz przyjmuje tylko jedno lotnisko (lista „ICN,GMP” daje pusty wynik) - bierzemy główne lotnisko miasta
 export function mainAirport(code, airports) {
   return (CITY_AIRPORTS[code] || airports || code).split(",")[0].trim() || code;
 }
@@ -260,7 +260,7 @@ const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
 async function aviasales(env, b) {
   if (b.cabin === "premium" || b.cabin === "first") {
-    return { offers: [], note: "Aviasales nie ma danych dla tej klasy — wyniki tylko z Google" };
+    return { offers: [], note: "Aviasales nie ma danych dla tej klasy - wyniki tylko z Google" };
   }
   const month = b.mode === "dates" ? b.out.slice(0, 7) : b.month;
   const from = cityOf(b.from, b.from_city), to = cityOf(b.to, b.to_city);
@@ -305,7 +305,7 @@ export function pickAviasales(items, b, fromCache = false) {
     const same = list.filter(o => o.depart === b.out && o.ret === b.ret);
     exact = same.length > 0;
     list = exact ? same : list.filter(o => Math.abs(days(b.out, o.depart)) <= 3 && Math.abs(days(b.ret, o.ret)) <= 3);
-    if (!exact && list.length) notes.push("Brak cen dokładnie na te dni — pokazuję najbliższe terminy (±3 dni)");
+    if (!exact && list.length) notes.push("Brak cen dokładnie na te dni - pokazuję najbliższe terminy (±3 dni)");
   } else {
     list = list.filter(o => { const s = days(o.depart, o.ret); return s >= b.stay_min && s <= b.stay_max; });
   }
@@ -316,11 +316,11 @@ export function pickAviasales(items, b, fromCache = false) {
       if (only.length) list = only;
       else if (list.length) {
         airlineMissing = true;  // lepiej pokazać terminy z innymi liniami niż pustą listę
-        notes.push(`Aviasales nie ma zapamiętanych cen tego przewoźnika (${b.airline}) — poniżej najtańsze terminy ` +
+        notes.push(`Aviasales nie ma zapamiętanych cen tego przewoźnika (${b.airline}) - poniżej najtańsze terminy ` +
                    `z innymi liniami. „Sprawdź w Google” sprawdzi wybrany termin już tylko z ${b.airline}, na żywo.`);
       }
-    } else notes.push("Filtr sojuszu działa tylko w Google — Aviasales pokazuje wszystkie linie");
-  } else if (b.airline) notes.push("Aviasales nie podaje linii w klasie biznes — filtr przewoźnika tylko w Google");
+    } else notes.push("Filtr sojuszu działa tylko w Google - Aviasales pokazuje wszystkie linie");
+  } else if (b.airline) notes.push("Aviasales nie podaje linii w klasie biznes - filtr przewoźnika tylko w Google");
   const best = new Map();  // jedna (najtańsza) oferta na parę dat
   for (const o of list.sort((x, y) => x.price - y.price)) {
     const k = o.depart + "|" + o.ret;
@@ -331,7 +331,7 @@ export function pickAviasales(items, b, fromCache = false) {
 
 const IATA = /^[A-Z0-9]{2}$/;
 
-// Google Flights przez SerpApi: na żywo, 1 zapytanie z limitu (powtórka w ciągu 6 h — z pamięci, za darmo)
+// Google Flights przez SerpApi: na żywo, 1 zapytanie z limitu (powtórka w ciągu 6 h - z pamięci, za darmo)
 function googleParams(env, b) {
   const p = {
     engine: "google_flights", departure_id: b.from_airports || CITY_AIRPORTS[b.from] || b.from,
@@ -341,7 +341,7 @@ function googleParams(env, b) {
     deep_search: true,  // pełne wyniki jak w przeglądarce (szybki tryb SerpApi gubi część taryf); ten sam koszt, wolniej
   };
   // linię (kod IATA) filtrujemy sami po numerach lotów: include_airlines w SerpApi potrafi zwrócić „brak wyników”
-  // mimo że Google te loty ma (np. Air China WAW–TYO). Sojusze zostają po stronie Google.
+  // mimo że Google te loty ma (np. Air China WAW-TYO). Sojusze zostają po stronie Google.
   if (b.airline && !IATA.test(b.airline)) p.include_airlines = b.airline;
   if (b.stops) p.stops = b.stops;
   return p;

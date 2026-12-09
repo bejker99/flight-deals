@@ -1,9 +1,9 @@
 """Uruchomienie:  python -m flightdeals [run|scan|test]
 
-  run   — zwykłe uruchomienie (RSS zawsze, skan cen co `scan_every_hours`, podsumowanie wieczorem)
-  scan  — jak run, ale z wymuszonym skanem cen
-  test  — wysyła testową wiadomość na Telegram (i SMS, jeśli skonfigurowany)
-  sms-przyklad — SMS dokładnie taki jak przy prawdziwym STEAL (na podstawie aktualnej oferty do Tokio)
+  run   - zwykłe uruchomienie (RSS zawsze, skan cen co `scan_every_hours`, podsumowanie wieczorem)
+  scan  - jak run, ale z wymuszonym skanem cen
+  test  - wysyła testową wiadomość na Telegram (i SMS, jeśli skonfigurowany)
+  sms-przyklad - SMS dokładnie taki jak przy prawdziwym STEAL (na podstawie aktualnej oferty do Tokio)
 
 Zmienne środowiskowe (sekrety w GitHub → Settings → Secrets and variables → Actions):
   TRAVELPAYOUTS_TOKEN, TELEGRAM_BOT_TOKEN, [TELEGRAM_CHAT_ID], [SMSAPI_TOKEN, SMS_TO]
@@ -48,7 +48,7 @@ def main(argv: list[str]) -> int:
             sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
             if sms.enabled:
                 sms.send("Test: tracker lotow ma polaczenie z SMSAPI.")
-            print("Wysłano wiadomości testowe." if ok else "Telegram nie przyjął wiadomości — szczegóły w logu wyżej.")
+            print("Wysłano wiadomości testowe." if ok else "Telegram nie przyjął wiadomości - szczegóły w logu wyżej.")
             return 0
         if cmd == "sms-przyklad":
             sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
@@ -95,6 +95,35 @@ def main(argv: list[str]) -> int:
             print(f"Odkrycia: {len(items)} ofert, {len(finds)} okazji")
             for f in finds:
                 print("----\n" + discover.post(cfg, f, now))
+            return 0
+        if cmd == "social-pending":  # kod 0 = są karty do narysowania (workflow instaluje wtedy przeglądarkę)
+            from . import social
+            n = social.pending(db)
+            print(f"Karty do narysowania: {n}")
+            return 0 if n else 1
+        if cmd == "social-render":
+            from . import social
+            n = social.render_pending(cfg, db, data_dir / "ig")
+            social.write_index(cfg, db, data_dir / "ig", now)
+            print(f"Narysowano kart: {n}")
+            return 0
+        if cmd == "ig-check":  # czy token działa i ile postów zostało na dobę (nic nie publikuje)
+            from . import social
+            token = env.get("INSTAGRAM_TOKEN", "")
+            if not token:
+                print("::error::Brak sekretu INSTAGRAM_TOKEN")
+                return 1
+            try:
+                accs = social._call("GET", "me/assigned_instagram_accounts", token, fields="id,username").get("data")
+                print("Konta przypisane do tokenu:", accs)
+                acc = social.account_id(cfg, db, token)
+                info = social._call("GET", f"{acc}", token, fields="username,followers_count,media_count")
+                print("Konto:", info)
+                lim = social._call("GET", f"{acc}/content_publishing_limit", token, fields="quota_usage,config")
+                print("Limit publikacji:", lim.get("data"))
+            except social.InstagramError as exc:
+                print(f"::error::Instagram: {exc}")
+                return 1
             return 0
         if cmd == "price-probe":  # jednorazowo: typowe ceny nowych kierunków (do progów) i zapytanie „gdziekolwiek”
             from .probe import price_probe

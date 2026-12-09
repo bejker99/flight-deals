@@ -1,6 +1,6 @@
 """Nazwy linii lotniczych i typowe zasady bagażowe w NAJTAŃSZEJ taryfie ekonomicznej.
 
-To wiedza ogólna, nie dane z konkretnej rezerwacji — taryfy się zmieniają, zawsze sprawdź przy zakupie.
+To wiedza ogólna, nie dane z konkretnej rezerwacji - taryfy się zmieniają, zawsze sprawdź przy zakupie.
 Listy można nadpisać/rozszerzyć w config.toml w sekcji [baggage].
 """
 from __future__ import annotations
@@ -45,7 +45,7 @@ LOWCOST = {
     "FZ",
 }
 
-# Linie, które na trasach dalekodystansowych zwykle mają w ekonomicznej 1 bagaż rejestrowany (20–30 kg).
+# Linie, które na trasach dalekodystansowych zwykle mają w ekonomicznej 1 bagaż rejestrowany (20-30 kg).
 FULL_BAG_LONGHAUL = {
     "CA", "MU", "CZ", "HU", "3U", "CX", "KE", "OZ", "NH", "JL", "VN", "TG", "SQ", "MH", "BR", "CI",
     "QR", "EK", "EY", "TK", "WY", "GF", "KU", "SV", "AI", "UL", "PR", "GA", "HY", "KC", "OM", "J2",

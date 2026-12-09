@@ -1,6 +1,6 @@
 """Sprawdza publiczny kanał Telegram z config.toml ([channel] chat) i (opcjonalnie) wysyła wpis powitalny.
 
-Uruchamiane ręcznie z GitHub Actions (workflow „Kanał Telegram”) — token bota jest tylko w sekretach.
+Uruchamiane ręcznie z GitHub Actions (workflow „Kanał Telegram”) - token bota jest tylko w sekretach.
 """
 from __future__ import annotations
 
@@ -15,21 +15,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-WELCOME = """👋 <b>Cześć! Tu trafiają okazje na loty z Polski</b>
-🌏 <b>Azja</b> — Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam; w ekonomicznej i w biznesie.
-☀️ <b>Europa</b> — Hiszpania, Włochy, Portugalia, Grecja, Cypr, Malta, Gruzja, Maroko.
-🌴 <b>Daleko</b> — Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún.
-🎯 <b>Odkrycia</b> — zaskakująco tanie loty z polskich lotnisk dokądkolwiek, spoza tej listy.
+WELCOME = """🧑‍✈️ <b>Mówi kapitan Okazja!</b>
+Całą dobę przeczesuję ceny lotów z Polski i wrzucam tu tylko te naprawdę tanie.
 
-🔥 <b>Okazja</b> — wyraźnie poniżej typowej ceny na tej trasie, sprawdzona i świeża.
-👀 <b>Warte uwagi</b> (Azja i Daleko) — dobra cena, choć jeszcze nie rekordowa.
-📊 Codziennie wieczorem (bez dźwięku) — zestawienie najtańszych aktualnych cen.
+🌏 <b>Azja</b>: Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam (też w biznesie)
+☀️ <b>Europa</b>: Hiszpania, Włochy, Portugalia, Grecja, Cypr, Malta, Gruzja, Maroko
+🌴 <b>Daleko</b>: Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún
+🎯 <b>Odkrycia</b>: zaskakująco tanie loty z Polski dokądkolwiek
 
-🔍 Każda oferta jest sprawdzana automatycznie: kiedy ktoś znalazł tę cenę, czy jest walizka w cenie, ile trwa podróż, czy to nie bilety łączone ze zmianą lotniska. Ostrzeżenia piszę wprost.
-⏱️ Tanie bilety znikają szybko — przed zakupem sprawdź cenę w linku.
+🔥 <b>Okazja</b> to cena wyraźnie niższa niż zwykle, sprawdzona i świeża
+👀 <b>Warto zerknąć</b> to dobra cena, choć jeszcze nie rekord
+📊 Codziennie o 18 (po cichu) zestawienie najtańszych cen
 
-📈 Wszystkie aktualne ceny i historia: <a href="{site}">{host}</a>
-ℹ️ Linki do Aviasales są partnerskie: przy zakupie dostaję małą prowizję, Ty nie płacisz więcej."""
+🔍 Przy każdej ofercie sprawdzam, jak świeża jest cena, czy walizka jest w cenie, ile trwa lot i czy to nie bilety łączone. Haczyki piszę wprost.
+⏱️ Tanie bilety znikają szybko, więc kupuj, póki są.
+🔔 Włącz powiadomienia, żeby nie przegapić 🔥
+
+📸 Instagram: <a href="https://www.instagram.com/kapitanokazja/">@kapitanokazja</a>
+📈 Wszystkie ceny i historia: <a href="{site}">{host}</a>
+ℹ️ Linki do Aviasales są partnerskie: dostaję małą prowizję, a Ty płacisz tyle samo."""
 
 
 def api(token: str, method: str, **params) -> dict:
@@ -41,8 +45,8 @@ def api(token: str, method: str, **params) -> dict:
                 return json.load(r)
         except urllib.error.HTTPError as e:  # Telegram zwraca opis błędu w treści
             return json.load(e)
-        except urllib.error.URLError as e:  # nie udało się połączyć — zapytanie nie wyszło, można ponowić
-            print(f"Telegram {method}: {e.reason} — ponawiam")
+        except urllib.error.URLError as e:  # nie udało się połączyć - zapytanie nie wyszło, można ponowić
+            print(f"Telegram {method}: {e.reason} - ponawiam")
             time.sleep(5 * (attempt + 1))
     return {"ok": False, "description": "brak połączenia z Telegramem"}
 
@@ -73,7 +77,7 @@ def main() -> int:
         text = WELCOME.format(site=site, host=urllib.parse.urlparse(site).netloc or site)
         res = api(token, "editMessageText", chat_id=chat, message_id=int(edit), text=text, parse_mode="HTML",
                   disable_web_page_preview=True)
-        print(f"Wpis nr {edit}:", "zaktualizowany" if res.get("ok") else f"błąd — {res.get('description')}")
+        print(f"Wpis nr {edit}:", "zaktualizowany" if res.get("ok") else f"błąd - {res.get('description')}")
         return 0 if res.get("ok") else 1
     if os.environ.get("POST_WELCOME") == "true":
         text = WELCOME.format(site=site, host=urllib.parse.urlparse(site).netloc or site)

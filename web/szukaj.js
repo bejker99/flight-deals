@@ -1,4 +1,4 @@
-// Wyszukiwarka lotów — strona 🔎 Szukaj. Rozmawia z serwerem (Cloudflare Worker) pod adresem z data-api.
+// Wyszukiwarka lotów - strona 🔎 Szukaj. Rozmawia z serwerem (Cloudflare Worker) pod adresem z data-api.
 (function () {
   "use strict";
   const API = (document.body.dataset.api || "").replace(/\/$/, "");
@@ -14,7 +14,7 @@
   const airlineName = code => (AIRLINES.find(a => a[1] === code) || [code])[0];
 
   // --- linki do wyszukiwarek (jak w trackerze) ---------------------------------------------------
-  let AFF = "";   // link partnerski Aviasales — przychodzi z serwera (AFFILIATE_AVIASALES)
+  let AFF = "";   // link partnerski Aviasales - przychodzi z serwera (AFFILIATE_AVIASALES)
   const aff = url => AFF && /aviasales\./.test(url)
     ? AFF.replace(/(marker=\d+)/, "$1.szukaj").replace("{url}", encodeURIComponent(url)) : url;
   const links = (o, cabin) => {
@@ -190,8 +190,8 @@
     // zakup: Google Flights z tymi datami (tam wybierasz ten lot i widzisz, gdzie kupić) albo Skyscanner/Kiwi
     const L = links({ from: isReturn ? q.from : (f.legs[0] || {}).from || q.from,
                       to: isReturn ? q.to : (f.legs[f.legs.length - 1] || {}).to || q.to, depart: q.out, ret: q.ret }, q.cabin);
-    const buy = isReturn ? "" : `<div class="links">${btn(gurl || L.google, "Kup — Google Flights ↗", true)}${btn(L.skyscanner, "Skyscanner")}${btn(L.kiwi, "Kiwi")}</div>
-      <div class="muted" style="font-size:12px">W Google wybierz ten lot (${esc(f.airlines.join(" + "))}, ${zl(f.price)}) — pokaże, gdzie go kupić.</div>`;
+    const buy = isReturn ? "" : `<div class="links">${btn(gurl || L.google, "Kup - Google Flights ↗", true)}${btn(L.skyscanner, "Skyscanner")}${btn(L.kiwi, "Kiwi")}</div>
+      <div class="muted" style="font-size:12px">W Google wybierz ten lot (${esc(f.airlines.join(" + "))}, ${zl(f.price)}) - pokaże, gdzie go kupić.</div>`;
     const warn = [];
     if (f.total >= 24 * 60) warn.push("⚠️ ponad dobę w podróży");
     if (f.layovers.some(l => l.overnight)) warn.push("🌙 nocna przesiadka");
@@ -211,30 +211,30 @@
 
   function renderGoogle(g, q, a) {
     if (!g) return "";
-    // Google przez API widzi czasem mniej taryf niż w przeglądarce (np. Air China) — wtedy Aviasales bywa dużo tańszy
+    // Google przez API widzi czasem mniej taryf niż w przeglądarce (np. Air China) - wtedy Aviasales bywa dużo tańszy
     const aMin = a && a.exact && a.offers.length ? Math.min(...a.offers.map(o => o.price)) : null;
     const gMin = (g.flights || []).length ? Math.min(...g.flights.map(f => f.price)) : null;
     const hint = aMin && (gMin === null || aMin < gMin * 0.9)
-      ? `<div class="warn">Aviasales ma ten termin za ${zl(aMin)}${gMin ? ` — taniej niż tu z Google (${zl(gMin)})` : ""}. Google przez nasze API nie widzi wszystkich taryf: otwórz Google Flights i wybierz zakładkę „Najtaniej” albo kup przez Aviasales niżej.</div>` : "";
+      ? `<div class="warn">Aviasales ma ten termin za ${zl(aMin)}${gMin ? ` - taniej niż tu z Google (${zl(gMin)})` : ""}. Google przez nasze API nie widzi wszystkich taryf: otwórz Google Flights i wybierz zakładkę „Najtaniej” albo kup przez Aviasales niżej.</div>` : "";
     const fb = links({ from: q.from, to: q.to, depart: q.out, ret: q.ret }, q.cabin);
     const open = `<div class="links">${btn(g.url || fb.google, "Otwórz w Google Flights ↗", true)}</div>`;
     if (g.error && !(g.flights || []).length) {
-      return `<h2>🔎 Google Flights — na żywo</h2><div class="card"><div class="warn">${esc(g.error)}</div>${open}</div>`;
+      return `<h2>🔎 Google Flights - na żywo</h2><div class="card"><div class="warn">${esc(g.error)}</div>${open}</div>`;
     }
-    if (!g.flights.length) return `<h2>🔎 Google Flights — na żywo</h2><div class="card muted">Google nie znalazł lotów dla tych dat${q.airline ? " i tego przewoźnika" : ""}.${hint}${open}</div>`;
+    if (!g.flights.length) return `<h2>🔎 Google Flights - na żywo</h2><div class="card muted">Google nie znalazł lotów dla tych dat${q.airline ? " i tego przewoźnika" : ""}.${hint}${open}</div>`;
     const lvl = { low: "niska", typical: "typowa", high: "wysoka" }[g.insights.level] || "";
-    const typ = g.insights.typical ? ` · typowo ${zl(g.insights.typical[0])}–${zl(g.insights.typical[1])}` : "";
-    return `<h2>🔎 Google Flights — na żywo${g.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>
-      ${hint}${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} — poniżej najtańsze z innymi liniami.</div>` : ""}
-      <div class="muted">${dd(q.out)} – ${dd(q.ret)} (${stay(q.out, q.ret)} dni) · cena za bilet w obie strony${lvl ? ` · <b>Google: cena ${lvl}</b>` : ""}${typ}${g.more ? ` · i ${g.more} droższych` : ""}</div>
+    const typ = g.insights.typical ? ` · typowo ${zl(g.insights.typical[0])}-${zl(g.insights.typical[1])}` : "";
+    return `<h2>🔎 Google Flights - na żywo${g.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>
+      ${hint}${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} - poniżej najtańsze z innymi liniami.</div>` : ""}
+      <div class="muted">${dd(q.out)} - ${dd(q.ret)} (${stay(q.out, q.ret)} dni) · cena za bilet w obie strony${lvl ? ` · <b>Google: cena ${lvl}</b>` : ""}${typ}${g.more ? ` · i ${g.more} droższych` : ""}</div>
       <div class="grid">${g.flights.map((f, i) => googleCard(f, q, i, false, g.url)).join("")}</div>${open}`;
   }
 
   function renderAvia(a, q) {
     if (!a) return "";
-    const head = `<h2>💰 Aviasales — ceny z pamięci <span class="muted" style="font-size:12px">(za darmo, do ~7 dni)</span></h2>`;
+    const head = `<h2>💰 Aviasales - ceny z pamięci <span class="muted" style="font-size:12px">(za darmo, do ~7 dni)</span></h2>`;
     const notes = [a.note, a.error, ...(a.notes || [])].filter(Boolean).map(n => `<div class="muted">ℹ️ ${esc(n)}</div>`).join("");
-    if (!a.offers.length) return head + notes + `<div class="card muted">Brak zapamiętanych cen dla tych warunków${q.mode === "flex" ? " — ceny na żywo w kalendarzu Google wyżej" : " — sprawdź na żywo w linkach powyżej/niżej"}.</div>`;
+    if (!a.offers.length) return head + notes + `<div class="card muted">Brak zapamiętanych cen dla tych warunków${q.mode === "flex" ? " - ceny na żywo w kalendarzu Google wyżej" : " - sprawdź na żywo w linkach powyżej/niżej"}.</div>`;
     const now = Date.now();
     return head + notes + `<div class="grid">${a.offers.map((o, i) => {
       const age = o.found_at ? (now - Date.parse(o.found_at)) / 36e5 : null;
@@ -246,10 +246,10 @@
                      o.transfers_back != null ? "powrót " + tr(o.transfers_back) + (o.duration_back ? `, ${hm(o.duration_back)}` : "") : ""].filter(Boolean).join(" · ");
       return `<div class="card${age != null && age > 72 ? " oldc" : ""}">
         <div class="row"><span class="price">${zl(o.price)}</span><span class="muted">${esc(o.origin_airport || q.from)} → ${esc(o.destination_airport || q.to)}</span></div>
-        <div class="kv">📅 ${dd(o.depart)} – ${dd(o.ret)} (${stay(o.depart, o.ret)} dni)</div>
+        <div class="kv">📅 ${dd(o.depart)} - ${dd(o.ret)} (${stay(o.depart, o.ret)} dni)</div>
         ${who ? `<div class="kv">✈️ ${esc(who)}</div>` : ""}
         ${route ? `<div class="kv muted">${esc(route)}</div>` : ""}
-        ${ageTxt ? `<div class="kv ${age > 72 ? "warn" : "muted"}">🕒 cena ${ageTxt}${age > 72 ? " — stara, mogła zniknąć" : ""}</div>` : ""}
+        ${ageTxt ? `<div class="kv ${age > 72 ? "warn" : "muted"}">🕒 cena ${ageTxt}${age > 72 ? " - stara, mogła zniknąć" : ""}</div>` : ""}
         <div class="links">${btn(L.aviasales, "▶ Aviasales", true)}${btn(L.google, "Google")}${btn(L.kiwi, "Kiwi")}${btn(L.skyscanner, "Skyscanner")}
           <button type="button" class="check" data-i="${i}">🔎 Sprawdź w Google <span class="muted">(1)</span></button></div>
       </div>`;
@@ -262,8 +262,8 @@
 
   function renderCalendar(c, q) {
     if (q.mode !== "flex") return "";
-    if (!c) return `<div class="links" style="margin-top:10px"><button type="button" class="calbtn">📅 Kalendarz cen Google — każdy dzień miesiąca <span class="muted">(1 z limitu)</span></button></div>`;
-    const head = `<h2>📅 Google — ceny na żywo dla każdego dnia wylotu${c.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>`;
+    if (!c) return `<div class="links" style="margin-top:10px"><button type="button" class="calbtn">📅 Kalendarz cen Google - każdy dzień miesiąca <span class="muted">(1 z limitu)</span></button></div>`;
+    const head = `<h2>📅 Google - ceny na żywo dla każdego dnia wylotu${c.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>`;
     if (c.error && !(c.days || []).length) return head + `<div class="card"><div class="warn">${esc(c.error)}</div></div>`;
     if (!(c.days || []).length) return head + `<div class="card muted">Google nie ma lotów w tym miesiącu dla tej trasy i klasy.</div>`;
     const min = c.cheapest[0].price, s = stayFor(q);
@@ -279,7 +279,7 @@
       const cls = x.price <= min * 1.03 ? " best" : x.low ? " low" : "";
       cells.push(`<button type="button" class="cd${cls}" data-out="${iso}" title="${esc(dd(iso))}: ${esc(zl(x.price))} (pobyt ${c.stay} dni)"><i>${d}</i><b>${(x.price / 1000).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}k</b></button>`);
     }
-    const top = c.cheapest.map(d => `${dd(d.out)}–${dd(d.ret).slice(-5)} <b>${zl(d.price)}</b>`).join(" · ");
+    const top = c.cheapest.map(d => `${dd(d.out)}-${dd(d.ret).slice(-5)} <b>${zl(d.price)}</b>`).join(" · ");
     return head + `<div class="muted">${c.from ? `${esc(c.from)} → ${esc(c.to)} · ` : ""}Najtaniej ${zl(min)} · ceny w tys. zł za bilet w obie strony, pobyt ${c.stay} dni (tak liczy Google).${note}
       Zielone = najtańsze dni${c.days.some(d => d.low) ? ", jasnozielone = Google: cena niska" : ""}.</div>
       <div class="cal">${["pn", "wt", "śr", "cz", "pt", "sb", "nd"].map(x => `<span class="cw">${x}</span>`).join("")}${cells.join("")}</div>
@@ -297,16 +297,16 @@
   async function run(q) {
     const err = q.from.length !== 3 ? "Wybierz, skąd lecisz (z listy albo wpisz kod lotniska, np. WAW)"
       : q.to.length !== 3 ? "Wybierz, dokąd lecisz (z listy albo wpisz kod, np. TYO)"
-      : q.airline === null ? "Nie znam tego przewoźnika — wybierz z listy albo wpisz 2-znakowy kod (np. QR)"
+      : q.airline === null ? "Nie znam tego przewoźnika - wybierz z listy albo wpisz 2-znakowy kod (np. QR)"
       : q.mode === "dates" && (!q.out || !q.ret || q.ret <= q.out) ? "Podaj daty wylotu i powrotu"
       : q.mode === "flex" && !q.month ? "Wybierz miesiąc"
       : q.mode === "flex" && q.stay_min > q.stay_max ? "Pobyt „od” nie może być dłuższy niż „do”" : "";
     if (err) { out.innerHTML = `<div class="card warn">${esc(err)}</div>`; return; }
     save();
     last = { ...q, airline: q.airline || "" };  // calendar: true = kalendarz Google na życzenie
-    if (!API) { out.innerHTML = `<div class="card">Serwer wyszukiwarki nie jest jeszcze podłączony — na razie linki:</div>` + fallbackLinks(q); return; }
+    if (!API) { out.innerHTML = `<div class="card">Serwer wyszukiwarki nie jest jeszcze podłączony - na razie linki:</div>` + fallbackLinks(q); return; }
     if (!pin()) { askPin("Podaj PIN, żeby szukać"); return; }
-    out.innerHTML = `<div class="card muted">⏳ Szukam${q.google || q.calendar ? " (Google odpowiada zwykle w 3–10 s)" : ""}…</div>`;
+    out.innerHTML = `<div class="card muted">⏳ Szukam${q.google || q.calendar ? " (Google odpowiada zwykle w 3-10 s)" : ""}…</div>`;
     try {
       const d = await post("/api/search", last);
       if (d.error) { out.innerHTML = `<div class="card warn">${esc(d.error)}</div>` + fallbackLinks(q); return; }
@@ -335,7 +335,7 @@
           const r = await post("/api/return", { ...last, token: f.token });
           if (r.budget) showBudget(r.budget);
           box.innerHTML = r.error ? `<div class="warn">${esc(r.error)}</div>`
-            : (r.airline_missing ? `<div class="muted">Powrót tą linią niedostępny — najtańsze inne:</div>` : "") +
+            : (r.airline_missing ? `<div class="muted">Powrót tą linią niedostępny - najtańsze inne:</div>` : "") +
               (r.flights || []).slice(0, 3).map((x, i) => googleCard(x, last, i, true)).join("") +
               `<div class="muted" style="font-size:12px">Cena przy powrocie = cały bilet (tam + ten powrót).</div>`;
         } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; b.disabled = false; }
@@ -348,7 +348,7 @@
   form.addEventListener("submit", e => { e.preventDefault(); run(query()); });
   const auto = restore();
   if (!API) $("#apiwarn").style.display = "block";
-  else if (!pin()) askPin("Podaj PIN (ten z sekretu SEARCH_PIN) — zapamiętam go na tym urządzeniu.");
+  else if (!pin()) askPin("Podaj PIN (ten z sekretu SEARCH_PIN) - zapamiętam go na tym urządzeniu.");
   status();
   if (auto) run(query());
 })();
