@@ -27,6 +27,8 @@
   4. **Telegram** (🔥 osobno, 👀 zbiorczo, podsumowanie wieczorem), **SMS** tylko potwierdzony 🔥 do Azji (maks. 3/dzień). Bez powtórek, chyba że wyraźnie taniej.
   5. Buduje stronę i publikuje na GitHub Pages.
 - Zasady jakości: cena starsza niż 3 dni może być STEAL tylko po potwierdzeniu w Google; Google ≥ 30% drożej → „STEAL niepotwierdzony”. Google pobierany jak zakładka „Najtaniej” (sort_by=2, deep_search). Google przez API nie widzi części taryf (np. Air China): jeśli w wynikach w ogóle nie ma linii z oferty, Google nie podważa ceny (STEAL zostaje, ale SMS dopiero po potwierdzeniu); przy dużej różnicy cen nie podpisujemy oferty liniami z Google (to inny lot).
+- **Bilety łączone** (osobne bilety, przesiadka na własną rękę): w alercie i na karcie 🧩 z wyjaśnieniem ryzyka i najtańszą ofertą na jednym bilecie. **Zmiana lotniska po drodze** (np. MXP→BGY) → najwyżej 👀, nigdy 🔥/SMS (`[combo]` w config.toml).
+- **Z zagranicy** (Berlin, Wilno, Praga, Wiedeń): alert i okazja tylko, gdy taniej niż z Polski o co najmniej 400 zł i 12% (`[abroad]` min_saving_pln / min_saving_pct).
 - Dane: gałąź `data` (baza SQLite z historią), kod: gałąź `main`.
 
 ## 2. Strona i aplikacja
@@ -39,6 +41,7 @@
 - **Konkretne daty:** Aviasales za darmo (te dni albo ±3 dni) + **Google na żywo** top 5 (1 zapytanie; filtr przewoźnika, ocena „cena niska/typowa/wysoka”). Lot powrotny na kliknięcie (+1).
 - **Elastyczne daty:** Aviasales za darmo → 5 najtańszych par dat; przy każdej „Sprawdź w Google” (1).
 - Ochrona: licznik limitu (darmowe sprawdzanie), zapas dla trackera (5/dzień do końca miesiąca), pamięć wyników 6 h, PIN z blokadą po 10 błędach, bez Google działają Aviasales i linki.
+- **Telegram `/szukaj`**: np. `/szukaj Tokio marzec biznes`, `/szukaj Seul 8.03-22.03`, `/szukaj z Krakowa do Bangkoku luty 10-14 dni QR` (wystarczy też sama wiadomość). Miesiąc → Aviasales za darmo; konkretne daty → także Google (1 z limitu). Odpowiada serwer wyszukiwarki (webhook), tylko w Twoim czacie; w odpowiedzi link do wyszukiwarki z tymi ustawieniami.
 - Aviasales i Google się różnią: tańsze oferty pośredników (Aviasales) bywają prawdziwe, ale szybko znikają — sprawdzaj w linku.
 
 ## 4. Konta, koszty, daty

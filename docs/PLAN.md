@@ -38,13 +38,13 @@ Kolejność:
    Serwer: https://flight-search.bejker.workers.dev. Kalendarz Google — jeszcze nie.
 4. ✅ „🔄 Sprawdź teraz” na kartach (link do wyszukiwarki z datami, pojawia się po ustawieniu `[search] api_url`).
    Wdrożenie: .github/workflows/search.yml (automatycznie po zmianie w worker/; ręcznie z opcją google_test).
-5. (opcjonalnie) `/szukaj` w Telegramie przez ten sam Worker.
+5. ✅ `/szukaj` w Telegramie przez ten sam Worker (9.12; webhook ustawiany przy wdrożeniu, czat z bazy trackera).
 
 ✅ Zrobione przez właściciela (9.12): konto Cloudflare (subdomena bejker) + sekrety w GitHubie:
 `CLOUDFLARE_API_TOKEN` (szablon „Edit Cloudflare Workers”), `CLOUDFLARE_ACCOUNT_ID`, `SEARCH_PIN`. `SERPAPI_KEY` już jest.
 Większy limit w razie potrzeby: SerpApi Starter 25 $/mies. (1000 zapytań) — zmiana jednej liczby w konfiguracji.
 
 ## Otwarte propozycje (czekają na decyzję)
-- Okazje z zagranicy (👀) tylko w podsumowaniu albo z minimalną oszczędnością — mniej szumu.
-- Oznaczanie/wykluczanie biletów łączonych (self-transfer).
+- ✅ (9.12) Z zagranicy tylko przy oszczędności ≥ 400 zł i ≥ 12% vs Polska.
+- ✅ (9.12) Bilety łączone: 🧩 wyjaśnienie + oferta na jednym bilecie; zmiana lotniska po drodze wyklucza STEAL.
 - Zwijanie długich kart na telefonie.
