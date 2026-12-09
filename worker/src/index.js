@@ -275,7 +275,7 @@ async function serp(env, params) {
   const r = await fetch(u);
   const data = await r.json().catch(() => ({}));
   if (data.error) {
-    if (/hasn't returned any results/i.test(data.error)) return { flights: [] };
+    if (/hasn't returned any results/i.test(data.error)) return { flights: [], empty: data.error };
     throw new Error(data.error);
   }
   return data;
@@ -283,7 +283,7 @@ async function serp(env, params) {
 
 async function googleSearch(env, b) {
   const params = googleParams(env, b);
-  const key = await kvKey("g", params);
+  const key = await kvKey("g2", params);  // g2: stare wpisy (także puste) są pomijane
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
@@ -296,7 +296,9 @@ async function googleSearch(env, b) {
   try {
     const data = await serp(env, params);
     const result = parseGoogle(data);
-    if (env.CACHE) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
+    if (data.empty) result.empty = data.empty;
+    // pusty wynik nie trafia do pamięci: Google bywa chwilowo pusty, a 6 h „nic nie ma” myli
+    if (env.CACHE && result.flights.length) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
     return { ...result, budget: { ...bud, left: bud.left - 1, available: bud.available - 1 } };
   } catch (e) {
     return { flights: [], error: "Google Flights: " + e.message, budget: bud };

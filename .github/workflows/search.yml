@@ -14,6 +14,18 @@ on:
         description: "Test Google na żywo: Tokio biznes, Qatar (zużywa 1–2 zapytania z limitu)"
         type: boolean
         default: false
+      g_airline:
+        description: "Test Google: przewoźnik (kod IATA, puste = QR)"
+        type: string
+        default: ""
+      g_out:
+        description: "Test Google: wylot RRRR-MM-DD (puste = za 90 dni)"
+        type: string
+        default: ""
+      g_ret:
+        description: "Test Google: powrót RRRR-MM-DD (puste = za 104 dni)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -110,23 +122,26 @@ jobs:
           curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" \
             | jq -c '{error, note: .aviasales.note, notes: .aviasales.notes, airline_missing: .aviasales.airline_missing, offers: [.aviasales.offers[]? | {depart, ret, price, airline, found_at}]}'
 
-      - name: Test Google na żywo (Tokio biznes, Qatar)
+      - name: Test Google na żywo (Tokio biznes)
         if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.google_test
         env:
           URL: ${{ steps.deploy.outputs.url }}
           SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
+          G_OUT: ${{ inputs.g_out }}
+          G_RET: ${{ inputs.g_ret }}
+          G_AIRLINE: ${{ inputs.g_airline }}
         run: |
-          OUT=$(date -u -d "+90 days" +%F); RET=$(date -u -d "+104 days" +%F)
-          BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" \
-            '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", mode:"dates", out:$out, ret:$ret, airline:"QR", google:true}')
+          OUT="${G_OUT:-$(date -u -d "+90 days" +%F)}"; RET="${G_RET:-$(date -u -d "+104 days" +%F)}"; AL="${G_AIRLINE:-QR}"
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" --arg al "$AL" \
+            '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", mode:"dates", out:$out, ret:$ret, airline:$al, google:true}')
           curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" > r.json
-          jq -c '{dates: "'"$OUT"' – '"$RET"'", google_error: .google.error, insights: .google.insights, url: (.google.url|length>0), budget: .budget,
+          jq -c '{dates: "'"$OUT"' – '"$RET"'", google_error: .google.error, empty: .google.empty, cached: .google.cached, insights: .google.insights, url: (.google.url|length>0), budget: .budget,
                   flights: [.google.flights[]? | {price, airlines, total, layovers: [.layovers[].id], has_token: (.token|length>0)}],
                   aviasales: [.aviasales.offers[]? | {depart, ret, price, seller}]}' r.json
           TOKEN=$(jq -r '.google.flights[0].token // empty' r.json)
           if [ -n "$TOKEN" ]; then
-            BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" --arg t "$TOKEN" \
-              '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", out:$out, ret:$ret, airline:"QR", token:$t}')
+            BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" --arg t "$TOKEN" --arg al "$AL" \
+              '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", out:$out, ret:$ret, airline:$al, token:$t}')
             echo "Powrót:"
             curl -s -X POST "$URL/api/return" -H 'content-type: application/json' -d "$BODY" \
               | jq -c '{error, budget, flights: [.flights[]? | {price, airlines, total, legs: [.legs[] | "\(.from) \(.dep) → \(.to) \(.arr)"]}] | .[0:2]}'
