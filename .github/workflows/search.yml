@@ -1,0 +1,97 @@
+name: Wyszukiwarka (serwer)
+
+# Wdraża serwer wyszukiwarki (worker/) na Cloudflare Workers po każdej zmianie w worker/ albo ręcznie.
+# Potrzebne sekrety: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN (+ już istniejące
+# TRAVELPAYOUTS_TOKEN i SERPAPI_KEY, które trafiają na serwer jako jego sekrety).
+
+on:
+  push:
+    branches: [main]
+    paths: ["worker/**", ".github/workflows/search.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: search-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Testy serwera
+        run: npm test
+
+      - name: Sprawdź sekrety
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::Brak sekretów CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID — pomijam wdrożenie."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pamięć wyników (KV)
+        if: steps.check.outputs.ok == '1'
+        run: |
+          npm install --no-save wrangler@4 > /dev/null
+          find_id() { npx wrangler kv namespace list 2>/dev/null | jq -r '.[] | select(.title=="flight-search-cache") | .id' | head -1; }
+          ID=$(find_id)
+          if [ -z "$ID" ]; then
+            npx wrangler kv namespace create flight-search-cache
+            ID=$(find_id)
+          fi
+          test -n "$ID" || { echo "::error::Nie udało się utworzyć pamięci KV"; exit 1; }
+          sed -i "s/KV_ID_PLACEHOLDER/$ID/" wrangler.toml
+
+      - name: Wdróż
+        if: steps.check.outputs.ok == '1'
+        id: deploy
+        run: |
+          npx wrangler deploy | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1)
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### Serwer wyszukiwarki: $URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sekrety serwera
+        if: steps.check.outputs.ok == '1'
+        env:
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
+          SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
+          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
+        run: |
+          for name in TRAVELPAYOUTS_TOKEN SERPAPI_KEY SEARCH_PIN; do
+            if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" > /dev/null && echo "$name ustawiony"
+            else echo "::warning::Brak sekretu $name w GitHubie"; fi
+          done
+
+      - name: Test na żywo (bez zużywania limitu Google)
+        if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != ''
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
+        run: |
+          sleep 5
+          echo "Podpowiedzi:"; curl -s "$URL/api/places?term=tokio" | jq -c '[.places[] | {code, type, name, airports}] | .[0:3]'
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin}')
+          echo "Limit Google:"; curl -s -X POST "$URL/api/status" -H 'content-type: application/json' -d "$BODY" | jq -c .
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin, from:"WAW", to:"TYO", cabin:"economy", mode:"flex", month:"2027-03", stay_min:7, stay_max:14, google:false}')
+          echo "Aviasales, Tokio marzec 7–14 dni:"
+          curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" \
+            | jq -c '{error, note: .aviasales.note, offers: [.aviasales.offers[]? | {depart, ret, price, airline, found_at}]}'

@@ -31,9 +31,12 @@ bez Google (limit/awaria) → wyniki z Aviasales + linki.
 Kolejność:
 1. ✅ (9.12) Wiek ceny przy każdej ofercie (found_at z Aviasales; ceny mają do ~7 dni, nie 48 h).
    Cena > 72 h przygaszona; stary STEAL bez potwierdzenia w Google → 👀 i bez SMS.
-2. Worker + wyszukiwarka na Aviasales (formularz, daty elastyczne, dowolne kierunki).
-3. Warstwa Google (top 5 na żywo, przewoźnik, ocena ceny, ewentualnie kalendarz).
-4. „Sprawdź teraz” na kartach okazji.
+2. ✅ (9.12) Worker (`worker/`) + strona `szukaj.html` (`web/szukaj.js`, generowana w dashboard.render_search):
+   Aviasales (daty konkretne ±3 dni / elastyczne), Google top 5 + powrót na kliknięcie, PIN z blokadą, cache KV,
+   limit z SerpApi Account API, zapas trackera 5/dzień. Tracker: max_calls_per_month = 150.
+3. ✅ Warstwa Google (do sprawdzenia na żywo po wdrożeniu; kalendarz Google — jeszcze nie).
+4. ✅ „🔄 Sprawdź teraz” na kartach (link do wyszukiwarki z datami, pojawia się po ustawieniu `[search] api_url`).
+   Wdrożenie: .github/workflows/search.yml (po dodaniu sekretów Cloudflare), potem wpisać api_url w config.toml.
 5. (opcjonalnie) `/szukaj` w Telegramie przez ten sam Worker.
 
 Potrzebne od właściciela: darmowe konto Cloudflare + sekrety w GitHubie:

@@ -2,7 +2,7 @@
 
 Prywatny tracker okazji lotniczych z Polski do Azji (Chiny, Tajlandia, Korea, Japonia, Wietnam) oraz do Hiszpanii i Włoch.
 
-📈 **Dashboard:** https://bejkerlata.pl/ — na telefonie: menu przeglądarki → „Dodaj do ekranu głównego” (działa jak aplikacja „Loty”)
+📈 **Dashboard:** https://bejkerlata.pl/ · 🔎 **Wyszukiwarka:** https://bejkerlata.pl/szukaj.html — na telefonie: menu przeglądarki → „Dodaj do ekranu głównego” (działa jak aplikacja „Loty”)
 🤖 **Powiadomienia:** bot na Telegramie (+ opcjonalnie SMS)
 
 ## Jak to działa

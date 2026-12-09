@@ -531,3 +531,4 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         dashboard.write(v, db, status_path.parent / v["_page"], now)
     if acfg is not None:
         dashboard.write(acfg, abroad_db, status_path.parent / dashboard.ABROAD_PAGE, now, poland_prices(cfg, db))
+    dashboard.write_search(cfg, status_path.parent / dashboard.SEARCH_PAGE, now)

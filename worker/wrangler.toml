@@ -1,0 +1,13 @@
+# Serwer wyszukiwarki (Cloudflare Workers, plan darmowy). Wdrażany z GitHub Actions: .github/workflows/search.yml
+name = "flight-search"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://bejkerlata.pl,https://www.bejkerlata.pl,https://bejker99.github.io"
+TRACKER_PER_DAY = "5"   # zapas zapytań Google dla trackera na każdy pozostały dzień miesiąca
+
+[[kv_namespaces]]
+binding = "CACHE"
+id = "KV_ID_PLACEHOLDER"   # podstawiane przy wdrożeniu (workflow tworzy przestrzeń KV, jeśli jej nie ma)

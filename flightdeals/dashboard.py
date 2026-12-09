@@ -5,14 +5,16 @@ import html
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 
 from . import links
 from .db import Database
 from .deals import LEVEL_ORDER, baggage_text, classify, find_deal, from_elsewhere, no_checked_bag, thresholds, typical_price
+from .airlines import NAMES as AIRLINE_NAMES
 from .models import Offer, age_hours, age_text
 from .route import day
 from .notify import STALE_HOURS, carrier_text, name, name_from, price_diff, price_lines, route_lines, via_home
-from .verify import Verification, summary_lines
+from .verify import Verification, google_airports, summary_lines
 
 # ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
 DARK_VARS = """color-scheme:dark;--surface-0:#111;--surface-1:#191919;--border:#2c2c2c;--text-primary:#efefef;
@@ -392,13 +394,22 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             f'<a href="{e(links.google_flights(best))}">Google{g_price}</a>',
             f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
             f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
+    if (cfg.get("search") or {}).get("api_url"):  # cena na żywo z Google dla tych dat — w wyszukiwarce
+        q = urlencode({"from": best.origin_airport, "from_name": f"{name_from(cfg, best.origin)} ({best.origin_airport})",
+                       "from_airports": google_airports(best.origin_airport), "to": best.destination_airport,
+                       "to_name": f"{name(cfg, dest)} ({best.destination_airport})",
+                       "to_airports": google_airports(best.destination_airport), "cabin": cabin, "mode": "dates",
+                       "out": best.depart.isoformat(), "ret": best.ret.isoformat(), "go": "1"})
+        btns.append(f'<a href="{SEARCH_PAGE}?{e(q)}">🔄 Sprawdź teraz</a>')
     rows.append(f'<div class="links">{"".join(btns)}</div>')
     return f'<div class="card" id="{cid}">' + "".join(rows) + '</div>'
 
 
 ABROAD_PAGE = "zagranica.html"
-# zakładki: (plik, etykieta, grupa z config.toml albo None = "z zagranicy")
-PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), (ABROAD_PAGE, "🌍 Z zagranicy", None)]
+SEARCH_PAGE = "szukaj.html"
+# zakładki: (plik, etykieta, grupa z config.toml albo None = "z zagranicy", "search" = wyszukiwarka)
+PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), (ABROAD_PAGE, "🌍 Z zagranicy", None),
+         (SEARCH_PAGE, "🔎 Szukaj", "search")]
 
 
 def page_for_group(group: str) -> str:
@@ -416,7 +427,7 @@ def _nav(cfg: dict, current: str) -> str:
     for f, label, g in PAGES:
         if g is None and not cfg.get("abroad", {}).get("enabled"):
             continue
-        if g is not None and g not in groups:
+        if g not in (None, "search") and g not in groups:
             continue
         on = ' class="on"' if f == current else ""
         tabs.append(f'<a href="{f}"{on}>{label}</a>')
@@ -592,6 +603,92 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
 def _external_new_tab(page: str) -> str:
     """Linki do wyszukiwarek otwierają się w nowej karcie — strona z lotami zostaje."""
     return re.sub(r'<a (?![^>]*target=)([^>]*href="https?://)', r'<a target="_blank" rel="noopener" \1', page)
+
+
+SEARCH_CSS = """
+.sform{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:8px}
+.sform label{display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px}
+.sform input,.sform select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;
+background:var(--surface-1);color:var(--text-primary)}
+.sform .wide{grid-column:1/-1}.sform .pair{display:flex;gap:8px}.sform .pair>div{flex:1}
+.radio{display:flex;gap:6px;flex-wrap:wrap}.radio label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 12px;
+border:1px solid var(--border);border-radius:99px;cursor:pointer;color:var(--text-primary);font-size:14px;background:var(--surface-1)}
+.radio input{width:auto;margin:0}.check{display:flex;align-items:center;gap:8px;font-size:14px}.check input{width:auto}
+.ac{position:relative}.sugg{position:absolute;left:0;right:0;top:100%;z-index:5;display:flex;flex-direction:column;
+background:var(--surface-1);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.15);overflow:hidden}
+.sugg:empty{display:none}.sugg button{text-align:left;padding:9px 10px;border:0;border-bottom:1px solid var(--border);
+background:none;color:var(--text-primary);font:inherit;font-size:14px;cursor:pointer}
+.go{padding:11px 18px;border-radius:10px;border:0;background:var(--series-1);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.links button{color:var(--series-1);background:none;font:inherit;font-size:14px;padding:7px 11px;border:1px solid var(--border);
+border-radius:8px;cursor:pointer}
+.logo{width:20px;height:20px;vertical-align:middle;margin-right:6px;border-radius:4px;background:#fff}
+.card.oldc .price{opacity:.5}.retbox .gcard{margin-top:8px;background:var(--surface-0)}
+#pinbox,#apiwarn{display:none}
+"""
+
+
+def render_search(cfg: dict, now: datetime) -> str:
+    """Strona 🔎 Szukaj: formularz + wyniki z serwera wyszukiwarki (web/szukaj.js)."""
+    api = (cfg.get("search") or {}).get("api_url", "")
+    airlines = sorted(([n, c] for c, n in AIRLINE_NAMES.items()), key=lambda a: a[0].lower())
+    airlines += [["Star Alliance", "STAR_ALLIANCE"], ["SkyTeam", "SKYTEAM"], ["oneworld", "ONEWORLD"]]
+    import json
+    opts = "".join(f'<option value="{html.escape(n)} ({c})">' for n, c in airlines)
+    page = [
+        f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
+        f'<meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>Szukaj lotów</title>{PWA_HEAD}<style>{CSS}{SEARCH_CSS}</style><script>{THEME_EARLY}</script></head>'
+        f'<body data-generated="{now.isoformat()}" data-api="{html.escape(api)}"><div class="viz-root">'
+        f'<div class="tip"></div>{_nav(cfg, SEARCH_PAGE)}'
+        f'<div class="head"><h1>🔎 Szukaj lotów</h1>'
+        f'<button class="theme" id="theme" type="button" aria-label="Zmień motyw: jasny / ciemny">🌙</button></div>'
+        f'<div class="stale"></div>'
+        f'<div class="muted">Dowolny kierunek i termin. <b>Google Flights</b> — ceny na żywo z liniami i przesiadkami '
+        f'(zużywa limit, widać ile zostało); <b>Aviasales</b> — za darmo, ceny z pamięci (do ~7 dni), często najtańsze '
+        f'od pośredników. Przy elastycznych datach najpierw Aviasales szuka najtańszych terminów, a Google sprawdzasz '
+        f'jednym kliknięciem.</div>',
+        '<div class="card warn" id="apiwarn" style="margin-top:10px">Serwer wyszukiwarki nie jest jeszcze podłączony — '
+        'formularz pokaże na razie tylko linki do wyszukiwarek.</div>',
+        '<div class="card" id="pinbox" style="margin-top:10px"><b>🔒 PIN</b> <span class="muted" id="pinmsg"></span>'
+        '<div class="pair" style="display:flex;gap:8px;margin-top:6px"><input id="pin" type="password" inputmode="numeric" '
+        'autocomplete="current-password" placeholder="PIN" style="flex:1;padding:9px 10px;border:1px solid var(--border);'
+        'border-radius:8px;font:inherit;background:var(--surface-1);color:var(--text-primary)">'
+        '<button type="button" class="go" id="pinsave">Zapisz</button></div></div>',
+        '<form id="sform" class="sform" autocomplete="off">'
+        '<div class="ac"><label for="from">Skąd</label><input id="from" placeholder="np. Warszawa">'
+        '<input type="hidden" id="from_code"><div class="sugg" id="from_list"></div></div>'
+        '<div class="ac"><label for="to">Dokąd</label><input id="to" placeholder="np. Tokio, Bali, NRT">'
+        '<input type="hidden" id="to_code"><div class="sugg" id="to_list"></div></div>'
+        '<div><label for="cabin">Klasa</label><select id="cabin" name="cabin">'
+        '<option value="economy">Ekonomiczna</option><option value="premium">Premium ekonomiczna</option>'
+        '<option value="business">Biznes</option><option value="first">Pierwsza</option></select></div>'
+        '<div><label for="airline">Przewoźnik (opcjonalnie)</label><input id="airline" name="airline" list="airline_list" '
+        'placeholder="dowolny — np. Qatar Airways"><datalist id="airline_list">' + opts + '</datalist></div>'
+        '<div class="wide"><label>Daty</label><div class="radio">'
+        '<label><input type="radio" name="mode" value="dates"> Konkretne daty</label>'
+        '<label><input type="radio" name="mode" value="flex" checked> Elastyczne (miesiąc)</label></div></div>'
+        '<div id="f_dates" class="pair"><div><label for="out">Wylot</label><input type="date" id="out" name="out"></div>'
+        '<div><label for="ret">Powrót</label><input type="date" id="ret" name="ret"></div></div>'
+        '<div id="f_flex" class="pair"><div style="flex:2"><label for="month">Miesiąc wylotu</label>'
+        '<input type="month" id="month" name="month"></div>'
+        '<div><label for="stay_min">Pobyt od</label><input type="number" id="stay_min" name="stay_min" min="1" max="60"></div>'
+        '<div><label for="stay_max">do (dni)</label><input type="number" id="stay_max" name="stay_max" min="1" max="60"></div></div>'
+        '<div><label for="stops">Przesiadki</label><select id="stops" name="stops"><option value="0">Dowolne</option>'
+        '<option value="1">Bez przesiadek</option><option value="2">Maks. 1</option><option value="3">Maks. 2</option></select></div>'
+        '<div class="wide check" id="f_google"><input type="checkbox" id="google" name="google" checked>'
+        '<label for="google" style="margin:0;font-size:14px;color:var(--text-primary)">Sprawdź też w Google Flights na żywo '
+        '<span class="muted">(1 z limitu; powtórka w ciągu 6 h za darmo)</span></label></div>'
+        '<div class="wide"><button class="go" type="submit">Szukaj</button> '
+        '<span class="muted" id="budget" style="margin-left:8px;font-size:13px"></span></div></form>',
+        '<div id="results" style="margin-top:14px"></div>',
+        f'<script type="application/json" id="airlines">{json.dumps(airlines, ensure_ascii=False)}</script>',
+        f'<script>{JS}</script><script src="szukaj.js"></script></div></body></html>',
+    ]
+    return _external_new_tab("".join(page))
+
+
+def write_search(cfg: dict, path: Path, now: datetime) -> None:
+    path.write_text(render_search(cfg, now), encoding="utf-8")
 
 
 def write(cfg: dict, db: Database, path: Path, now: datetime, compare: dict | None = None) -> None:
