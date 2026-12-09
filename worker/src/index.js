@@ -52,6 +52,20 @@ export default {
       if (url.pathname === "/api/status") return json({ budget: await budget(env) }, 200, cors);
       if (url.pathname === "/api/search") return json(await search(env, body), 200, cors);
       if (url.pathname === "/api/return") return json(await returnLeg(env, body), 200, cors);
+      if (url.pathname === "/api/calendar-probe") {  // diagnostyka: surowa odpowiedź kalendarza Google (1 z limitu)
+        const p = { engine: "google_flights_calendar", currency: "PLN", hl: "pl", gl: "pl", ...(body.params || {}) };
+        const u = new URL(SERP);
+        for (const [k, v] of Object.entries(p)) u.searchParams.set(k, String(v));
+        u.searchParams.set("api_key", env.SERPAPI_KEY);
+        const d = await (await fetch(u)).json().catch(() => ({}));
+        const sum = {};
+        for (const [k, v] of Object.entries(d)) {
+          if (k === "search_metadata" || k === "search_parameters") sum[k] = v;
+          else sum[k] = Array.isArray(v) ? { length: v.length, first: v.slice(0, 4), last: v.slice(-2) } : v;
+        }
+        delete (sum.search_metadata || {}).json_endpoint;
+        return json(sum, 200, cors);
+      }
       if (url.pathname === "/api/telegram-setup") return json(await setupWebhook(env, url.origin), 200, cors);
       if (url.pathname === "/api/telegram-test") {
         const built = await buildQuery(String(body.text || ""), deps);
