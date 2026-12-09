@@ -27,7 +27,11 @@ const FILLER = new Set(["w", "we", "na", "lot", "loty", "lotu", "lotów", "lotow
   "lecieć", "leciec", "polecieć", "polecieć", "polecieć", "mi", "proszę", "prosze", "jakiś", "jakis", "jakieś", "jakies",
   "coś", "cos", "tani", "tanie", "tanio", "taniej", "najtańszy", "najtansze", "najtańsze", "najtaniej", "to", "a", "ten",
   "te", "ta", "jest", "są", "sa", "czy", "może", "moze", "jak", "dla", "mnie", "nas", "może", "około", "okolo", "ok",
-  "ile", "kosztuje", "cena", "ceny", "termin", "terminy", "przelot", "przeloty", "samolot", "samolotem", "lotem"]);
+  "ile", "kosztuje", "cena", "ceny", "termin", "terminy", "przelot", "przeloty", "samolot", "samolotem", "lotem",
+  "ale", "jednak", "lepiej", "raczej", "albo", "lub", "no", "ok", "okej", "dobra", "dobrze", "zamiast", "tylko", "też", "tez",
+  "jeszcze", "wolę", "wole", "wtedy", "potem", "później", "pozniej", "inaczej", "hmm", "hej", "cześć", "czesc", "teraz",
+  "spróbuj", "sprobuj", "daj", "podaj", "wyszukaj", "szukam", "szukamy", "lecimy", "lecę", "lece", "chcemy", "może",
+  "jaki", "jakie", "jakiej", "którym", "kiedy", "najlepiej", "opcje", "opcja", "wersja", "wersji"]);
 const ALLIANCES = { "star alliance": "STAR_ALLIANCE", "staralliance": "STAR_ALLIANCE", "skyteam": "SKYTEAM", "oneworld": "ONEWORLD" };
 const PL_DAYS = ["nd", "pon", "wt", "śr", "czw", "pt", "sob"];
 
@@ -133,6 +137,7 @@ export function parseCommand(text, today = new Date()) {
     }
     if (q.stay_min > q.stay_max) [q.stay_min, q.stay_max] = [q.stay_max, q.stay_min];
   }
+  q.touched = touched;
   return { query: q };
 }
 
@@ -194,7 +199,11 @@ export async function resolvePlace(term, placesFn) {
     // tylko nazwy zaczynające się od wpisanego tekstu — „To” nie może dać Poznania
     const ok = places.filter(p => [p.name, p.city_name].some(n => plain(n).startsWith(c)) || p.code === cand.toUpperCase());
     const pick = ok.find(p => p.type === "city") || ok[0];
-    if (pick) return pick;
+    if (pick) {
+      // „Ale” → „Aleksandria”: krótki początek długiej nazwy = zgadywanie; takie dopasowanie oznaczamy jako niepewne
+      const full = Math.max(...[pick.name, pick.city_name].filter(n => plain(n).startsWith(c)).map(n => plain(n).length), c.length);
+      return { ...pick, weak: pick.code !== cand.toUpperCase() && c.length / full < 0.6 };
+    }
   }
   return null;
 }
@@ -203,7 +212,7 @@ export async function resolvePlace(term, placesFn) {
 export function mergeFollowUp(last, part) {
   const q = { ...last };
   if (part.mode === "dates") { q.mode = "dates"; q.out = part.out; q.ret = part.ret; }
-  else if (part.month) { q.mode = "flex"; q.month = part.month; delete q.out; delete q.ret; delete q.month_guessed; }
+  else if (part.month && !part.month_guessed) { q.mode = "flex"; q.month = part.month; delete q.out; delete q.ret; delete q.month_guessed; }
   if (part.cabin_set) q.cabin = part.cabin;
   if (part.stay_set) { q.stay_min = part.stay_min; q.stay_max = part.stay_max; }
   if (part.airline) q.airline = part.airline;
@@ -351,6 +360,13 @@ export async function buildQuery(text, deps, today = new Date(), last = null) {
     q.country = country.name;
     q.cities = country.cities;
   } else to = await resolvePlace(q.to_term, deps.places);
+  if (to && to.weak) {
+    if (last && q.touched) {  // „Ale w lutym” — to zmiana poprzedniego szukania, nie nowe miejsce
+      return { query: mergeFollowUp(last, q), followup: true };
+    }
+    const where = to.country ? ` (${to.country})` : "";
+    return { error: `Nie jestem pewien, o co chodzi w „${q.to_term}” — o ${to.name}${where}? Napisz pełną nazwę miasta albo kraju.` };
+  }
   if (!to) return { error: `Nie znam miejsca „${q.to_term}” — spróbuj nazwy miasta, kraju albo kodu lotniska (np. TYO, HND).` };
   const from = q.from_term ? await resolvePlace(q.from_term, deps.places)
     : { code: "WAW", name: "Warszawa", type: "city", city_code: "WAW", airports: "WAW,WMI" };

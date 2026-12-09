@@ -166,3 +166,25 @@ test("Telegram: kraje, poprawki i termin z poprzedniego szukania", async () => {
   assert.match(text, /<b>2300 zł<\/b>.*<b>Pekin<\/b>/);
   assert.match(text, /<b>2500 zł<\/b>.*<b>Szanghaj<\/b>/);
 });
+
+test("Telegram: „Ale w lutym” zmienia poprzednie szukanie, a niepewne miejsce — dopytanie", async () => {
+  const places = async term => ({ places: [{ code: "ALY", type: "city", name: "Aleksandria", country: "Egipt" },
+                                           { code: "SEL", type: "city", name: "Seul" }]
+    .filter(p => p.name.toLowerCase().startsWith(term.toLowerCase())) });
+  const last = { from: "WAW", from_name: "Warszawa", to: "BJS", to_name: "Pekin", country: "Chiny",
+                 cities: [{ code: "BJS", name: "Pekin" }], cabin: "economy", mode: "flex", month: "2027-03",
+                 stay_min: 7, stay_max: 14, google: true };
+  let b = await buildQuery("Ale w lutym", { places }, TODAY, last);
+  assert.equal(b.query.country, "Chiny");
+  assert.equal(b.query.month, "2027-02");
+  b = await buildQuery("Ale może jednak w kwietniu?", { places }, TODAY, last);
+  assert.equal(b.query.month, "2027-04");
+  b = await buildQuery("Ale", { places }, TODAY, null);
+  assert.match(b.error, /Nie wiem, dokąd/);
+  b = await buildQuery("Alek", { places }, TODAY, null);                // krótki początek długiej nazwy — dopytaj
+  assert.match(b.error, /Nie jestem pewien.*Aleksandria \(Egipt\)/);
+  b = await buildQuery("Aleksandria luty", { places }, TODAY, last);
+  assert.equal(b.query.to, "ALY");
+  b = await buildQuery("Seulu marzec", { places }, TODAY, null);
+  assert.equal(b.query.to, "SEL");
+});
