@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, links, public, rss, social
+from . import dashboard, discover, links, public, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -629,6 +629,19 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                 log.info("Instagram: pierwsza karta - %s", social.seed(cfg, db, now))
                 db.set("ig_first_seed", now.isoformat(timespec="seconds"))
             social.publish(cfg, db, env.get("INSTAGRAM_TOKEN", ""), now)
+        except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu
+            log.exception("Instagram: błąd")
+        try:
+            threads.publish(cfg, db, env, now)
+        except Exception as exc:  # noqa: BLE001
+            log.exception("Threads: błąd")
+            if isinstance(exc, threads.ThreadsError):
+                warn(db, tg, f"Threads: {exc}", now, "threads")
+        left = threads.days_left(db, now)
+        if cfg.get("threads", {}).get("enabled") and left is not None and left < 10:
+            warn(db, tg, f"Token Threads wygasa za {left:.0f} dni i nie udało się go odnowić - "
+                         "trzeba go zdobyć na nowo (tryb threads-auth).", now, "threads_token")
+        try:
             social.prune(db, ig_dir, now)
             social.write_index(cfg, db, ig_dir, now)
         except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu

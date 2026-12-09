@@ -38,14 +38,48 @@ def affiliate(url: str) -> str:
     return tpl.replace("{url}", quote(url, safe=""))
 
 
-def aviasales(o: Offer) -> str:
+def raw_aviasales(o: Offer) -> str:
     """Dokładna oferta (link ze źródła), a gdy go nie ma (biznes) - wyszukiwanie Aviasales z tymi datami.
     Format: WAW2702HKT1103c1 = WAW→HKT 27.02, powrót 11.03, klasa biznes (c), 1 dorosły."""
     if o.link:
-        return affiliate(o.link)
+        return o.link
     cls = "c" if o.cabin == "business" else ""
-    return affiliate(f"https://www.aviasales.com/search/{o.origin_airport}{o.depart:%d%m}{o.destination_airport}"
-                     f"{o.ret:%d%m}{cls}1?currency=pln")
+    return (f"https://www.aviasales.com/search/{o.origin_airport}{o.depart:%d%m}{o.destination_airport}"
+            f"{o.ret:%d%m}{cls}1?currency=pln")
+
+
+def aviasales(o: Offer) -> str:
+    return affiliate(raw_aviasales(o))
+
+
+def short_affiliate(url: str, token: str, sub: str, session=None) -> str | None:
+    """Krótki link partnerski (np. aviasales.tpx.lt/...) z API Travelpayouts; None, gdy się nie da.
+    Projekt (trs) i marker bierzemy z szablonu [affiliate] aviasales."""
+    m, t = re.search(r"marker=(\d+)", AFFILIATE), re.search(r"trs=(\d+)", AFFILIATE)
+    if not (m and t and token and "aviasales." in url):
+        return None
+    import requests
+    try:
+        r = (session or requests).post("https://api.travelpayouts.com/links/v1/create", timeout=20,
+                                       headers={"X-Access-Token": token},
+                                       json={"trs": int(t.group(1)), "marker": int(m.group(1)), "shorten": True,
+                                             "links": [{"url": url, "sub_id": sub}]})
+        data = r.json()
+    except Exception:  # noqa: BLE001 - brak krótkiego linku to nie błąd, użyjemy długiego
+        return None
+    found = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("partner_url"), str):
+                found.append(x["partner_url"])
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(data)
+    return found[0] if found and found[0].startswith("https://") else None
 
 
 def kiwi(o: Offer) -> str:

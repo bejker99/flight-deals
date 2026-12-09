@@ -422,3 +422,14 @@ max_per_day = 5                       # postów dziennie (Instagram pozwala 100)
 max_per_run = 1                       # najwyżej jeden post na przebieg (co 30 min)
 max_age_hours = 12                    # starszych kart nie publikujemy - cena mogła zniknąć
 hours = [8, 23]                       # publikujemy tylko w ciągu dnia
+
+[threads]
+# Te same karty co na Instagram + krótki tekst z klikalnym linkiem do biletów (link partnerski, SubID "threads").
+# Token: raz tryb threads-auth (kod z okna autoryzacji), potem odnawiany co tydzień. Sekret: THREADS_APP_SECRET.
+enabled = true
+app_id = "1515282804030178"           # Threads app ID (nie jest tajne)
+redirect_uri = "https://bejkerlata.pl/"
+max_per_day = 5
+max_per_run = 1
+max_age_hours = 12
+hours = [8, 23]

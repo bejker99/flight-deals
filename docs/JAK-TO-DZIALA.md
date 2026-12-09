@@ -96,3 +96,12 @@ Każda okazja, która trafia na kanał Telegram, dostaje też kartę na Instagra
 
 Ustawienia: `[instagram]` w config.toml. `publish = false` oznacza tylko podgląd, bez publikacji.
 Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Tracker lotów → Run workflow → `ig-check`.
+
+## 🧵 Threads
+
+Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i klikalnym linkiem do biletów oznaczonym „(link partnerski)”, SubID `threads`. Najpierw próbujemy krótkiego linku z API Travelpayouts. Jeśli się nie uda, idzie link partnerski do wyszukiwania Aviasales na te same daty.
+
+- **Token:** zdobywany raz w trybie `threads-auth` (pole `code` = kod z paska adresu po autoryzacji). Przebieg odnawia go co tydzień. W bazie jest zaszyfrowany kluczem z sekretu `THREADS_APP_SECRET`, bo gałąź data jest publiczna.
+- **Ostrzeżenie:** gdy do wygaśnięcia tokenu zostanie mniej niż 10 dni, przyjdzie ostrzeżenie na prywatny Telegram.
+- **Ręcznie:** `threads-publish` publikuje gotową kartę od razu.
+- **Ustawienia:** `[threads]` w config.toml (5 postów dziennie, 8:00-23:00, karty do 12 h).

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import requests
 
+from . import links
 from .airlines import airline_name
 from .db import Database
 from .deals import from_elsewhere, is_self_transfer, no_checked_bag
@@ -44,6 +45,10 @@ KIND_ORDER = {"steal": 0, "discover": 1, "good": 2}
 
 def _table(db: Database) -> None:
     db.conn.execute(SCHEMA)
+    cols = {r[1] for r in db.conn.execute("PRAGMA table_info(social)")}
+    for col, typ in [("th_status", "TEXT"), ("th_tries", "INTEGER DEFAULT 0"), ("th_media", "TEXT"), ("th_info", "TEXT")]:
+        if col not in cols:
+            db.conn.execute(f"ALTER TABLE social ADD COLUMN {col} {typ}")
 
 
 def pl_dates(d1: date, d2: date) -> str:
@@ -95,7 +100,7 @@ def deal_payload(cfg: dict, deal: Deal, country: str | None = None) -> dict:
     return {"kind": deal.level, "city": city, "country": country or COUNTRY.get(o.destination, ""),
             "price": round(o.price), "from": frm, "stops": _stops(o), "pills": pills, "usual": usual and round(usual),
             "warn": warn, "depart": o.depart.isoformat(), "ret": o.ret.isoformat(), "stay": o.stay_days,
-            "hashtag": _tag(name(cfg, o.destination))}
+            "hashtag": _tag(name(cfg, o.destination)), "url": links.raw_aviasales(o)}
 
 
 def find_payload(cfg: dict, f) -> dict:
@@ -108,7 +113,7 @@ def find_payload(cfg: dict, f) -> dict:
     return {"kind": "discover", "city": f.name, "country": f.country, "price": round(o.price),
             "from": "z " + name_from(cfg, o.origin), "stops": _stops(o), "pills": pills,
             "usual": usual and round(usual), "warn": "", "depart": o.depart.isoformat(), "ret": o.ret.isoformat(),
-            "stay": o.stay_days, "hashtag": _tag(f.name)}
+            "stay": o.stay_days, "hashtag": _tag(f.name), "url": links.raw_aviasales(o)}
 
 
 def enqueue(cfg: dict, db: Database, payload: dict, now: datetime) -> None:
@@ -393,14 +398,16 @@ STATUS_PL = {"new": "czeka na kartę", "rendered": "gotowa, czeka na publikację
 def write_index(cfg: dict, db: Database, out: Path, now: datetime) -> None:
     """bejkerlata.pl/ig/ - podgląd kart i opisów (co poszło, co czeka)."""
     _table(db)
-    rows = db.conn.execute("SELECT id, ts, payload, status, image, info FROM social ORDER BY ts DESC LIMIT 30").fetchall()
+    rows = db.conn.execute("SELECT id, ts, payload, status, image, info, th_status FROM social "
+                           "ORDER BY ts DESC LIMIT 30").fetchall()
     out.mkdir(parents=True, exist_ok=True)
     pub = "włączona" if cfg.get("instagram", {}).get("publish") else "WYŁĄCZONA (tylko podgląd)"
     items = []
-    for pid, ts, payload, status, image, info in rows:
+    for pid, ts, payload, status, image, info, th in rows:
         img = f'<img src="{html.escape(image)}" loading="lazy">' if image else '<div class="ph">karta w drodze…</div>'
         extra = f"<br><small>{html.escape(info or '')}</small>" if status == "failed" else ""
-        items.append(f'<div class="it">{img}<p><b>{html.escape(STATUS_PL.get(status, status))}</b> · '
+        items.append(f'<div class="it">{img}<p>Instagram: <b>{html.escape(STATUS_PL.get(status, status))}</b> · '
+                     f'Threads: <b>{"✅" if th == "posted" else "❌" if th == "failed" else "-"}</b> · '
                      f'{html.escape(ts[:16].replace("T", " "))}{extra}</p>'
                      f'<pre>{html.escape(caption(cfg, json.loads(payload)))}</pre></div>')
     (out / "index.html").write_text(f"""<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">
@@ -416,9 +423,8 @@ pre{{white-space:pre-wrap;font:13px/1.4 system-ui,sans-serif;background:#f7f7f7;
 <div class="g">{"".join(items) or "<p>Jeszcze nic - karty powstają, gdy okazja trafia na kanał.</p>"}</div></body></html>""")
 
 
-def seed(cfg: dict, db: Database, now: datetime, hours: int = 24) -> str | None:
-    """Karta z najświeższej okazji, która poszła na kanał (🔥 przed 👀), wg aktualnej ceny. Zwraca miasto albo None.
-    Do pierwszego posta i ręcznych testów (tryb ig-seed)."""
+def candidates(cfg: dict, db: Database, now: datetime, hours: int = 24):
+    """Karty (payload) z okazji, które poszły na kanał w ostatnich `hours` h (🔥 przed 👀), wg aktualnej ceny."""
     from .app import typical_price  # tu, nie na górze: app importuje social
     from .deals import find_deal
     since = (now - timedelta(hours=hours)).isoformat(timespec="seconds")
@@ -434,9 +440,31 @@ def seed(cfg: dict, db: Database, now: datetime, hours: int = 24) -> str | None:
         deal = find_deal(cfg, gkey, dest, cabin, offers,
                          db.baseline(dest, cabin, now.date(), hist["window_days"], hist["min_days"]),
                          typical_price(cfg, db, dest, cabin, now.date()))
-        if deal is None or is_self_transfer(cfg, deal.offer):
-            continue
-        p = deal_payload(cfg, deal)
+        if deal is not None and not is_self_transfer(cfg, deal.offer):
+            yield deal_payload(cfg, deal)
+
+
+def seed(cfg: dict, db: Database, now: datetime) -> str | None:
+    """Karta z najświeższej okazji z kanału. Zwraca miasto albo None. Do pierwszego posta i testów (ig-seed)."""
+    for p in candidates(cfg, db, now):
         enqueue(cfg, db, p, now)
         return p["city"]
     return None
+
+
+def backfill_urls(cfg: dict, db: Database, now: datetime) -> int:
+    """Karty sprzed zapisywania linku (do Threads) - dopisz link, jeśli ta sama oferta nadal jest w bazie."""
+    _table(db)
+    rows = [(pid, json.loads(pl)) for pid, pl in db.conn.execute("SELECT id, payload FROM social")]
+    missing = [(pid, p) for pid, p in rows if not p.get("url")]
+    if not missing:
+        return 0
+    fixed = 0
+    for c in candidates(cfg, db, now):
+        for pid, p in missing:
+            if (p["city"], p["price"], p["depart"], p["ret"]) == (c["city"], c["price"], c["depart"], c["ret"]):
+                p["url"] = c["url"]
+                db.conn.execute("UPDATE social SET payload = ? WHERE id = ?", (json.dumps(p, ensure_ascii=False), pid))
+                fixed += 1
+    db.conn.commit()
+    return fixed

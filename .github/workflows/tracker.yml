@@ -8,8 +8,12 @@ on:
       mode:
         description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa, sms-przyklad = SMS jak przy prawdziwej okazji"
         type: choice
-        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe, ig-check, ig-seed, ig-publish]
+        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe, ig-check, ig-seed, ig-publish, threads-auth, threads-publish]
         default: run
+      code:
+        description: "Tylko dla threads-auth: kod z paska adresu po autoryzacji (to, co jest po code=)"
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -63,6 +67,8 @@ jobs:
           SMS_TO: ${{ secrets.SMS_TO }}
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          THREADS_CODE: ${{ inputs.code }}
         run: python -m flightdeals "${{ inputs.mode || 'run' }}"
 
       # Karty na Instagram: przeglądarka instaluje się tylko, gdy w kolejce są nowe okazje.

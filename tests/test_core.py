@@ -1067,3 +1067,51 @@ def test_channel_posts_go_to_instagram_queue(cfg, db):
     d = find_deal(cfg, "europe", "BCN", "economy", [o], None)
     app.dispatch(cfg, db, [d], tg, SmsApi(None, None), NOW, None, ch)
     assert sent and social.pending(db) == 1
+
+
+def test_threads_token_text_and_publish(cfg, db):
+    from flightdeals import social, threads
+    threads.save_token(db, "sekret", "TOKEN123", 5184000, NOW)
+    assert "TOKEN123" not in (db.get("threads_token") or "")  # w bazie tylko zaszyfrowany
+    assert threads.load_token(db, "sekret") == "TOKEN123" and threads.load_token(db, "inny") == ""
+    assert 59 < threads.days_left(db, NOW) <= 60
+    base = {"kind": "steal", "city": "Malta", "country": "MT", "price": 150, "from": "z Katowic",
+            "stops": "bez przesiadek", "pills": [["🗓️", "x"], ["✈️", "Wizz Air · ok. 3 h"], ["🎒", "mały plecak w cenie"]],
+            "usual": 320, "warn": "", "depart": "2027-01-10", "ret": "2027-01-16", "stay": 6, "hashtag": "malta",
+            "url": "https://www.aviasales.com/search/KTW1001MLA16011"}
+    t = threads.text(cfg, base, "https://aviasales.tpx.lt/abc")
+    assert t.startswith("🔥 Malta 🇲🇹 za 150 zł w obie strony!") and "(link partnerski)" in t
+    assert "t.me/kapitanokazja" in t and "—" not in t and threads.length(t) <= threads.LIMIT
+    long = threads.text(cfg, base, "https://tp.media/r?" + "x" * 420)  # bardzo długi link: tniemy szczegóły
+    assert threads.length(long) <= threads.LIMIT and "tp.media" not in long and "Link do biletów: t.me/kapitanokazja" in long
+    cfg["instagram"]["enabled"] = True
+    social.enqueue(cfg, db, base, NOW - timedelta(hours=1))
+    db.conn.execute("UPDATE social SET status = 'posted', image = 'm.jpg'")
+    db.set("threads_user_id", "42")
+    sent = []
+    post = lambda token, uid, url, body: sent.append((token, uid, url, body)) or "T1"  # noqa: E731
+    env = {"THREADS_APP_SECRET": "sekret", "TRAVELPAYOUTS_TOKEN": "tp"}
+    assert threads.publish(cfg, db, {}, NOW, ready=lambda u: True, post=post) == 0  # bez sekretu nic
+    n = threads.publish(cfg, db, env, NOW, ready=lambda u: True, post=post,
+                        shorten=lambda url, tok, sub: "https://aviasales.tpx.lt/abc" if sub == "threads" else None)
+    assert n == 1 and sent[0][:3] == ("TOKEN123", "42", "https://bejkerlata.pl/ig/m.jpg")
+    assert "https://aviasales.tpx.lt/abc" in sent[0][3]
+    assert threads.publish(cfg, db, env, NOW, ready=lambda u: True, post=post) == 0  # już opublikowana
+    assert db.conn.execute("SELECT th_status FROM social").fetchone()[0] == "posted"
+
+
+def test_short_affiliate_parses_partner_url(monkeypatch):
+    from flightdeals import links
+    links.set_affiliate("https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&u={url}")
+
+    class Resp:
+        def json(self):
+            return {"code": "success", "result": {"links": [{"code": "success", "partner_url": "https://aviasales.tpx.lt/Ab1"}]}}
+
+    class S:
+        def post(self, url, **kw):
+            assert kw["json"]["trs"] == 614474 and kw["json"]["marker"] == 818828
+            assert kw["json"]["links"][0]["sub_id"] == "threads"
+            return Resp()
+    assert links.short_affiliate("https://www.aviasales.com/search/X", "tok", "threads", S()) == "https://aviasales.tpx.lt/Ab1"
+    assert links.short_affiliate("https://www.google.com/", "tok", "threads", S()) is None
