@@ -130,3 +130,39 @@ test("Telegram: prawdziwe zdania z czatu", async () => {
   assert.equal(await resolvePlace("To", places), null);
   assert.equal((await resolvePlace("Poznania", places)).code, "POZ");
 });
+
+test("Telegram: kraje, poprawki i termin z poprzedniego szukania", async () => {
+  const { answer } = await import("../src/telegram.js");
+  const places = async term => ({ places: [{ code: "CHI", type: "city", name: "Chicago" }]
+    .filter(p => p.name.toLowerCase().startsWith(term.toLowerCase())) });
+  assert.ok(!termCandidates("Chin").includes("Chi"));
+  const last = { from: "WAW", from_name: "Warszawa", to: "SEL", to_name: "Seul", cabin: "business", mode: "flex",
+                 month: "2027-03", stay_min: 7, stay_max: 14, google: true };
+  let b = await buildQuery("A lot do Chin klasa economy", { places }, TODAY, last);
+  assert.equal(b.query.country, "Chiny");
+  assert.equal(b.query.cabin, "economy");
+  assert.equal(b.query.month, "2027-03");          // miesiąc z poprzedniego szukania
+  assert.equal(b.query.inherited, true);
+  b = await buildQuery("Chin nie Chicago", { places }, TODAY, last);
+  assert.equal(b.query.country, "Chiny");
+  assert.equal(b.query.cabin, "business");          // klasa też z poprzedniego
+  b = await buildQuery("Chicago kwiecień", { places }, TODAY, last);
+  assert.equal(b.query.to, "CHI");
+  assert.equal(b.query.month, "2027-04");
+
+  // kraj: Aviasales dla każdego miasta, wspólna lista z nazwą miasta
+  const seen = [];
+  const search = async (env, x) => {
+    seen.push(x.to);
+    return { aviasales: { offers: x.to === "SHA" ? [{ depart: "2027-03-03", ret: "2027-03-13", price: 2500, airline: "CA" }]
+                              : x.to === "BJS" ? [{ depart: "2027-03-05", ret: "2027-03-15", price: 2300, airline: "CA" }] : [] } };
+  };
+  const kv = new Map();
+  const env = { CACHE: { get: async (k) => (kv.has(k) ? JSON.parse(kv.get(k)) : null), put: async (k, v) => kv.set(k, v) } };
+  kv.set("tg:last", JSON.stringify(last));
+  const text = await answer("A lot do Chin klasa economy", env, { places, search });
+  assert.deepEqual(seen, ["BJS", "SHA", "CAN", "CTU"]);
+  assert.match(text, /Warszawa → Chiny<\/b> · marzec 2027/);
+  assert.match(text, /<b>2300 zł<\/b>.*<b>Pekin<\/b>/);
+  assert.match(text, /<b>2500 zł<\/b>.*<b>Szanghaj<\/b>/);
+});

@@ -139,7 +139,7 @@ jobs:
         run: |
           BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin}')
           echo "Webhook:"; curl -s -X POST "$URL/api/telegram-setup" -H 'content-type: application/json' -d "$BODY" | jq -c .
-          for TEXT in "/szukaj Tokio marzec biznes" "Znajdź lot do Seulu biznes klasa w marcu" "Seulu kwiecień QR"; do
+          for TEXT in "Znajdź lot do Seulu biznes klasa w marcu" "A lot do Chin klasa economy" "Chin nie Chicago"; do
             echo "── $TEXT"
             BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg t "$TEXT" '{pin:$pin, text:$t}')
             curl -s -X POST "$URL/api/telegram-test" -H 'content-type: application/json' -d "$BODY" \

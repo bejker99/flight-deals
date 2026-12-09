@@ -183,7 +183,12 @@
       ` <span class="muted">· ${esc(f.airline || "")} ${esc(f.number || "")}${f.overnight ? " · 🌙 nocny" : ""}</span>`;
   }
 
-  function googleCard(f, q, i, isReturn) {
+  function googleCard(f, q, i, isReturn, gurl) {
+    // zakup: Google Flights z tymi datami (tam wybierasz ten lot i widzisz, gdzie kupić) albo Skyscanner/Kiwi
+    const L = links({ from: isReturn ? q.from : (f.legs[0] || {}).from || q.from,
+                      to: isReturn ? q.to : (f.legs[f.legs.length - 1] || {}).to || q.to, depart: q.out, ret: q.ret }, q.cabin);
+    const buy = isReturn ? "" : `<div class="links">${btn(gurl || L.google, "Kup — Google Flights ↗", true)}${btn(L.skyscanner, "Skyscanner")}${btn(L.kiwi, "Kiwi")}</div>
+      <div class="muted" style="font-size:12px">W Google wybierz ten lot (${esc(f.airlines.join(" + "))}, ${zl(f.price)}) — pokaże, gdzie go kupić.</div>`;
     const warn = [];
     if (f.total >= 24 * 60) warn.push("⚠️ ponad dobę w podróży");
     if (f.layovers.some(l => l.overnight)) warn.push("🌙 nocna przesiadka");
@@ -196,6 +201,7 @@
       <div class="route">${f.legs.map(l => `<div>${legLine(l)}</div>`).join("")}</div>
       ${warn.length ? `<div class="kv warn">${warn.join(" · ")}</div>` : ""}
       ${f.notes.length ? `<div class="kv muted">🧳 ${esc(f.notes.join(" · "))}</div>` : ""}
+      ${buy}
       ${!isReturn && f.token ? `<div class="links"><button type="button" class="ret" data-i="${i}">↩️ Pokaż lot powrotny <span class="muted">(1 z limitu)</span></button></div><div class="retbox" id="ret${i}"></div>` : ""}
     </div>`;
   }
@@ -218,7 +224,7 @@
     return `<h2>🔎 Google Flights — na żywo${g.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>
       ${hint}${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} — poniżej najtańsze z innymi liniami.</div>` : ""}
       <div class="muted">${dd(q.out)} – ${dd(q.ret)} (${stay(q.out, q.ret)} dni) · cena za bilet w obie strony${lvl ? ` · <b>Google: cena ${lvl}</b>` : ""}${typ}${g.more ? ` · i ${g.more} droższych` : ""}</div>
-      <div class="grid">${g.flights.map((f, i) => googleCard(f, q, i, false)).join("")}</div>${open}`;
+      <div class="grid">${g.flights.map((f, i) => googleCard(f, q, i, false, g.url)).join("")}</div>${open}`;
   }
 
   function renderAvia(a, q) {

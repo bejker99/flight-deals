@@ -90,6 +90,8 @@ export function parseCommand(text, today = new Date()) {
   take(/\b(?:linia|linie|linią|przewoźnik)\s+([A-Za-z0-9]{2})\b/i, m => { q.airline = m[1].toUpperCase(); });
   take(/(?<![\p{L}\d])([A-Z][A-Z0-9]|[0-9][A-Z])(?![\p{L}\d])/u, m => { q.airline = q.airline || m[1]; });
 
+  // poprawka „Chin nie Chicago”, „do Chin, nie do Chicago” — wszystko po „nie” pomijamy
+  t = t.replace(/[,;]?\s+nie\s+.*$/i, " ");
   // miesiąc słownie (+ ewentualny rok)
   const words = t.split(/\s+/).filter(Boolean);
   const rest = [];
@@ -135,16 +137,53 @@ export function parseCommand(text, today = new Date()) {
 }
 
 // odmiana: „Bangkoku” → „Bangkok”, „Krakowa” → „Krakow” — autouzupełnianie szuka po początku nazwy
+const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
+
+// kraje → główne miasta (Aviasales i Google znają miasta, nie kraje); dopasowanie po początku słowa: „Chin”, „Chinach”
+const C = (code, name, airports) => ({ code, name, type: "city", city_code: code, airports: airports || code });
+export const COUNTRIES = [
+  [/^chin/, "Chiny", [C("BJS", "Pekin", "PEK,PKX"), C("SHA", "Szanghaj", "PVG,SHA"), C("CAN", "Kanton"), C("CTU", "Chengdu", "TFU,CTU")]],
+  [/^japon/, "Japonia", [C("TYO", "Tokio", "NRT,HND"), C("OSA", "Osaka", "KIX,ITM")]],
+  [/^kore/, "Korea Płd.", [C("SEL", "Seul", "ICN,GMP")]],
+  [/^tajland/, "Tajlandia", [C("BKK", "Bangkok", "BKK,DMK"), C("HKT", "Phuket")]],
+  [/^wietnam/, "Wietnam", [C("SGN", "Ho Chi Minh"), C("HAN", "Hanoi")]],
+  [/^indonez|^bali$/, "Indonezja", [C("DPS", "Bali"), C("JKT", "Dżakarta", "CGK")]],
+  [/^filipin/, "Filipiny", [C("MNL", "Manila")]],
+  [/^malezj/, "Malezja", [C("KUL", "Kuala Lumpur")]],
+  [/^singapur/, "Singapur", [C("SIN", "Singapur")]],
+  [/^indi[ea]|^indii/, "Indie", [C("DEL", "Delhi"), C("BOM", "Mumbaj")]],
+  [/^tajwan/, "Tajwan", [C("TPE", "Tajpej", "TPE")]],
+  [/^hiszpan/, "Hiszpania", [C("BCN", "Barcelona"), C("MAD", "Madryt"), C("AGP", "Malaga"), C("PMI", "Palma")]],
+  [/^wloch|^italia/, "Włochy", [C("ROM", "Rzym", "FCO,CIA"), C("MIL", "Mediolan", "MXP,LIN,BGY"), C("NAP", "Neapol"), C("CTA", "Katania")]],
+  [/^portugal/, "Portugalia", [C("LIS", "Lizbona"), C("OPO", "Porto"), C("FAO", "Faro")]],
+  [/^grecj/, "Grecja", [C("ATH", "Ateny"), C("HER", "Heraklion"), C("RHO", "Rodos")]],
+  [/^usa$|^stan(y|ach|ow|ów)|^ameryk/, "USA", [C("NYC", "Nowy Jork", "JFK,EWR,LGA"), C("CHI", "Chicago", "ORD,MDW"), C("LAX", "Los Angeles"), C("MIA", "Miami", "MIA,FLL")]],
+  [/^turcj/, "Turcja", [C("IST", "Stambuł", "IST,SAW"), C("AYT", "Antalya")]],
+  [/^egipt/, "Egipt", [C("HRG", "Hurghada"), C("SSH", "Szarm el-Szejk"), C("CAI", "Kair")]],
+  [/^emirat|^zea$/, "Emiraty", [C("DXB", "Dubaj", "DXB,DWC")]],
+  [/^angli|^wielk.*bryt|^uk$/, "Wielka Brytania", [C("LON", "Londyn", "LHR,LGW,STN,LTN,LCY")]],
+  [/^francj/, "Francja", [C("PAR", "Paryż", "CDG,ORY"), C("NCE", "Nicea")]],
+  [/^kanad/, "Kanada", [C("YTO", "Toronto", "YYZ,YTZ"), C("YVR", "Vancouver")]],
+  [/^meksyk/, "Meksyk", [C("MEX", "Meksyk"), C("CUN", "Cancún")]],
+  [/^australi/, "Australia", [C("SYD", "Sydney"), C("MEL", "Melbourne")]],
+];
+
+export function countryOf(term) {
+  const t = plain(term).trim();
+  const hit = COUNTRIES.find(([re]) => re.test(t));
+  return hit ? { name: hit[1], cities: hit[2] } : null;
+}
+
 export function termCandidates(term) {
   const base = term.trim();
-  const plain = base.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L");
+  const flat = base.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L");
   const out = [base];
-  for (const s of [base, plain]) for (let cut = 1; cut <= 3 && s.length - cut >= 3; cut++) out.push(s.slice(0, -cut));
-  if (plain !== base) out.splice(1, 0, plain);
+  // „Seulu”→„Seul”, „Wiednia”→„Wied(eń)”; „Chin” nie skracamy do „Chi” (wyszłoby Chicago)
+  for (const s of [base, flat]) for (let cut = 1; cut <= 2 && s.length - cut >= 4; cut++) out.push(s.slice(0, -cut));
+  if (flat !== base) out.splice(1, 0, flat);
   return [...new Set(out)];
 }
 
-const plain = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase();
 
 export async function resolvePlace(term, placesFn) {
   if (/^[A-Z]{3}$/.test(term)) return { code: term, name: term, type: "airport", city_code: "" };
@@ -214,8 +253,12 @@ export function formatReply(q, r, site, now = Date.now()) {
   const when = q.mode === "dates"
     ? `${dm(q.out)}–${dm(q.ret)}.${q.ret.slice(0, 4)} (${daysBetween(q.out, q.ret)} dni)`
     : `${MONTH_NAME[Number(q.month.slice(5)) - 1]} ${q.month.slice(0, 4)} · pobyt ${q.stay_min === q.stay_max ? q.stay_min : `${q.stay_min}–${q.stay_max}`} dni`;
-  const lines = [`🔎 <b>${esc(q.from_name)} → ${esc(q.to_name)}</b>${biz} · ${esc(when)}${q.airline ? ` · linia ${esc(q.airline)}` : ""}`];
+  const dest = q.country ? `${q.country}` : q.to_name;
+  const lines = [`🔎 <b>${esc(q.from_name)} → ${esc(dest)}</b>${biz} · ${esc(when)}${q.airline ? ` · linia ${esc(q.airline)}` : ""}`];
+  if (q.country) lines.push(`<i>${esc(q.country)}: sprawdzam ${esc(q.cities.map(c => c.name).join(", "))}</i>`);
   if (q.month_guessed) lines.push("<i>(bez miesiąca — biorę następny; dopisz np. „marzec”)</i>");
+  if (q.inherited) lines.push("<i>(termin i klasa jak w poprzednim szukaniu — dopisz miesiąc, żeby zmienić)</i>");
+  if (r.fallback_city) lines.push(`<i>Aviasales nie ma cen do żadnego z tych miast — Google dla: ${esc(r.fallback_city)}</i>`);
   if (r.error) { lines.push("⚠️ " + esc(r.error)); return lines.join("\n"); }
 
   const g = r.google;
@@ -260,12 +303,12 @@ export function formatReply(q, r, site, now = Date.now()) {
   if (!a.offers || !a.offers.length) lines.push("brak zapamiętanych cen dla tych warunków");
   for (const o of (a.offers || []).slice(0, 5)) {
     const stops = o.transfers == null ? "" : o.transfers === 0 ? " · bez przesiadek" : ` · ${o.transfers} przes.`;
-    const who = o.airline ? ` · ${esc(o.airline)}` : o.seller ? ` · ${esc(o.seller)}` : "";
+    const who = (o.city ? ` · <b>${esc(o.city)}</b>` : "") + (o.airline ? ` · ${esc(o.airline)}` : o.seller ? ` · ${esc(o.seller)}` : "");
     const age = ageText(o.found_at, now);
     const old = o.found_at && (now - Date.parse(o.found_at)) / 36e5 > 72 ? " ⚠️" : "";
     const d = new Date(o.depart + "T12:00:00Z");
     lines.push(`• <b>${zl(o.price)}</b> — ${PL_DAYS[d.getUTCDay()]} ${dm(o.depart)}–${dm(o.ret)} (${daysBetween(o.depart, o.ret)} dni)` +
-               `${who}${stops}${age ? ` · ${age}${old}` : ""} — <a href="${esc(aviaLink(q, o))}">kup</a>`);
+               `${who}${stops}${age ? ` · ${age}${old}` : ""} — <a href="${esc(aviaLink(o.city_code ? { ...q, to: o.city_code } : q, o))}">kup</a>`);
   }
   lines.push("", `<a href="${esc(pageLink(site, q))}">Otwórz w wyszukiwarce</a> — tam sprawdzisz termin w Google jednym kliknięciem`);
   if (r.budget && r.budget.available != null) lines.push(`<i>Google: ${r.budget.available} wyszukiwań do wykorzystania w tym miesiącu</i>`);
@@ -293,8 +336,22 @@ export async function buildQuery(text, deps, today = new Date(), last = null) {
   }
   if (parsed.help || parsed.error) return parsed;
   const q = parsed.query;
-  const to = await resolvePlace(q.to_term, deps.places);
-  if (!to) return { error: `Nie znam miejsca „${q.to_term}” — spróbuj nazwy miasta albo kodu lotniska (np. TYO, HND).` };
+  if (last && q.mode === "flex" && q.month_guessed) {  // „a do Chin?” — miesiąc/daty jak w poprzednim szukaniu
+    if (last.mode === "dates") { q.mode = "dates"; q.out = last.out; q.ret = last.ret; delete q.month; }
+    else q.month = last.month;
+    delete q.month_guessed;
+    if (!q.stay_set) { q.stay_min = last.stay_min; q.stay_max = last.stay_max; }
+    q.inherited = true;
+  }
+  if (last && !q.cabin_set && q.inherited) q.cabin = last.cabin;
+  const country = countryOf(q.to_term);
+  let to = null;
+  if (country) {
+    to = country.cities[0];
+    q.country = country.name;
+    q.cities = country.cities;
+  } else to = await resolvePlace(q.to_term, deps.places);
+  if (!to) return { error: `Nie znam miejsca „${q.to_term}” — spróbuj nazwy miasta, kraju albo kodu lotniska (np. TYO, HND).` };
   const from = q.from_term ? await resolvePlace(q.from_term, deps.places)
     : { code: "WAW", name: "Warszawa", type: "city", city_code: "WAW", airports: "WAW,WMI" };
   if (!from) return { error: `Nie znam miejsca wylotu „${q.from_term}”.` };
@@ -336,8 +393,26 @@ export async function answer(text, env, deps) {
   if (built.error) return "⚠️ " + esc(built.error) + (last ? "" : "\n\n" + HELP);
   const q = built.query;
   if (env.CACHE) await env.CACHE.put(LAST_KEY, JSON.stringify(q), { expirationTtl: 2 * 86400 });
-  const r = await deps.search(env, { ...q, google: q.google && q.mode === "dates" });
+  const r = q.cities ? await searchCountry(env, deps, q) : await deps.search(env, { ...q, google: q.google && q.mode === "dates" });
   return formatReply(q, r, env.SITE_URL || "https://bejkerlata.pl/");
+}
+
+// kraj: Aviasales (za darmo) dla każdego miasta, razem najtańsze; Google tylko, gdy nigdzie nic nie ma (1 zapytanie)
+async function searchCountry(env, deps, q) {
+  const base = { ...q, google: false, calendar: false };
+  const per = await Promise.all(q.cities.map(c => deps.search(env, {
+    ...base, to: c.code, to_airports: c.airports, to_city: c.code }).then(r => ({ c, r })).catch(() => ({ c, r: null }))));
+  const offers = per.flatMap(({ c, r }) => ((r && r.aviasales && r.aviasales.offers) || []).map(o => ({ ...o, city: c.name, city_code: c.code })))
+    .sort((a, b) => a.price - b.price).slice(0, 6);
+  const notes = [...new Set(per.flatMap(({ r }) => (r && r.aviasales && r.aviasales.notes) || []))];
+  const out = { aviasales: { offers, notes }, google: null, calendar: null };
+  if (!offers.length) {
+    const first = q.cities[0];
+    const g = await deps.search(env, { ...q, to: first.code, to_airports: first.airports, to_city: first.code,
+                                       google: q.google && q.mode === "dates", calendar: q.mode === "flex" ? true : false });
+    return { ...g, aviasales: out.aviasales, fallback_city: first.name };
+  }
+  return out;
 }
 
 export async function setupWebhook(env, origin) {
