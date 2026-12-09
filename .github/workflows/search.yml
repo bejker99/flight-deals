@@ -104,6 +104,13 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          if [ -z "$TELEGRAM_CHAT_ID" ]; then  # tracker sam odczytał czat i trzyma go w bazie na gałęzi data
+            if git fetch -q --depth 1 origin data 2>/dev/null; then
+              git show FETCH_HEAD:flightdeals.db > /tmp/tracker.db 2>/dev/null || true
+              TELEGRAM_CHAT_ID=$(python3 -c "import sqlite3; r=sqlite3.connect('/tmp/tracker.db').execute(\"SELECT v FROM kv WHERE k='telegram_chat_id'\").fetchone(); print(r[0] if r else '')" 2>/dev/null || true)
+              [ -n "$TELEGRAM_CHAT_ID" ] && echo "::add-mask::$TELEGRAM_CHAT_ID" && echo "Czat Telegrama wzięty z bazy trackera"
+            fi
+          fi
           for name in TRAVELPAYOUTS_TOKEN SERPAPI_KEY SEARCH_PIN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
             if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" > /dev/null && echo "$name ustawiony"
             else echo "::warning::Brak sekretu $name w GitHubie"; fi
