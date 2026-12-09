@@ -56,7 +56,7 @@ export default {
       if (url.pathname === "/api/telegram-test") {
         const built = await buildQuery(String(body.text || ""), deps);
         return json({ query: built.query || null, error: built.error || null,
-                      reply: await answer(String(body.text || ""), env, deps) }, 200, cors);
+                      reply: await answer(String(body.text || ""), env, deps, true) }, 200, cors);  // bez zapisu „ostatniego szukania”
       }
       return json({ error: "Nieznany adres" }, 404, cors);
     } catch (e) {

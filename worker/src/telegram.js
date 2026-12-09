@@ -386,13 +386,13 @@ export async function handleTelegram(request, env, ctx, deps) {
 
 const LAST_KEY = "tg:last";
 
-export async function answer(text, env, deps) {
+export async function answer(text, env, deps, dryRun = false) {
   const last = env.CACHE ? await env.CACHE.get(LAST_KEY, "json").catch(() => null) : null;
   const built = await buildQuery(text, deps, new Date(), last);
   if (built.help) return HELP;
   if (built.error) return "⚠️ " + esc(built.error) + (last ? "" : "\n\n" + HELP);
   const q = built.query;
-  if (env.CACHE) await env.CACHE.put(LAST_KEY, JSON.stringify(q), { expirationTtl: 2 * 86400 });
+  if (env.CACHE && !dryRun) await env.CACHE.put(LAST_KEY, JSON.stringify(q), { expirationTtl: 2 * 86400 });
   const r = q.cities ? await searchCountry(env, deps, q) : await deps.search(env, { ...q, google: q.google && q.mode === "dates" });
   return formatReply(q, r, env.SITE_URL || "https://bejkerlata.pl/");
 }
