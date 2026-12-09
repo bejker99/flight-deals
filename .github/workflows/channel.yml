@@ -10,6 +10,10 @@ on:
         description: "Wyślij wpis powitalny na kanał"
         type: boolean
         default: false
+      edit_id:
+        description: "Podmień treść wpisu powitalnego o tym numerze (puste = nie)"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,4 +31,5 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           POST_WELCOME: ${{ inputs.welcome }}
+          EDIT_ID: ${{ inputs.edit_id }}
         run: python scripts/channel_check.py

@@ -15,15 +15,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-WELCOME = """👋 <b>Cześć! Tu trafiają okazje na loty z Polski — do Azji i po Europie</b>
-✈️ Azja: Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam — w ekonomicznej i w biznesie.
-🌴 Europa: Hiszpania, Włochy, Kanary — bilety w obie strony za grosze.
+WELCOME = """👋 <b>Cześć! Tu trafiają okazje na loty z Polski</b>
+🌏 <b>Azja</b> — Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam; w ekonomicznej i w biznesie.
+☀️ <b>Europa</b> — Hiszpania, Włochy, Portugalia, Grecja, Cypr, Malta, Gruzja, Maroko.
+🌴 <b>Daleko</b> — Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún.
+🎯 <b>Odkrycia</b> — zaskakująco tanie loty z polskich lotnisk dokądkolwiek, spoza tej listy.
 
 🔥 <b>Okazja</b> — wyraźnie poniżej typowej ceny na tej trasie, sprawdzona i świeża.
-👀 <b>Warte uwagi</b> (Azja) — dobra cena, choć jeszcze nie rekordowa.
+👀 <b>Warte uwagi</b> (Azja i Daleko) — dobra cena, choć jeszcze nie rekordowa.
 📊 Codziennie wieczorem (bez dźwięku) — zestawienie najtańszych aktualnych cen.
 
-🔍 Każda oferta jest sprawdzana automatycznie: kiedy ktoś znalazł tę cenę, czy Google Flights ją potwierdza, czy jest walizka w cenie, ile trwa podróż i czy to nie bilety łączone ze zmianą lotniska. Ostrzeżenia piszę wprost.
+🔍 Każda oferta jest sprawdzana automatycznie: kiedy ktoś znalazł tę cenę, czy jest walizka w cenie, ile trwa podróż, czy to nie bilety łączone ze zmianą lotniska. Ostrzeżenia piszę wprost.
 ⏱️ Tanie bilety znikają szybko — przed zakupem sprawdź cenę w linku.
 
 📈 Wszystkie aktualne ceny i historia: <a href="{site}">{host}</a>
@@ -65,6 +67,13 @@ def main() -> int:
     if not can_post:
         print("::error::Bot nie jest administratorem kanału z prawem publikowania wiadomości")
         return 1
+    edit = os.environ.get("EDIT_ID", "").strip()
+    if edit:  # podmiana treści wpisu powitalnego (tylko wpis bota o tym numerze)
+        text = WELCOME.format(site=site, host=urllib.parse.urlparse(site).netloc or site)
+        res = api(token, "editMessageText", chat_id=chat, message_id=int(edit), text=text, parse_mode="HTML",
+                  disable_web_page_preview=True)
+        print(f"Wpis nr {edit}:", "zaktualizowany" if res.get("ok") else f"błąd — {res.get('description')}")
+        return 0 if res.get("ok") else 1
     if os.environ.get("POST_WELCOME") == "true":
         text = WELCOME.format(site=site, host=urllib.parse.urlparse(site).netloc or site)
         res = api(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML", disable_web_page_preview=True)
