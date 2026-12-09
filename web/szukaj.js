@@ -200,18 +200,23 @@
     </div>`;
   }
 
-  function renderGoogle(g, q) {
+  function renderGoogle(g, q, a) {
     if (!g) return "";
+    // Google przez API widzi czasem mniej taryf niż w przeglądarce (np. Air China) — wtedy Aviasales bywa dużo tańszy
+    const aMin = a && a.exact && a.offers.length ? Math.min(...a.offers.map(o => o.price)) : null;
+    const gMin = (g.flights || []).length ? Math.min(...g.flights.map(f => f.price)) : null;
+    const hint = aMin && (gMin === null || aMin < gMin * 0.9)
+      ? `<div class="warn">Aviasales ma ten termin za ${zl(aMin)}${gMin ? ` — taniej niż tu z Google (${zl(gMin)})` : ""}. Google przez nasze API nie widzi wszystkich taryf: otwórz Google Flights i wybierz zakładkę „Najtaniej” albo kup przez Aviasales niżej.</div>` : "";
     const fb = links({ from: q.from, to: q.to, depart: q.out, ret: q.ret }, q.cabin);
     const open = `<div class="links">${btn(g.url || fb.google, "Otwórz w Google Flights ↗", true)}</div>`;
     if (g.error && !(g.flights || []).length) {
       return `<h2>🔎 Google Flights — na żywo</h2><div class="card"><div class="warn">${esc(g.error)}</div>${open}</div>`;
     }
-    if (!g.flights.length) return `<h2>🔎 Google Flights — na żywo</h2><div class="card muted">Google nie znalazł lotów dla tych dat${q.airline ? " i tego przewoźnika" : ""}.${open}</div>`;
+    if (!g.flights.length) return `<h2>🔎 Google Flights — na żywo</h2><div class="card muted">Google nie znalazł lotów dla tych dat${q.airline ? " i tego przewoźnika" : ""}.${hint}${open}</div>`;
     const lvl = { low: "niska", typical: "typowa", high: "wysoka" }[g.insights.level] || "";
     const typ = g.insights.typical ? ` · typowo ${zl(g.insights.typical[0])}–${zl(g.insights.typical[1])}` : "";
     return `<h2>🔎 Google Flights — na żywo${g.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>
-      ${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} — poniżej najtańsze z innymi liniami.</div>` : ""}
+      ${hint}${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} — poniżej najtańsze z innymi liniami.</div>` : ""}
       <div class="muted">${dd(q.out)} – ${dd(q.ret)} (${stay(q.out, q.ret)} dni) · cena za bilet w obie strony${lvl ? ` · <b>Google: cena ${lvl}</b>` : ""}${typ}${g.more ? ` · i ${g.more} droższych` : ""}</div>
       <div class="grid">${g.flights.map((f, i) => googleCard(f, q, i, false)).join("")}</div>${open}`;
   }
@@ -266,7 +271,7 @@
       const d = await post("/api/search", last);
       if (d.error) { out.innerHTML = `<div class="card warn">${esc(d.error)}</div>` + fallbackLinks(q); return; }
       if (d.budget) showBudget(d.budget);
-      out.innerHTML = renderGoogle(d.google, last) + fallbackLinks(q) + renderAvia(d.aviasales, last);
+      out.innerHTML = renderGoogle(d.google, last, d.aviasales) + fallbackLinks(q) + renderAvia(d.aviasales, last);
       out.querySelectorAll("button.check").forEach(b => b.addEventListener("click", () => {
         const o = d.aviasales.offers[+b.dataset.i];
         form.querySelector('input[name="mode"][value="dates"]').checked = true;
