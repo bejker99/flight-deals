@@ -829,3 +829,42 @@ def test_combo_with_airport_change_is_not_steal(cfg):
     assert "z walizką w cenie i na jednym bilecie najtaniej: <b>4000 zł</b>" in format_deal(cfg, with_alt, NOW)
     cfg["combo"]["steal_with_airport_change"] = True
     assert find_deal(cfg, "asia", "TYO", "economy", [combo], None).level == "steal"
+
+
+def test_affiliate_wraps_only_aviasales(cfg):
+    from flightdeals import links
+    o = offer(1700)
+    try:
+        links.set_affiliate("")
+        assert links.aviasales(o).startswith("https://www.aviasales.com/search/")
+        links.set_affiliate("https://tp.media/r?marker=123&p=4114&u={url}")
+        a = links.aviasales(o)
+        assert a.startswith("https://tp.media/r?marker=123&p=4114&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch%2F")
+        assert "%3Fcurrency%3Dpln" in a
+        assert links.kiwi(o).startswith("https://www.kiwi.com/")   # inne serwisy bez zmian
+    finally:
+        links.set_affiliate("")
+
+
+def test_public_channel_gets_only_confirmed_steal(cfg, db, monkeypatch):
+    from dataclasses import replace
+    from flightdeals.notify import SmsApi, Telegram
+    sent = []
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append((self.chat_id, t)) or True)
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
+    cfg["channel"] = {"chat": "@kanal", "groups": ["asia"], "cabins": ["economy", "business"]}
+    chan = Telegram("t", "@kanal", db)
+    fresh = replace(offer(1650, dest="OSA"), found_at="2026-12-08T08:00:00Z")
+    steal = find_deal(cfg, "asia", "OSA", "economy", [fresh], None)
+    old = replace(offer(1700), found_at="2026-12-03T10:00:00Z")   # stara cena → spada do 👀, nie na kanał
+    stale = find_deal(cfg, "asia", "TYO", "economy", [old], None)
+    app.dispatch(cfg, db, [steal, stale], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
+    public = [t for c, t in sent if c == "@kanal"]
+    assert len(public) == 1 and "Osaka" in public[0] and "Wszystkie ceny i historia" in public[0]
+    assert len([1 for c, _ in sent if c == "1"]) == 2   # Twoje alerty bez zmian
+    # bez ustawionego kanału nic publicznie
+    sent.clear()
+    cfg["channel"] = {"chat": ""}
+    d = find_deal(cfg, "asia", "HKG", "economy", [replace(offer(1500, dest="HKG"), found_at="2026-12-08T08:00:00Z")], None)
+    app.dispatch(cfg, db, [d], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
+    assert all(c == "1" for c, _ in sent)

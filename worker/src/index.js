@@ -188,7 +188,8 @@ async function search(env, b) {
   if (b.mode === "flex" && (b.calendar === true || (b.calendar !== false && !(avia.offers || []).length))) {
     calendar = await googleCalendar(env, b);
   }
-  return { aviasales: avia, google, calendar, budget: (google && google.budget) || (calendar && calendar.budget) };
+  return { aviasales: avia, google, calendar, budget: (google && google.budget) || (calendar && calendar.budget),
+           affiliate: env.AFFILIATE_AVIASALES || "" };
 }
 
 // Kalendarz cen Google Flights: najtańsza cena dla każdego dnia wylotu w miesiącu (1 zapytanie SerpApi).

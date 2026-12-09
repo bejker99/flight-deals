@@ -193,6 +193,17 @@ min_saving_pct = 0.12
 # to najbardziej ryzykowny wariant — taka oferta jest najwyżej 👀 (bez SMS), chyba że ustawisz true
 steal_with_airport_change = false
 
+[affiliate]
+# Link partnerski Travelpayouts do Aviasales — od biletów kupionych przez Twoje linki dostajesz prowizję.
+# Szablon: {url} = zakodowany adres strony Aviasales. Puste = zwykłe linki (bez prowizji).
+aviasales = ""
+
+[channel]
+# Publiczny kanał Telegram z okazjami: tylko 🔥 STEAL, potwierdzone tak jak do SMS-a. Bot musi być adminem kanału.
+chat = ""                            # np. "@nazwa_kanalu"; puste = wyłączone
+groups = ["asia"]
+cabins = ["economy", "business"]
+
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)
 daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)

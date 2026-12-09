@@ -64,3 +64,13 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
 - „Zły PIN” → wpisz ponownie (sekret SEARCH_PIN).
 - „Limit Google wykorzystany” → do końca miesiąca tylko Aviasales i linki.
 - bejkerlata.pl nie działa, a bejker99.github.io/flight-deals tak → DNS w OVH.
+
+## Zarabianie: linki partnerskie i publiczny kanał
+
+- **Link partnerski Aviasales** — `config.toml` → `[affiliate] aviasales` (alerty, dashboard) oraz
+  `worker/wrangler.toml` → `AFFILIATE_AVIASALES` (bot /szukaj i strona Szukaj). Szablon z `{url}` w miejscu
+  zakodowanego adresu strony Aviasales (format z generatora linków Travelpayouts). Puste = zwykłe linki.
+  Kiwi, Skyscanner i Google zostają bez zmian.
+- **Publiczny kanał Telegram** — `config.toml` → `[channel] chat = "@nazwa_kanalu"`. Trafiają tam tylko 🔥 STEAL
+  z wybranych grup/klas, potwierdzone tak samo jak do SMS-a, w momencie wysłania Twojego alertu. Ten sam bot,
+  musi być administratorem kanału z prawem publikowania. Twoje prywatne alerty i SMS-y się nie zmieniają.

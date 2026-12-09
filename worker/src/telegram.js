@@ -238,11 +238,16 @@ function dur(min) {
   return m ? `${h}h ${String(m).padStart(2, "0")}m` : `${h}h`;
 }
 
-function aviaLink(q, o) {
-  if (o.link) return o.link;
+// link partnerski Travelpayouts (zmienna AFFILIATE_AVIASALES w wrangler.toml): {url} = zakodowany adres Aviasales
+export function affiliate(url, template) {
+  return template && /aviasales\./.test(url) ? template.replace("{url}", encodeURIComponent(url)) : url;
+}
+
+function aviaLink(q, o, aff) {
+  if (o.link) return affiliate(o.link, aff);
   const from = o.origin_airport || q.from, to = o.destination_airport || q.to;
   const cls = q.cabin === "business" ? "c" : "";
-  return `https://www.aviasales.com/search/${from}${dm(o.depart).replace(".", "")}${to}${dm(o.ret).replace(".", "")}${cls}1?currency=pln`;
+  return affiliate(`https://www.aviasales.com/search/${from}${dm(o.depart).replace(".", "")}${to}${dm(o.ret).replace(".", "")}${cls}1?currency=pln`, aff);
 }
 
 export function pageLink(site, q) {
@@ -317,7 +322,7 @@ export function formatReply(q, r, site, now = Date.now()) {
     const old = o.found_at && (now - Date.parse(o.found_at)) / 36e5 > 72 ? " ⚠️" : "";
     const d = new Date(o.depart + "T12:00:00Z");
     lines.push(`• <b>${zl(o.price)}</b> — ${PL_DAYS[d.getUTCDay()]} ${dm(o.depart)}–${dm(o.ret)} (${daysBetween(o.depart, o.ret)} dni)` +
-               `${who}${stops}${age ? ` · ${age}${old}` : ""} — <a href="${esc(aviaLink(o.city_code ? { ...q, to: o.city_code } : q, o))}">kup</a>`);
+               `${who}${stops}${age ? ` · ${age}${old}` : ""} — <a href="${esc(aviaLink(o.city_code ? { ...q, to: o.city_code } : q, o, r.affiliate))}">kup</a>`);
   }
   lines.push("", `<a href="${esc(pageLink(site, q))}">Otwórz w wyszukiwarce</a> — tam sprawdzisz termin w Google jednym kliknięciem`);
   if (r.budget && r.budget.available != null) lines.push(`<i>Google: ${r.budget.available} wyszukiwań do wykorzystania w tym miesiącu</i>`);
@@ -410,7 +415,7 @@ export async function answer(text, env, deps, dryRun = false) {
   const q = built.query;
   if (env.CACHE && !dryRun) await env.CACHE.put(LAST_KEY, JSON.stringify(q), { expirationTtl: 2 * 86400 });
   const r = q.cities ? await searchCountry(env, deps, q) : await deps.search(env, { ...q, google: q.google && q.mode === "dates" });
-  return formatReply(q, r, env.SITE_URL || "https://bejkerlata.pl/");
+  return formatReply(q, { ...r, affiliate: env.AFFILIATE_AVIASALES || "" }, env.SITE_URL || "https://bejkerlata.pl/");
 }
 
 // kraj: Aviasales (za darmo) dla każdego miasta, razem najtańsze; Google tylko, gdy nigdzie nic nie ma (1 zapytanie)

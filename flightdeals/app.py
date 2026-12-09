@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, rss
+from . import dashboard, links, rss
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -163,8 +163,27 @@ def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
     deal.reason += f" — ale to cena {age_text(h)}, a Google Flights jej nie potwierdził, więc STEAL niepotwierdzony"
 
 
+def channel_wants(cfg: dict, deal: Deal) -> bool:
+    """Czy okazja idzie też na publiczny kanał: tylko 🔥 STEAL z wybranych grup/klas, potwierdzony jak do SMS-a."""
+    ch = cfg.get("channel", {})
+    return (bool(ch.get("chat")) and not cfg.get("_abroad") and deal.level == "steal"
+            and deal.offer.group in ch.get("groups", ["asia"])
+            and deal.offer.cabin in ch.get("cabins", ["economy", "business"])
+            and confirmed_steal(cfg, deal))
+
+
+def channel_post(cfg: dict, deal: Deal, now: datetime) -> str:
+    """Wpis na publiczny kanał: ta sama treść co alert, plus odnośnik do strony."""
+    text = format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE
+    url = cfg["notify"].get("dashboard_url")
+    if url:
+        url = url.rstrip("/") + "/" + dashboard.page_for_group(deal.offer.group)
+        text += f'\n<a href="{html.escape(url)}">📈 Wszystkie ceny i historia</a>'
+    return text
+
+
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
-             verifier: Verifier | None = None) -> list[Deal]:
+             verifier: Verifier | None = None, channel: Telegram | None = None) -> list[Deal]:
     """Wysyła nowe okazje. Okazję zapisujemy jako wysłaną dopiero, gdy wiadomość faktycznie doszła."""
     sent = []
     prio = cfg.get("priority", [])
@@ -210,6 +229,8 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             continue
         if tg.send(format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE):
             record(deal)
+            if channel is not None and channel.enabled and channel_wants(cfg, deal):
+                channel.send(channel_post(cfg, deal, now))  # błąd kanału nie blokuje Twoich alertów
             if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
     # 👀 zbiorczo — osobna wiadomość dla każdej grupy (Azja, potem Europa), żeby się nie mieszały
@@ -462,6 +483,9 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         force_scan: bool = False, abroad_db: Database | None = None) -> None:
     acfg = abroad_config(cfg) if abroad_db is not None else None
     tg = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), env.get("TELEGRAM_CHAT_ID"), db)
+    links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""))
+    chan = cfg.get("channel", {}).get("chat")
+    channel = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), chan, db) if chan else None
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
     verifier = Verifier(env.get("SERPAPI_KEY"), cfg, db)
     cfg["_verifier_enabled"] = verifier.enabled
@@ -516,7 +540,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                     warn(db, tg, f"Skan nie znalazł żadnych ofert ({info}). "
                                  + ("Przykładowy błąd: " + errors[0] if errors else ""), now, "empty_scan")
                 verify_priority(cfg, db, verifier, now)
-                dispatch(cfg, db, deals, tg, sms, now, verifier)
+                dispatch(cfg, db, deals, tg, sms, now, verifier, channel)
                 db.prune(now.date())
                 if acfg is not None:
                     scan_abroad(cfg, acfg, db, abroad_db, client, tg, now)

@@ -5,15 +5,31 @@ from urllib.parse import quote
 
 from .models import Offer
 
+# Link partnerski Travelpayouts (config.toml → [affiliate] aviasales): szablon z {url} = zakodowany adres
+# strony Aviasales. Pusty = zwykłe linki. Ustawiany przy starcie (app.run → set_affiliate).
+AFFILIATE = ""
+
+
+def set_affiliate(template: str) -> None:
+    global AFFILIATE
+    AFFILIATE = (template or "").strip()
+
+
+def affiliate(url: str) -> str:
+    """Owija link do Aviasales w link partnerski (prowizja od zakupu); inne adresy bez zmian."""
+    if not AFFILIATE or "aviasales." not in url:
+        return url
+    return AFFILIATE.replace("{url}", quote(url, safe=""))
+
 
 def aviasales(o: Offer) -> str:
     """Dokładna oferta (link ze źródła), a gdy go nie ma (biznes) — wyszukiwanie Aviasales z tymi datami.
     Format: WAW2702HKT1103c1 = WAW→HKT 27.02, powrót 11.03, klasa biznes (c), 1 dorosły."""
     if o.link:
-        return o.link
+        return affiliate(o.link)
     cls = "c" if o.cabin == "business" else ""
-    return (f"https://www.aviasales.com/search/{o.origin_airport}{o.depart:%d%m}{o.destination_airport}"
-            f"{o.ret:%d%m}{cls}1?currency=pln")
+    return affiliate(f"https://www.aviasales.com/search/{o.origin_airport}{o.depart:%d%m}{o.destination_airport}"
+                     f"{o.ret:%d%m}{cls}1?currency=pln")
 
 
 def kiwi(o: Offer) -> str:

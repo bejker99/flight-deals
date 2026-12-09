@@ -78,6 +78,11 @@ test("Telegram: odpowiedź — Google, Aviasales, link do wyszukiwarki", () => {
   assert.match(text, /aviasales\.com\/search\/WAW0803TYO2203c1/);
   assert.match(text, /bejkerlata\.pl\/szukaj\.html\?from=WAW.*mode=dates.*out=2027-03-08/);
   assert.match(text, /115 wyszukiwań/);
+  // link partnerski: adres Aviasales zakodowany w szablonie, reszta bez zmian
+  const withAff = formatReply(q, { ...r, affiliate: "https://tp.media/r?marker=123&u={url}" }, "https://bejkerlata.pl/",
+                              Date.parse("2026-12-09T10:00:00Z"));
+  assert.match(withAff, /tp\.media\/r\?marker=123&amp;u=https%3A%2F%2Fwww\.aviasales\.com%2Fsearch%2FWAW0803TYO2203c1/);
+  assert.match(withAff, /google\.com\/travel\/flights\?x/);
 });
 
 test("Telegram: webhook tylko z sekretem i tylko z mojego czatu", async () => {

@@ -14,13 +14,15 @@
   const airlineName = code => (AIRLINES.find(a => a[1] === code) || [code])[0];
 
   // --- linki do wyszukiwarek (jak w trackerze) ---------------------------------------------------
+  let AFF = "";   // link partnerski Aviasales — przychodzi z serwera (AFFILIATE_AVIASALES)
+  const aff = url => AFF && /aviasales\./.test(url) ? AFF.replace("{url}", encodeURIComponent(url)) : url;
   const links = (o, cabin) => {
     const d = o.depart.replaceAll("-", ""), r = o.ret.replaceAll("-", "");
     const biz = cabin === "business" || cabin === "first";
     const q = `Flights from ${o.from} to ${o.to} on ${o.depart} through ${o.ret}` +
       ({ business: " business class", first: " first class", premium: " premium economy" }[cabin] || "");
     return {
-      aviasales: o.link || `https://www.aviasales.com/search/${o.from}${d.slice(6, 8)}${d.slice(4, 6)}${o.to}${r.slice(6, 8)}${r.slice(4, 6)}${biz ? "c" : ""}1?currency=pln`,
+      aviasales: aff(o.link || `https://www.aviasales.com/search/${o.from}${d.slice(6, 8)}${d.slice(4, 6)}${o.to}${r.slice(6, 8)}${r.slice(4, 6)}${biz ? "c" : ""}1?currency=pln`),
       google: "https://www.google.com/travel/flights?hl=pl&curr=PLN&q=" + encodeURIComponent(q),
       kiwi: `https://www.kiwi.com/deep?from=${o.from}&to=${o.to}&departure=${o.depart.split("-").reverse().join("-")}&return=${o.ret.split("-").reverse().join("-")}&lang=pl&currency=PLN${biz ? "&cabinClass=BUSINESS-false" : ""}`,
       skyscanner: `https://www.skyscanner.pl/transport/loty/${o.from.toLowerCase()}/${o.to.toLowerCase()}/${d.slice(2)}/${r.slice(2)}/?adultsv2=1&cabinclass=${biz ? "business" : cabin === "premium" ? "premiumeconomy" : "economy"}&rtn=1`,
@@ -308,6 +310,7 @@
       const d = await post("/api/search", last);
       if (d.error) { out.innerHTML = `<div class="card warn">${esc(d.error)}</div>` + fallbackLinks(q); return; }
       if (d.budget) showBudget(d.budget);
+      AFF = d.affiliate || "";
       out.innerHTML = renderGoogle(d.google, last, d.aviasales) + fallbackLinks(q) + renderCalendar(d.calendar, last) + renderAvia(d.aviasales, last);
       const pickDay = out => {
         form.querySelector('input[name="mode"][value="dates"]').checked = true;
