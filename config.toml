@@ -201,7 +201,7 @@ aviasales = "https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&
 
 [channel]
 # Publiczny kanał Telegram z okazjami: tylko 🔥 STEAL, potwierdzone tak jak do SMS-a. Bot musi być adminem kanału.
-chat = ""                            # np. "@nazwa_kanalu"; puste = wyłączone
+chat = "@tanie_loty_azja"            # https://t.me/tanie_loty_azja; puste = wyłączone
 groups = ["asia"]
 cabins = ["economy", "business"]
 

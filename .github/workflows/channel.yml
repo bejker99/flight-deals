@@ -1,0 +1,30 @@
+name: Kanał Telegram
+
+# Ręcznie: sprawdza, czy bot może publikować na publicznym kanale ([channel] chat w config.toml),
+# i opcjonalnie wysyła wpis powitalny.
+
+on:
+  workflow_dispatch:
+    inputs:
+      welcome:
+        description: "Wyślij wpis powitalny na kanał"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Sprawdź kanał
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          POST_WELCOME: ${{ inputs.welcome }}
+        run: python scripts/channel_check.py
