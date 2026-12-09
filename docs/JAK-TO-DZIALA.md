@@ -74,3 +74,6 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
 - **Publiczny kanał Telegram** — `config.toml` → `[channel] chat = "@nazwa_kanalu"`. Trafiają tam tylko 🔥 STEAL
   z wybranych grup/klas, potwierdzone tak samo jak do SMS-a, w momencie wysłania Twojego alertu. Ten sam bot,
   musi być administratorem kanału z prawem publikowania. Twoje prywatne alerty i SMS-y się nie zmieniają.
+- **Co idzie na kanał** — `[channel.levels]`: Azja 🔥 i 👀 (👀 tylko ze świeżą ceną, do 72 h), Europa tylko 🔥.
+  Codziennie po `summary_hour` (18:00) zestawienie najtańszych cen z każdej grupy, wysyłane bez dźwięku.
+  Workflow „Kanał Telegram” (ręcznie) sprawdza uprawnienia bota i może wysłać oraz przypiąć wpis powitalny.

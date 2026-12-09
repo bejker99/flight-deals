@@ -54,17 +54,18 @@ class Telegram:
             raise err
         return data
 
-    def _send_chunk(self, chunk: str) -> None:
+    def _send_chunk(self, chunk: str, silent: bool = False) -> None:
+        params = dict(chat_id=self.chat_id, text=chunk, parse_mode="HTML", disable_web_page_preview=True)
+        if silent:
+            params["disable_notification"] = True
         try:
-            self._api("sendMessage", chat_id=self.chat_id, text=chunk, parse_mode="HTML",
-                      disable_web_page_preview=True)
+            self._api("sendMessage", **params)
         except RuntimeError as exc:  # 429 Too Many Requests — Telegram mówi, ile odczekać
             wait = getattr(exc, "retry_after", None)
             if not wait or wait > 60:
                 raise
             time.sleep(wait + 1)
-            self._api("sendMessage", chat_id=self.chat_id, text=chunk, parse_mode="HTML",
-                      disable_web_page_preview=True)
+            self._api("sendMessage", **params)
 
     def _discover_chat_id(self) -> str | None:
         try:
@@ -94,7 +95,7 @@ class Telegram:
                     bot, bot.lstrip("@"))
         return None
 
-    def send(self, text: str) -> bool:
+    def send(self, text: str, silent: bool = False) -> bool:
         """Wysyła wiadomość; zwraca True, gdy doszła. Błąd Telegrama nie przerywa całego przebiegu."""
         if not self.enabled:
             log.info("[Telegram wyłączony] %s", text)
@@ -103,7 +104,7 @@ class Telegram:
             if i:
                 time.sleep(self.pause)  # bez serii wiadomości naraz — Telegram ogranicza tempo
             try:
-                self._send_chunk(chunk)
+                self._send_chunk(chunk, silent)
             except Exception as exc:  # noqa: BLE001
                 log.error("Nie wysłano wiadomości na Telegram (część %d): %s", i + 1, exc)
                 # pierwsza część doszła = wiadomość dotarła; nie wysyłamy jej ponownie przy kolejnym przebiegu

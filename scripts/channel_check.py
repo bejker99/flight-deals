@@ -14,11 +14,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-WELCOME = """👋 <b>Cześć! Tu trafiają najlepsze okazje na loty z Polski do Azji</b>
-Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam — w ekonomicznej i w biznesie.
+WELCOME = """👋 <b>Cześć! Tu trafiają okazje na loty z Polski — do Azji i po Europie</b>
+✈️ Azja: Japonia, Korea, Chiny, Hongkong, Tajlandia, Wietnam — w ekonomicznej i w biznesie.
+🌴 Europa: Hiszpania, Włochy, Kanary — bilety w obie strony za grosze.
 
-🔥 Tylko wyraźnie tanie bilety: cena porównywana z typową na tej trasie z ostatnich tygodni.
-🔍 Każda okazja jest sprawdzana automatycznie — kiedy ktoś znalazł tę cenę, czy Google Flights ją potwierdza, czy jest walizka w cenie, ile trwa podróż i czy to nie bilety łączone ze zmianą lotniska. Ostrzeżenia zawsze piszę wprost.
+🔥 <b>Okazja</b> — wyraźnie poniżej typowej ceny na tej trasie, sprawdzona i świeża.
+👀 <b>Warte uwagi</b> (Azja) — dobra cena, choć jeszcze nie rekordowa.
+📊 Codziennie wieczorem (bez dźwięku) — zestawienie najtańszych aktualnych cen.
+
+🔍 Każda oferta jest sprawdzana automatycznie: kiedy ktoś znalazł tę cenę, czy Google Flights ją potwierdza, czy jest walizka w cenie, ile trwa podróż i czy to nie bilety łączone ze zmianą lotniska. Ostrzeżenia piszę wprost.
 ⏱️ Tanie bilety znikają szybko — przed zakupem sprawdź cenę w linku.
 
 📈 Wszystkie aktualne ceny i historia: <a href="{site}">{host}</a>
@@ -58,8 +62,12 @@ def main() -> int:
     if os.environ.get("POST_WELCOME") == "true":
         text = WELCOME.format(site=site, host=urllib.parse.urlparse(site).netloc or site)
         res = api(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML", disable_web_page_preview=True)
-        print("Wpis powitalny:", "wysłany" if res.get("ok") else f"błąd — {res.get('description')}")
-        return 0 if res.get("ok") else 1
+        if not res.get("ok"):
+            print(f"::error::Wpis powitalny: {res.get('description')}")
+            return 1
+        mid = res["result"]["message_id"]
+        pin = api(token, "pinChatMessage", chat_id=chat, message_id=mid, disable_notification=True)
+        print(f"Wpis powitalny wysłany (nr {mid}), przypięty: {'tak' if pin.get('ok') else pin.get('description')}")
     return 0
 
 

@@ -179,8 +179,9 @@ class FakeClient:
 
 
 def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
-    sent, sms_sent = [], []
-    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t) or True)
+    sent, sms_sent, public = [], [], []
+    monkeypatch.setattr(app.Telegram, "send",
+                        lambda self, t, silent=False: (public if self.chat_id == cfg["channel"]["chat"] else sent).append(t) or True)
     monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "send", lambda self, t: sms_sent.append(t))
@@ -198,6 +199,8 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     assert "Barcelona" not in text                      # 600 zł to nie okazja
     assert len(sms_sent) == 1
     assert "Tokio" in status.read_text()
+    # kanał publiczny: 🔥 Tokio i 👀 Bangkok biznes (Azja), Barcelona nie
+    assert "Tokio" in public[0] and "STEAL" in public[0] and "Bangkok" in public[1] and len(public) == 2
 
     # 15 minut później: skan jeszcze niewymagany (co pół godziny), nic nowego
     sent.clear()
@@ -211,6 +214,10 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
     # wieczorem: podsumowanie dnia
     app.run(cfg, db, env, NOW.replace(hour=20, minute=30), status)
     assert any("Podsumowanie" in s for s in sent)
+    assert "Najtańsze loty" in public[-1] and "Tokio" in public[-1] and "Barcelona" in public[-1]
+    n = len(public)
+    app.run(cfg, db, env, NOW.replace(hour=21, minute=30), status)   # zestawienie na kanale raz dziennie
+    assert len(public) == n
 
 
 def test_no_alerts_recorded_without_telegram(cfg, db, tmp_path, monkeypatch):
@@ -858,25 +865,44 @@ def test_affiliate_wraps_only_aviasales(cfg):
         links.set_affiliate("")
 
 
-def test_public_channel_gets_only_confirmed_steal(cfg, db, monkeypatch):
+def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
     from dataclasses import replace
+    from flightdeals import links
     from flightdeals.notify import SmsApi, Telegram
     sent = []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append((self.chat_id, t)) or True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append((self.chat_id, t, silent)) or True)
     monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
-    cfg["channel"] = {"chat": "@kanal", "groups": ["asia"], "cabins": ["economy", "business"]}
+    assert cfg["channel"]["levels"] == {"asia": ["steal", "good"], "europe": ["steal"]}
+    cfg["channel"]["chat"] = "@kanal"
     chan = Telegram("t", "@kanal", db)
-    fresh = replace(offer(1650, dest="OSA"), found_at="2026-12-08T08:00:00Z")
-    steal = find_deal(cfg, "asia", "OSA", "economy", [fresh], None)
-    old = replace(offer(1700), found_at="2026-12-03T10:00:00Z")   # stara cena → spada do 👀, nie na kanał
-    stale = find_deal(cfg, "asia", "TYO", "economy", [old], None)
-    app.dispatch(cfg, db, [steal, stale], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
-    public = [t for c, t in sent if c == "@kanal"]
-    assert len(public) == 1 and "Osaka" in public[0] and "Wszystkie ceny i historia" in public[0]
-    assert len([1 for c, _ in sent if c == "1"]) == 2   # Twoje alerty bez zmian
-    # bez ustawionego kanału nic publicznie
+    fresh = "2026-12-08T08:00:00Z"
+    steal = find_deal(cfg, "asia", "OSA", "economy", [replace(offer(1650, dest="OSA"), found_at=fresh)], None)
+    stale = find_deal(cfg, "asia", "TYO", "economy", [replace(offer(1700), found_at="2026-12-03T10:00:00Z")], None)
+    good = find_deal(cfg, "asia", "SEL", "economy", [replace(offer(2300, dest="SEL"), found_at=fresh)], None)
+    old_good = find_deal(cfg, "asia", "HKG", "economy", [replace(offer(2300, dest="HKG"), found_at="2026-12-03T10:00:00Z")], None)
+    eu_good = find_deal(cfg, "europe", "BCN", "economy", [replace(offer(170, dest="BCN", group="europe"), found_at=fresh)], None)
+    assert [d.level for d in (steal, good, old_good, eu_good)] == ["steal", "good", "good", "good"]
+    links.set_affiliate("https://tp.media/r?marker=123&u={url}")
+    app.dispatch(cfg, db, [steal, stale, good, old_good, eu_good], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
+    public = [t for c, t, _ in sent if c == "@kanal"]
+    assert len(public) == 2
+    assert "Osaka" in public[0] and "Wszystkie ceny i historia" in public[0] and "marker=123.kanal" in public[0]
+    # 👀 z Azji tylko świeże: Seul tak; Hongkong (stara cena), Tokio (STEAL spadł do 👀 przez starą cenę) i Barcelona nie
+    assert public[1].startswith("👀 <b>Warte uwagi · Azja</b>: Seul 2300")
+    assert "Hongkong" not in public[1] and "Tokio" not in public[1] and "Barcelona" not in public[1]
+    assert len([1 for c, _, _ in sent if c == "1"]) == 3   # Twoje alerty bez zmian: 🔥 Osaka + 👀 Azja + 👀 Europa
+    # codzienne zestawienie: obie grupy, z linkami partnerskimi „kanal”
+    for o in (replace(offer(1650, dest="OSA"), found_at=fresh), replace(offer(170, dest="BCN", group="europe"), found_at=fresh)):
+        db.add_observations(NOW, [(o, o.price)])
+        db.set_month_min(o.destination, "economy", NOW, [("2027-02", o.price, o.price, o.depart.isoformat(),
+                                                          o.ret.isoformat(), o.origin_airport, 0, 0)])
+    text = app.channel_summary(cfg, db, NOW)
+    assert "Najtańsze loty · 08.12" in text and "<b>Azja</b>" in text and "<b>Hiszpania / Włochy</b>" in text
+    assert "Osaka: <b>1650 zł</b> · 01.02–11.02" in text and "Barcelona: <b>170 zł</b>" in text
+    assert "marker=123.kanal" in text and "Wszystkie ceny i historia" in text
+    # bez kanału nic publicznie
     sent.clear()
-    cfg["channel"] = {"chat": ""}
-    d = find_deal(cfg, "asia", "HKG", "economy", [replace(offer(1500, dest="HKG"), found_at="2026-12-08T08:00:00Z")], None)
+    cfg["channel"]["chat"] = ""
+    d = find_deal(cfg, "asia", "HKG", "economy", [replace(offer(1500, dest="HKG"), found_at=fresh)], None)
     app.dispatch(cfg, db, [d], Telegram("t", "1", db), SmsApi(None, None), NOW, None, chan)
-    assert all(c == "1" for c, _ in sent)
+    assert all(c == "1" for c, _, _ in sent)

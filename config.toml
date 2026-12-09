@@ -200,10 +200,16 @@ steal_with_airport_change = false
 aviasales = "https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&u={url}"
 
 [channel]
-# Publiczny kanał Telegram z okazjami: tylko 🔥 STEAL, potwierdzone tak jak do SMS-a. Bot musi być adminem kanału.
+# Publiczny kanał Telegram z okazjami. Bot musi być adminem kanału. Twoje prywatne alerty i SMS-y bez zmian.
 chat = "@tanie_loty_azja"            # https://t.me/tanie_loty_azja; puste = wyłączone
-groups = ["asia"]
 cabins = ["economy", "business"]
+summary_hour = 18                    # codzienne zestawienie najtańszych cen (bez dźwięku) po tej godzinie; usuń = bez
+summary_top = 6                      # ile kierunków z każdej grupy w zestawieniu
+
+[channel.levels]
+# które okazje idą na kanał: steal = 🔥 (potwierdzony jak do SMS-a), good = 👀 (tylko świeża cena, do 72 h)
+asia = ["steal", "good"]
+europe = ["steal"]
 
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)
