@@ -26,7 +26,7 @@
   3. **Google Flights (SerpApi)** potwierdza każdy STEAL przed alertem + raz dziennie Tokio. Tracker zużywa maks. 150 z 250 darmowych zapytań/mies.
   4. **Telegram** (🔥 osobno, 👀 zbiorczo, podsumowanie wieczorem), **SMS** tylko potwierdzony 🔥 do Azji (maks. 3/dzień). Bez powtórek, chyba że wyraźnie taniej.
   5. Buduje stronę i publikuje na GitHub Pages.
-- Zasady jakości: cena starsza niż 3 dni może być STEAL tylko po potwierdzeniu w Google; Google ≥ 30% drożej → „STEAL niepotwierdzony”.
+- Zasady jakości: cena starsza niż 3 dni może być STEAL tylko po potwierdzeniu w Google; Google ≥ 30% drożej → „STEAL niepotwierdzony”. Google pobierany jak zakładka „Najtaniej” (sort_by=2, deep_search). Google przez API nie widzi części taryf (np. Air China): jeśli w wynikach w ogóle nie ma linii z oferty, Google nie podważa ceny (STEAL zostaje, ale SMS dopiero po potwierdzeniu); przy dużej różnicy cen nie podpisujemy oferty liniami z Google (to inny lot).
 - Dane: gałąź `data` (baza SQLite z historią), kod: gałąź `main`.
 
 ## 2. Strona i aplikacja

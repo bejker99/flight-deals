@@ -129,7 +129,7 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
     v = deal.verification
     if v is None:
         return True  # nie sprawdzono (brak SerpApi albo wyczerpany limit) — nie blokujemy SMS-a
-    if v.price is None:
+    if v.price is None or v.airline_seen is False:  # Google nie widzi tej linii — nie potwierdza ani nie podważa
         return not cfg.get("verify", {}).get("sms_requires_verification")
     eff = deal.effective_price - deal.offer.price + v.price
     level, _ = classify(cfg, deal.offer.group, deal.offer.destination, deal.offer.cabin, eff, deal.baseline,
@@ -140,12 +140,13 @@ def confirmed_steal(cfg: dict, deal: Deal) -> bool:
 def apply_verification(cfg: dict, deal: Deal) -> None:
     """STEAL, którego Google Flights nie potwierdza (tam wyraźnie drożej) → tylko 👀 z wyjaśnieniem."""
     v = deal.verification
-    if deal.level != "steal" or v is None or v.price is None:
+    if deal.level != "steal" or v is None or v.price is None or v.airline_seen is False:
         return
     gap = google_gap(deal.offer, v)
     if gap is not None and gap >= GOOGLE_GAP and not confirmed_steal(cfg, deal):
         deal.level = "good"
-        deal.reason += f" — ale Google Flights pokazuje teraz {v.price:.0f} zł, więc STEAL niepotwierdzony"
+        deal.reason += (f" — ale Google Flights pokazuje najtaniej {v.price:.0f} zł (cena mogła zniknąć albo Google "
+                        "jej nie widzi), więc STEAL niepotwierdzony")
 
 
 def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
@@ -156,7 +157,7 @@ def apply_freshness(cfg: dict, deal: Deal, now: datetime) -> None:
     if deal.level != "steal" or not limit or h is None or h <= limit:
         return
     v = deal.verification
-    if v is not None and v.price is not None and confirmed_steal(cfg, deal):
+    if v is not None and v.price is not None and v.airline_seen is not False and confirmed_steal(cfg, deal):
         return
     deal.level = "good"
     deal.reason += f" — ale to cena {age_text(h)}, a Google Flights jej nie potwierdził, więc STEAL niepotwierdzony"

@@ -15,6 +15,7 @@ from datetime import datetime
 
 import requests
 
+from .airlines import airline_name
 from .db import Database
 from .models import Offer
 
@@ -46,6 +47,8 @@ class Verification:
     ret_total_minutes: int | None = None
     ret_layovers: list[Layover] = field(default_factory=list)
     has_return: bool = False
+    airline: str = ""                 # linia z oferty (kod IATA), jeśli źródło ją podało
+    airline_seen: bool | None = None  # czy Google w ogóle ma loty tej linii w te daty (None = nie sprawdzano)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -104,7 +107,18 @@ def apply_return(v: Verification, payload: dict) -> None:
             v.notes.append(n)
 
 
-def parse(payload: dict) -> Verification | None:
+def flies(option: dict, code: str) -> bool:
+    """Czy w tej opcji leci linia `code` (po numerze lotu „CA 910” albo po nazwie linii)."""
+    name = airline_name(code).lower()
+    for seg in option.get("flights") or []:
+        if str(seg.get("flight_number") or "").replace(" ", "").upper()[:2] == code.upper():
+            return True
+        if name and name != code.lower() and name in str(seg.get("airline") or "").lower():
+            return True
+    return False
+
+
+def parse(payload: dict, airline: str = "") -> Verification | None:
     if payload.get("error"):
         raise RuntimeError(f"SerpApi: {payload['error']}")
     options = (payload.get("best_flights") or []) + (payload.get("other_flights") or [])
@@ -124,6 +138,10 @@ def parse(payload: dict) -> Verification | None:
         layovers=_layovers(best),
         notes=_notes(best),
     )
+    if airline:
+        # Google przez API nie widzi części taryf (np. Air China, które w przeglądarce są w zakładce „Najtaniej”);
+        # jeśli tej linii w ogóle nie ma w wynikach, Google nie może potwierdzić ani podważyć ceny ze źródła
+        v.airline, v.airline_seen = airline, any(flies(o, airline) for o in options)
     v._token = best.get("departure_token")  # type: ignore[attr-defined]  # do zapytania o powrót
     return v
 
@@ -191,16 +209,18 @@ class Verifier:
             "currency": "PLN",
             "hl": "en",
             "gl": "pl",
+            "sort_by": 2,          # jak zakładka „Najtaniej” — domyślne „Najlepsze” pomija część tanich lotów
+            "deep_search": "true", # pełne wyniki jak w przeglądarce (ten sam koszt, wolniej)
             "api_key": self.key,
         }
         calls = 0
         try:
             calls += 1
-            result = parse(self.session.get(URL, params=params, timeout=60).json())
+            result = parse(self.session.get(URL, params=params, timeout=90).json(), offer.airline)
             token = getattr(result, "_token", None)
             if token:
                 calls += 1
-                ret_payload = self.session.get(URL, params={**params, "departure_token": token}, timeout=60).json()
+                ret_payload = self.session.get(URL, params={**params, "departure_token": token}, timeout=90).json()
                 apply_return(result, ret_payload)
         except Exception as exc:  # noqa: BLE001
             log.warning("Google Flights (SerpApi) %s: %s", offer.key, exc)
@@ -229,6 +249,8 @@ class Verifier:
 
 # --- formatowanie ----------------------------------------------------------------
 
+BLIND_GAP = 0.30  # Google drożej o tyle → jego najtańszy lot to inny lot niż ten z oferty (jak GOOGLE_GAP w notify)
+
 LEVEL_PL = {"low": "✅ Google: cena NISKA", "typical": "Google: cena typowa", "high": "Google: cena wysoka"}
 
 
@@ -254,6 +276,12 @@ def summary_lines(v: Verification, cache_price: float) -> list[str]:
     """Linie do powiadomienia / dashboardu (bez HTML)."""
     if v.price is None:
         return ["🔎 Google Flights: brak lotów dla tych dat — oferta mogła zniknąć"]
+    if v.airline_seen is False:  # szczegóły dotyczyłyby innych linii — nie pokazujemy ich jako „tego” lotu
+        return [f"🔎 Google Flights nie pokazuje lotów {airline_name(v.airline)} w te daty — nie potwierdzi tej ceny "
+                f"(z innymi liniami najtaniej {v.price:.0f} zł)"]
+    if cache_price and v.price >= cache_price * (1 + BLIND_GAP):
+        return [f"🔎 Google Flights: najtaniej {v.price:.0f} zł (drożej o {v.price - cache_price:.0f} zł) — "
+                "to inny lot niż w ofercie; szczegóły w linku"]
     diff = v.price - cache_price
     if abs(diff) < 0.03 * cache_price:
         price_txt = f"{v.price:.0f} zł (potwierdzona)"

@@ -220,7 +220,8 @@ def route_lines(o: Offer) -> list[str]:
 
 
 def carrier_text(cfg: dict, o: Offer, verification=None) -> str:
-    if o.cabin == "business" and not o.airline:
+    gap = google_gap(o, verification)
+    if o.cabin == "business" and not o.airline and (gap is None or gap < GOOGLE_GAP):  # duża różnica = inny lot
         airlines = list(dict.fromkeys((getattr(verification, "airlines", None) or [])
                                       + (getattr(verification, "ret_airlines", None) or [])))
         if airlines:
@@ -378,6 +379,9 @@ def price_lines(o: Offer, v, short: bool = False, now: datetime | None = None,
             lines.append("🔎 Google Flights: nie sprawdzano (sprawdzam tylko 🔥 i codziennie Tokio)")
     elif v.price is None:
         lines.append("🔎 Google Flights: brak lotów dla tych dat — oferta mogła zniknąć")
+    elif getattr(v, "airline_seen", None) is False:
+        lines.append(f"🔎 Google Flights nie pokazuje lotów {airline_name(o.airline)} w te daty — nie potwierdzi tej ceny "
+                     f"(Google przez API nie widzi wszystkich taryf; z innymi liniami najtaniej {v.price:.0f} zł)")
     else:
         d = v.price - o.price
         cmp = ("ta sama cena" if abs(d) < 0.03 * o.price
@@ -386,7 +390,8 @@ def price_lines(o: Offer, v, short: bool = False, now: datetime | None = None,
         lines.append(f"🔎 Google Flights: {v.price:.0f} zł na żywo ({cmp}{when})")
         gap = google_gap(o, v)
         if gap is not None and gap >= GOOGLE_GAP:
-            lines.append(f"⚠️ Google pokazuje o {gap:.0%} więcej — cena {o.price:.0f} zł prawdopodobnie już nieaktualna")
+            lines.append(f"⚠️ Google pokazuje o {gap:.0%} więcej — cena {o.price:.0f} zł mogła już zniknąć albo Google "
+                         "jej nie widzi (przez API nie pokazuje wszystkich taryf, np. linii chińskich). Sprawdź w Aviasales.")
     if not short:
         lines.append("🔗 Kiwi, Skyscanner: cen nie pobieram — przyciski tylko wyszukują te daty")
     return lines

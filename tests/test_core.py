@@ -761,3 +761,40 @@ def test_old_steal_confirmed_by_google_stays(cfg, db):
     deal.verification = Verification(price=1750.0)
     app.apply_freshness(cfg, deal, NOW)
     assert deal.level == "steal"
+
+
+def test_google_blind_to_airline_does_not_downgrade(cfg, db, monkeypatch):
+    """Google przez API nie widzi części taryf (np. Air China) — wtedy nie podważa ceny ze źródła."""
+    import copy
+    from dataclasses import replace
+    from flightdeals.notify import SmsApi, Telegram, carrier_text
+    from flightdeals.verify import Verifier, parse, summary_lines
+    sent = []
+    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
+    monkeypatch.setattr(SmsApi, "enabled", property(lambda self: False))
+    others = copy.deepcopy(SERP)                       # w wynikach Google tylko Air China i LOT, a oferta to Qatar
+    v = parse(others, "QR")
+    assert v.airline_seen is False and parse(others, "LO").airline_seen is True
+    assert parse({"other_flights": [{"flights": [{"airline": "X", "flight_number": "CA 910"}], "price": 1}]},
+                 "CA").airline_seen is True
+    assert "nie pokazuje lotów Qatar Airways" in summary_lines(v, 1700)[0]
+    sent_params = []
+
+    class Recording:
+        def get(self, url, params=None, timeout=None):
+            sent_params.append(params)
+            return FakeResp(others)
+
+    session = Recording()
+    cfg["_verifier_enabled"] = True
+    deal = find_deal(cfg, "asia", "TYO", "economy", [replace(offer(1700), airline="QR")], None)
+    app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi("x", "y"), NOW, Verifier("key", cfg, db, session))
+    assert deal.level == "steal" and "niepotwierdzony" not in sent[0]
+    assert "nie pokazuje lotów Qatar Airways" in sent[0]
+    assert sent_params[0]["sort_by"] == 2 and sent_params[0]["deep_search"] == "true"
+    # biznes bez linii: Google dużo drożej → to inny lot, nie podpisujemy oferty jego liniami
+    biz = replace(offer(7600, cabin="business"), airline="", seller="Gotogate")
+    far = parse({"best_flights": [{"flights": [{"airline": "Etihad"}], "price": 14218}]})
+    assert "Etihad" not in carrier_text(cfg, biz, far)
+    assert summary_lines(far, 7600) == ["🔎 Google Flights: najtaniej 14218 zł (drożej o 6618 zł) — to inny lot niż w ofercie; szczegóły w linku"]
