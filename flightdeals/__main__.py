@@ -62,6 +62,30 @@ def main(argv: list[str]) -> int:
             sms.send(text)
             print("Wysłano przykładowy SMS:", text)
             return 0
+        if cmd == "api-probe":  # diagnostyka: jakie pola zwraca Travelpayouts (np. kiedy cena została znaleziona)
+            from collections import Counter
+            from .travelpayouts import TravelpayoutsClient
+            c = TravelpayoutsClient(env["TRAVELPAYOUTS_TOKEN"])
+            prio = (cfg.get("priority") or ["TYO"])[0]
+            for path, params in [
+                ("/aviasales/v3/prices_for_dates", {"origin": "WAW", "destination": prio, "one_way": "false",
+                                                    "sorting": "price", "limit": 1000, "currency": "pln"}),
+                ("/aviasales/v3/get_latest_prices", {"origin": "WAW", "destination": prio, "one_way": "false",
+                                                     "period_type": "year", "trip_class": 1, "sorting": "price",
+                                                     "limit": 1000, "currency": "pln"}),
+                ("/aviasales/v3/get_latest_prices", {"origin": "WAW", "destination": prio, "one_way": "false",
+                                                     "period_type": "year", "trip_class": 0, "sorting": "price",
+                                                     "limit": 1000, "currency": "pln"}),
+            ]:
+                data = c._get(path, params).get("data") or []
+                print(f"== {path} trip_class={params.get('trip_class', '-')}: {len(data)} ofert")
+                if data:
+                    print("pola:", sorted(data[0]))
+                    print("przykład:", {k: v for k, v in data[0].items() if k != "link"})
+                    found = sorted(str(d.get("found_at", ""))[:13] for d in data if d.get("found_at"))
+                    if found:
+                        print("found_at od", found[0], "do", found[-1], "| wg dnia:", dict(Counter(f[:10] for f in found)))
+            return 0
         if cmd not in ("run", "scan"):
             print(__doc__)
             return 2
