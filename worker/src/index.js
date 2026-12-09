@@ -52,20 +52,6 @@ export default {
       if (url.pathname === "/api/status") return json({ budget: await budget(env) }, 200, cors);
       if (url.pathname === "/api/search") return json(await search(env, body), 200, cors);
       if (url.pathname === "/api/return") return json(await returnLeg(env, body), 200, cors);
-      if (url.pathname === "/api/calendar-probe") {  // diagnostyka: surowa odpowiedź kalendarza Google (1 z limitu)
-        const p = { engine: "google_flights_calendar", currency: "PLN", hl: "pl", gl: "pl", ...(body.params || {}) };
-        const u = new URL(SERP);
-        for (const [k, v] of Object.entries(p)) u.searchParams.set(k, String(v));
-        u.searchParams.set("api_key", env.SERPAPI_KEY);
-        const d = await (await fetch(u)).json().catch(() => ({}));
-        const sum = {};
-        for (const [k, v] of Object.entries(d)) {
-          if (k === "search_metadata" || k === "search_parameters") sum[k] = v;
-          else sum[k] = Array.isArray(v) ? { length: v.length, first: v.slice(0, 4), last: v.slice(-2) } : v;
-        }
-        delete (sum.search_metadata || {}).json_endpoint;
-        return json(sum, 200, cors);
-      }
       if (url.pathname === "/api/telegram-setup") return json(await setupWebhook(env, url.origin), 200, cors);
       if (url.pathname === "/api/telegram-test") {
         const built = await buildQuery(String(body.text || ""), deps);
@@ -197,7 +183,60 @@ async function search(env, b) {
     aviasales(env, b).catch(e => ({ offers: [], error: "Aviasales: " + e.message })),
     b.google && b.mode === "dates" ? googleSearch(env, b) : Promise.resolve(null),
   ]);
-  return { aviasales: avia, google, budget: google && google.budget };
+  // elastyczne daty: kalendarz cen Google (1 zapytanie) na życzenie albo gdy Aviasales nie ma żadnych cen
+  let calendar = null;
+  if (b.mode === "flex" && (b.calendar === true || (b.calendar !== false && !(avia.offers || []).length))) {
+    calendar = await googleCalendar(env, b);
+  }
+  return { aviasales: avia, google, calendar, budget: (google && google.budget) || (calendar && calendar.budget) };
+}
+
+// Kalendarz cen Google Flights: najtańsza cena dla każdego dnia wylotu w miesiącu (1 zapytanie SerpApi).
+// Google liczy go zawsze dla pobytu 7 dni — innej długości SerpApi nie przyjmuje.
+export const CALENDAR_STAY = 7;
+
+export function calendarRange(month, now = new Date()) {
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1, 1)), last = new Date(Date.UTC(y, m, 0));
+  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const start = first < tomorrow ? tomorrow : first;
+  return start > last ? null : [start.toISOString().slice(0, 10), last.toISOString().slice(0, 10)];
+}
+
+export function parseCalendar(data) {
+  const days = (data.prices || []).filter(d => d.outbound_date && d.price > 0 && !d.has_no_flights)
+    .map(d => ({ out: d.outbound_date, ret: d.return_date, price: d.price, low: !!d.low_price }))
+    .sort((a, b) => a.out.localeCompare(b.out));
+  return { days, cheapest: [...days].sort((a, b) => a.price - b.price || a.out.localeCompare(b.out)).slice(0, 5),
+           stay: CALENDAR_STAY, url: (data.search_metadata || {}).google_flights_calendar_url || "" };
+}
+
+async function googleCalendar(env, b) {
+  const range = calendarRange(b.month);
+  if (!range) return { days: [], cheapest: [], error: "Ten miesiąc już minął" };
+  const params = {
+    engine: "google_flights_calendar", departure_id: b.from_airports || CITY_AIRPORTS[b.from] || b.from,
+    arrival_id: b.to_airports || CITY_AIRPORTS[b.to] || b.to, date_range_start: range[0], date_range_end: range[1],
+    travel_class: CLASS[b.cabin], currency: "PLN", hl: "pl", gl: "pl",
+  };
+  const key = await kvKey("cal1", params);
+  if (env.CACHE) {
+    const hit = await env.CACHE.get(key, "json");
+    if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
+  }
+  const bud = await budget(env);
+  if (bud.available < 1) {
+    return { days: [], cheapest: [], skipped: true, budget: bud,
+             error: bud.error || "Limit zapytań Google na ten miesiąc wykorzystany (reszta to zapas dla trackera)" };
+  }
+  try {
+    const data = await serp(env, params);
+    const result = parseCalendar(data);
+    if (env.CACHE && result.days.length) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
+    return { ...result, budget: { ...bud, left: bud.left - 1, available: bud.available - 1 } };
+  } catch (e) {
+    return { days: [], cheapest: [], error: "Kalendarz Google: " + e.message, budget: bud };
+  }
 }
 
 // Aviasales: ceny z pamięci wyszukiwań (do ~7 dni), za darmo

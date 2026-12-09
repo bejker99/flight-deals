@@ -225,7 +225,7 @@
     if (!a) return "";
     const head = `<h2>💰 Aviasales — ceny z pamięci <span class="muted" style="font-size:12px">(za darmo, do ~7 dni)</span></h2>`;
     const notes = [a.note, a.error, ...(a.notes || [])].filter(Boolean).map(n => `<div class="muted">ℹ️ ${esc(n)}</div>`).join("");
-    if (!a.offers.length) return head + notes + `<div class="card muted">Brak zapamiętanych cen dla tych warunków — sprawdź na żywo w linkach powyżej/niżej.</div>`;
+    if (!a.offers.length) return head + notes + `<div class="card muted">Brak zapamiętanych cen dla tych warunków${q.mode === "flex" ? " — ceny na żywo w kalendarzu Google wyżej" : " — sprawdź na żywo w linkach powyżej/niżej"}.</div>`;
     const now = Date.now();
     return head + notes + `<div class="grid">${a.offers.map((o, i) => {
       const age = o.found_at ? (now - Date.parse(o.found_at)) / 36e5 : null;
@@ -247,6 +247,37 @@
     }).join("")}</div>`;
   }
 
+  // kalendarz cen Google: każdy dzień wylotu w miesiącu (Google liczy go dla pobytu 7 dni)
+  function stayFor(q) { return Math.min(Math.max(7, q.stay_min || 7), q.stay_max || 14); }
+  function addDays(iso, n) { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+
+  function renderCalendar(c, q) {
+    if (q.mode !== "flex") return "";
+    if (!c) return `<div class="links" style="margin-top:10px"><button type="button" class="calbtn">📅 Kalendarz cen Google — każdy dzień miesiąca <span class="muted">(1 z limitu)</span></button></div>`;
+    const head = `<h2>📅 Google — ceny na żywo dla każdego dnia wylotu${c.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>`;
+    if (c.error && !(c.days || []).length) return head + `<div class="card"><div class="warn">${esc(c.error)}</div></div>`;
+    if (!(c.days || []).length) return head + `<div class="card muted">Google nie ma lotów w tym miesiącu dla tej trasy i klasy.</div>`;
+    const min = c.cheapest[0].price, s = stayFor(q);
+    const note = s !== c.stay ? ` Kliknięty dzień sprawdzę w Google dla Twojego pobytu: ${s} dni (1 z limitu).` : " Kliknij dzień, żeby zobaczyć loty (1 z limitu).";
+    const by = new Map(c.days.map(d => [d.out, d]));
+    const [y, m] = q.month.split("-").map(Number);
+    const first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [];
+    for (let i = 0; i < (first.getUTCDay() + 6) % 7; i++) cells.push('<span class="cd e"></span>');
+    for (let d = 1; d <= days; d++) {
+      const iso = `${q.month}-${String(d).padStart(2, "0")}`, x = by.get(iso);
+      if (!x) { cells.push(`<span class="cd e"><i>${d}</i></span>`); continue; }
+      const cls = x.price <= min * 1.03 ? " best" : x.low ? " low" : "";
+      cells.push(`<button type="button" class="cd${cls}" data-out="${iso}" title="${esc(dd(iso))}: ${esc(zl(x.price))} (pobyt ${c.stay} dni)"><i>${d}</i><b>${(x.price / 1000).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}k</b></button>`);
+    }
+    const top = c.cheapest.map(d => `${dd(d.out)}–${dd(d.ret).slice(-5)} <b>${zl(d.price)}</b>`).join(" · ");
+    return head + `<div class="muted">Najtaniej ${zl(min)} · ceny w tys. zł za bilet w obie strony, pobyt ${c.stay} dni (tak liczy Google).${note}
+      Zielone = najtańsze dni${c.days.some(d => d.low) ? ", jasnozielone = Google: cena niska" : ""}.</div>
+      <div class="cal">${["pn", "wt", "śr", "cz", "pt", "sb", "nd"].map(x => `<span class="cw">${x}</span>`).join("")}${cells.join("")}</div>
+      <div class="kv" style="margin-top:6px">Najtańsze: ${top}</div>
+      ${c.url ? `<div class="links">${btn(c.url, "Kalendarz w Google Flights ↗", true)}</div>` : ""}`;
+  }
+
   function fallbackLinks(q) {
     if (q.mode !== "dates" || !q.out || !q.ret) return "";
     const L = links({ from: q.from, to: q.to, depart: q.out, ret: q.ret }, q.cabin);
@@ -263,15 +294,23 @@
       : q.mode === "flex" && q.stay_min > q.stay_max ? "Pobyt „od” nie może być dłuższy niż „do”" : "";
     if (err) { out.innerHTML = `<div class="card warn">${esc(err)}</div>`; return; }
     save();
-    last = { ...q, airline: q.airline || "" };
+    last = { ...q, airline: q.airline || "" };  // calendar: true = kalendarz Google na życzenie
     if (!API) { out.innerHTML = `<div class="card">Serwer wyszukiwarki nie jest jeszcze podłączony — na razie linki:</div>` + fallbackLinks(q); return; }
     if (!pin()) { askPin("Podaj PIN, żeby szukać"); return; }
-    out.innerHTML = `<div class="card muted">⏳ Szukam${q.google ? " (Google odpowiada zwykle w 3–10 s)" : ""}…</div>`;
+    out.innerHTML = `<div class="card muted">⏳ Szukam${q.google || q.calendar ? " (Google odpowiada zwykle w 3–10 s)" : ""}…</div>`;
     try {
       const d = await post("/api/search", last);
       if (d.error) { out.innerHTML = `<div class="card warn">${esc(d.error)}</div>` + fallbackLinks(q); return; }
       if (d.budget) showBudget(d.budget);
-      out.innerHTML = renderGoogle(d.google, last, d.aviasales) + fallbackLinks(q) + renderAvia(d.aviasales, last);
+      out.innerHTML = renderGoogle(d.google, last, d.aviasales) + fallbackLinks(q) + renderCalendar(d.calendar, last) + renderAvia(d.aviasales, last);
+      const pickDay = out => {
+        form.querySelector('input[name="mode"][value="dates"]').checked = true;
+        form.out.value = out; form.ret.value = addDays(out, stayFor(last)); form.google.checked = true; modeSync();
+        run(query());
+        window.scrollTo({ top: $("#results").offsetTop - 10, behavior: "smooth" });
+      };
+      out.querySelectorAll("button.cd").forEach(b => b.addEventListener("click", () => pickDay(b.dataset.out)));
+      out.querySelectorAll("button.calbtn").forEach(b => b.addEventListener("click", () => run({ ...q, calendar: true })));
       out.querySelectorAll("button.check").forEach(b => b.addEventListener("click", () => {
         const o = d.aviasales.offers[+b.dataset.i];
         form.querySelector('input[name="mode"][value="dates"]').checked = true;

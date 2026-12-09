@@ -639,6 +639,14 @@ border-radius:8px;cursor:pointer}
 .logo{width:20px;height:20px;vertical-align:middle;margin-right:6px;border-radius:4px;background:#fff}
 .card.oldc .price{opacity:.5}.retbox .gcard{margin-top:8px;background:var(--surface-0)}
 #pinbox,#apiwarn{display:none}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px;max-width:520px}
+.cal .cw{font-size:11px;color:var(--text-secondary);text-align:center}
+.cal .cd{display:flex;flex-direction:column;align-items:center;padding:5px 0;border:1px solid var(--border);border-radius:7px;
+background:var(--surface-1);color:var(--text-primary);font:inherit;font-size:13px;cursor:pointer;min-height:40px}
+.cal .cd i{font-style:normal;font-size:10px;color:var(--text-secondary)}.cal .cd b{font-weight:600}
+.cal .cd.e{border-color:transparent;background:none;cursor:default}
+.cal .cd.low{background:color-mix(in srgb,var(--good) 12%,var(--surface-1))}
+.cal .cd.best{background:color-mix(in srgb,var(--good) 30%,var(--surface-1));border-color:var(--good)}
 """
 
 

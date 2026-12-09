@@ -201,3 +201,36 @@ test("lotnisko w Aviasales zamieniane na miasto (HND → TYO)", async () => {
   assert.match(tp[0], /origin=WAW/);
   assert.match(tp[0], /destination=TYO/);
 });
+
+test("kalendarz Google: zakres miesiąca, rozbiór i zapas, gdy Aviasales nie ma cen", async () => {
+  const { calendarRange, parseCalendar } = await import("../src/index.js");
+  const now = new Date(Date.UTC(2026, 11, 9));
+  assert.deepEqual(calendarRange("2027-03", now), ["2027-03-01", "2027-03-31"]);
+  assert.deepEqual(calendarRange("2026-12", now), ["2026-12-10", "2026-12-31"]);   // od jutra
+  assert.equal(calendarRange("2026-11", now), null);
+  const c = parseCalendar({ prices: [
+    { outbound_date: "2027-03-02", return_date: "2027-03-09", price: 9122, low_price: true },
+    { outbound_date: "2027-03-01", return_date: "2027-03-08", price: 9500 },
+    { outbound_date: "2027-03-03", return_date: "2027-03-10", has_no_flights: true }],
+    search_metadata: { google_flights_calendar_url: "https://www.google.com/travel/flights?c" } });
+  assert.deepEqual(c.days.map(d => d.out), ["2027-03-01", "2027-03-02"]);
+  assert.equal(c.cheapest[0].price, 9122);
+  assert.equal(c.stay, 7);
+
+  const env = ENV();
+  const calls = mockFetch([
+    [/account\.json/, { total_searches_left: 200 }],
+    [/engine=google_flights_calendar/, { prices: [{ outbound_date: "2027-03-02", return_date: "2027-03-09", price: 9122 }] }],
+    [/get_latest_prices/, { data: [] }],
+  ]);
+  const body = { pin: "123456", from: "WAW", to: "SEL", to_airports: "ICN,GMP", cabin: "business", mode: "flex",
+                 month: "2027-03", stay_min: 7, stay_max: 14 };
+  const d = await (await worker.fetch(req("/api/search", body), env)).json();
+  assert.equal(d.calendar.cheapest[0].price, 9122);           // Aviasales pusty → kalendarz sam
+  const cal = calls.find(u => u.includes("google_flights_calendar"));
+  assert.match(cal, /date_range_start=2027-03-01/);
+  assert.match(cal, /date_range_end=2027-03-31/);
+  assert.match(cal, /travel_class=3/);
+  const off = await (await worker.fetch(req("/api/search", { ...body, calendar: false }), env)).json();
+  assert.equal(off.calendar, null);
+});

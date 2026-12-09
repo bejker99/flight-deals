@@ -14,10 +14,6 @@ on:
         description: "Test Google na żywo: Tokio biznes, Qatar (zużywa 1–2 zapytania z limitu)"
         type: boolean
         default: false
-      calendar_probe:
-        description: "Diagnostyka: parametry kalendarza Google jako JSON (1 zapytanie z limitu)"
-        type: string
-        default: ""
       g_airline:
         description: "Test Google: przewoźnik (kod IATA, puste = QR)"
         type: string
@@ -143,22 +139,12 @@ jobs:
         run: |
           BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin}')
           echo "Webhook:"; curl -s -X POST "$URL/api/telegram-setup" -H 'content-type: application/json' -d "$BODY" | jq -c .
-          for TEXT in "/szukaj Tokio marzec biznes" "/szukaj z Krakowa do Bangkoku luty 10-14 dni" "Seulu kwiecień QR"; do
+          for TEXT in "/szukaj Tokio marzec biznes" "Znajdź lot do Seulu biznes klasa w marcu" "Seulu kwiecień QR"; do
             echo "── $TEXT"
             BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg t "$TEXT" '{pin:$pin, text:$t}')
             curl -s -X POST "$URL/api/telegram-test" -H 'content-type: application/json' -d "$BODY" \
               | jq -r '"zapytanie: \(.query | if . then {from, to, to_airports, cabin, mode, month, stay_min, stay_max, airline} else null end | tostring)\n\(.reply)"'
           done
-
-      - name: Diagnostyka kalendarza Google
-        if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.calendar_probe != ''
-        env:
-          URL: ${{ steps.deploy.outputs.url }}
-          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
-          PROBE: ${{ inputs.calendar_probe }}
-        run: |
-          BODY=$(jq -nc --arg pin "$SEARCH_PIN" --argjson p "$PROBE" '{pin:$pin, params:$p}')
-          curl -s -X POST "$URL/api/calendar-probe" -H 'content-type: application/json' -d "$BODY" | jq -c 'del(.search_metadata.raw_html_file, .search_metadata.prettify_html_file)' | cut -c1-6000
 
       - name: Test Google na żywo (Tokio biznes)
         if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.google_test

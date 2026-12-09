@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { buildQuery, formatReply, parseCommand, termCandidates, webhookSecret } from "../src/telegram.js";
+import { buildQuery, formatReply, parseCommand, resolvePlace, termCandidates, webhookSecret } from "../src/telegram.js";
 
 const TODAY = new Date(Date.UTC(2026, 11, 9));  // 9.12.2026
 
@@ -102,4 +102,31 @@ test("Telegram: webhook tylko z sekretem i tylko z mojego czatu", async () => {
   assert.equal(msg[1].chat_id, 42);
   assert.match(msg[1].text, /Warszawa → Tokio/);
   assert.match(msg[1].text, /marzec 2027/);
+});
+
+test("Telegram: prawdziwe zdania z czatu", async () => {
+  let q = parseCommand("Znajdź lot do Seulu biznes klasa w marcu", TODAY).query;
+  assert.equal(q.to_term, "Seulu");
+  assert.equal(q.cabin, "business");
+  assert.equal(q.month, "2027-03");
+  q = parseCommand("Seul biznes klasa w marcu", TODAY).query;
+  assert.equal(q.to_term, "Seul");
+  // „To znajdź” — bez celu; z poprzednim szukaniem: podpowiedź zamiast przypadkowego miasta
+  const places = async term => ({ places: [{ code: "POZ", type: "city", name: "Poznań" }, { code: "SEL", type: "city", name: "Seul" }]
+    .filter(p => p.name.toLowerCase().startsWith(term.toLowerCase().slice(0, 2))) });
+  const last = { from: "WAW", from_name: "Warszawa", to: "SEL", to_name: "Seul", cabin: "business", mode: "flex",
+                 month: "2027-03", stay_min: 7, stay_max: 14, google: true };
+  const r = await buildQuery("To znajdź", { places }, TODAY, last);
+  assert.match(r.error, /Ostatnio: Warszawa → Seul/);
+  // dopowiedzenie zmienia poprzednie szukanie
+  const f = await buildQuery("a w kwietniu?", { places }, TODAY, last);
+  assert.equal(f.query.to, "SEL");
+  assert.equal(f.query.month, "2027-04");
+  assert.equal(f.query.cabin, "business");
+  const e = await buildQuery("ekonomiczna 10-12 dni", { places }, TODAY, last);
+  assert.equal(e.query.cabin, "economy");
+  assert.deepEqual([e.query.stay_min, e.query.stay_max], [10, 12]);
+  // dopasowanie tylko po początku nazwy: „Po” nie da Poznania z przypadku, „Pozn” już tak
+  assert.equal(await resolvePlace("To", places), null);
+  assert.equal((await resolvePlace("Poznania", places)).code, "POZ");
 });
