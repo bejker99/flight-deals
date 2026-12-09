@@ -4,7 +4,12 @@
 //   POST /api/status              ile zapytań Google zostało w miesiącu (za darmo)
 //   POST /api/search              Aviasales (za darmo) + opcjonalnie Google Flights na żywo (1 zapytanie)
 //   POST /api/return              szczegóły lotu powrotnego z Google (1 zapytanie)
-// Sekrety: TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, SEARCH_PIN. KV: CACHE (pamięć wyników i blokada zgadywania PIN-u).
+//   POST /telegram                wiadomości z Telegrama (/szukaj …) — webhook, tylko czat TELEGRAM_CHAT_ID
+//   POST /api/telegram-setup      podłącza webhook bota (PIN)
+//   POST /api/telegram-test       odpowiedź na tekst jak w Telegramie, bez wysyłania (PIN; do testów)
+// Sekrety: TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, SEARCH_PIN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+// KV: CACHE (pamięć wyników i blokada zgadywania PIN-u).
+import { answer, buildQuery, handleTelegram, setupWebhook } from "./telegram.js";
 
 const TP = "https://api.travelpayouts.com";
 const SERP = "https://serpapi.com/search.json";
@@ -36,7 +41,9 @@ export default {
     const cors = corsHeaders(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     const url = new URL(request.url);
+    const deps = { places, search };
     try {
+      if (url.pathname === "/telegram" && request.method === "POST") return await handleTelegram(request, env, ctx, deps);
       if (url.pathname === "/api/places") return json(await places(url.searchParams.get("term") || ""), 200, cors);
       if (request.method !== "POST") return json({ error: "Nieznany adres" }, 404, cors);
       const body = await request.json().catch(() => ({}));
@@ -45,6 +52,12 @@ export default {
       if (url.pathname === "/api/status") return json({ budget: await budget(env) }, 200, cors);
       if (url.pathname === "/api/search") return json(await search(env, body), 200, cors);
       if (url.pathname === "/api/return") return json(await returnLeg(env, body), 200, cors);
+      if (url.pathname === "/api/telegram-setup") return json(await setupWebhook(env, url.origin), 200, cors);
+      if (url.pathname === "/api/telegram-test") {
+        const built = await buildQuery(String(body.text || ""), deps);
+        return json({ query: built.query || null, error: built.error || null,
+                      reply: await answer(String(body.text || ""), env, deps) }, 200, cors);
+      }
       return json({ error: "Nieznany adres" }, 404, cors);
     } catch (e) {
       return json({ error: String(e && e.message || e) }, 500, cors);
