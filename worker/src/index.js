@@ -265,6 +265,7 @@ function googleParams(env, b) {
     arrival_id: b.to_airports || CITY_AIRPORTS[b.to] || b.to, outbound_date: b.out, return_date: b.ret,
     type: 1, travel_class: CLASS[b.cabin], adults: 1, currency: "PLN", hl: "pl", gl: "pl",
     sort_by: 2,  // jak zakładka „Najtaniej”; domyślne „Najlepsze” potrafi pominąć najtańsze loty (np. Air China)
+    deep_search: true,  // pełne wyniki jak w przeglądarce (szybki tryb SerpApi gubi część taryf); ten sam koszt, wolniej
   };
   // linię (kod IATA) filtrujemy sami po numerach lotów: include_airlines w SerpApi potrafi zwrócić „brak wyników”
   // mimo że Google te loty ma (np. Air China WAW–TYO). Sojusze zostają po stronie Google.
@@ -288,7 +289,7 @@ async function serp(env, params) {
 
 async function googleSearch(env, b) {
   const params = googleParams(env, b);
-  const key = await kvKey("g3", { ...params, _airline: b.airline || "" });  // g2: stare wpisy (także puste) pomijane
+  const key = await kvKey("g4", { ...params, _airline: b.airline || "" });  // g2: stare wpisy (także puste) pomijane
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
@@ -355,7 +356,7 @@ async function returnLeg(env, b) {
   if (err) return { error: err };
   if (typeof b.token !== "string" || !b.token) return { error: "Brak lotu do sprawdzenia powrotu" };
   const params = { ...googleParams(env, b), departure_token: b.token };
-  const key = await kvKey("r3", { ...params, _airline: b.airline || "" });
+  const key = await kvKey("r4", { ...params, _airline: b.airline || "" });
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true };

@@ -135,7 +135,7 @@ jobs:
           BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" --arg al "$AL" \
             '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", mode:"dates", out:$out, ret:$ret, airline:$al, google:true}')
           curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" > r.json
-          jq -c '{dates: "'"$OUT"' – '"$RET"'", google_error: .google.error, empty: .google.empty, cached: .google.cached, insights: .google.insights, url: (.google.url|length>0), budget: .budget,
+          jq -c '{dates: "'"$OUT"' – '"$RET"'", google_error: .google.error, empty: .google.empty, airline_missing: .google.airline_missing, more: .google.more, cached: .google.cached, insights: .google.insights, url: (.google.url|length>0), budget: .budget,
                   flights: [.google.flights[]? | {price, airlines, total, layovers: [.layovers[].id], has_token: (.token|length>0)}],
                   aviasales: [.aviasales.offers[]? | {depart, ret, price, seller}]}' r.json
           TOKEN=$(jq -r '.google.flights[0].token // empty' r.json)
