@@ -1154,3 +1154,16 @@ def test_extras_esim_and_klook_links(cfg, db):
         assert "eSIM" not in t2 and "tp.media" in t2 and "✈️" in t2
     finally:
         links.set_partner(None)
+
+
+def test_reel_html_and_soundtrack(cfg):
+    from flightdeals import reel
+    p = {"kind": "good", "city": "Tokio", "country": "JP", "price": 2390, "from": "z Warszawy", "stops": "1 przesiadka",
+         "pills": [["🗓️", "3-17 marca · 14 dni"], ["✈️", "Air China · ok. 15 h"]], "usual": 3500, "warn": ""}
+    h = reel.reel_html(cfg, p)
+    assert "Tokio" in h and "-32%" in h and "t.me/kapitanokazja" in h and "Lecisz?" in h
+    assert "—" not in h and "–" not in h
+    assert "width:215px" in h  # przy cenie czterocyfrowej mniejsza naklejka, żeby nie wchodziła na „zł”
+    assert reel.duration() == 11.0 and reel.duration(12) == 13.6
+    s = reel.soundtrack(2.0)
+    assert len(s) == 2 * reel.RATE and max(abs(x) for x in s) <= 0.91
