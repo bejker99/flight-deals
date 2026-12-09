@@ -313,7 +313,7 @@ aviasales = "https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&
 
 [channel]
 # Publiczny kanał Telegram z okazjami. Bot musi być adminem kanału. Twoje prywatne alerty i SMS-y bez zmian.
-chat = "@tanie_loty_azja"            # https://t.me/tanie_loty_azja; puste = wyłączone
+chat = "-1005855182201"              # stały numer kanału (nie zmienia się przy zmianie nazwy/adresu); puste = wyłączone
 cabins = ["economy", "business"]
 summary_hour = 18                    # codzienne zestawienie najtańszych cen (bez dźwięku) po tej godzinie; usuń = bez
 summary_top = 6                      # ile kierunków z każdej grupy w zestawieniu
