@@ -34,12 +34,13 @@ Kolejność:
 2. ✅ (9.12) Worker (`worker/`) + strona `szukaj.html` (`web/szukaj.js`, generowana w dashboard.render_search):
    Aviasales (daty konkretne ±3 dni / elastyczne), Google top 5 + powrót na kliknięcie, PIN z blokadą, cache KV,
    limit z SerpApi Account API, zapas trackera 5/dzień. Tracker: max_calls_per_month = 150.
-3. ✅ Warstwa Google (do sprawdzenia na żywo po wdrożeniu; kalendarz Google — jeszcze nie).
+3. ✅ Warstwa Google — działa na żywo (9.12: Tokio biznes Qatar 19 280 zł, Google „niska”, typowo 23–41 tys.).
+   Serwer: https://flight-search.bejker.workers.dev. Kalendarz Google — jeszcze nie.
 4. ✅ „🔄 Sprawdź teraz” na kartach (link do wyszukiwarki z datami, pojawia się po ustawieniu `[search] api_url`).
-   Wdrożenie: .github/workflows/search.yml (po dodaniu sekretów Cloudflare), potem wpisać api_url w config.toml.
+   Wdrożenie: .github/workflows/search.yml (automatycznie po zmianie w worker/; ręcznie z opcją google_test).
 5. (opcjonalnie) `/szukaj` w Telegramie przez ten sam Worker.
 
-Potrzebne od właściciela: darmowe konto Cloudflare + sekrety w GitHubie:
+✅ Zrobione przez właściciela (9.12): konto Cloudflare (subdomena bejker) + sekrety w GitHubie:
 `CLOUDFLARE_API_TOKEN` (szablon „Edit Cloudflare Workers”), `CLOUDFLARE_ACCOUNT_ID`, `SEARCH_PIN`. `SERPAPI_KEY` już jest.
 Większy limit w razie potrzeby: SerpApi Starter 25 $/mies. (1000 zapytań) — zmiana jednej liczby w konfiguracji.
 
