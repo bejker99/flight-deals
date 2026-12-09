@@ -75,10 +75,11 @@
       input.value = p.type === "city" ? `${p.name} (${p.code})` : `${p.name} (${p.code})${p.city_name ? ", " + p.city_name : ""}`;
       code.value = p.code;
       code.dataset.airports = p.airports || "";
+      code.dataset.city = p.city_code || p.code;
       list.innerHTML = "";
     };
     input.addEventListener("input", () => {
-      code.value = ""; code.dataset.airports = "";
+      code.value = ""; code.dataset.airports = ""; code.dataset.city = "";
       const t = input.value.trim();
       if (/^[A-Za-z]{3}$/.test(t)) code.value = t.toUpperCase();
       clearTimeout(timer);
@@ -123,6 +124,7 @@
     const q = {
       from: $("#from_code").value, from_airports: $("#from_code").dataset.airports || "",
       to: $("#to_code").value, to_airports: $("#to_code").dataset.airports || "",
+      from_city: $("#from_code").dataset.city || "", to_city: $("#to_code").dataset.city || "",
       cabin: form.cabin.value, mode: form.mode.value, stops: Number(form.stops.value), airline: airlineCode(),
       out: form.out.value, ret: form.ret.value, month: form.month.value,
       stay_min: Number(form.stay_min.value) || 7, stay_max: Number(form.stay_max.value) || 14,
@@ -136,6 +138,7 @@
       localStorage.setItem("searchForm", JSON.stringify({
         from: $("#from").value, from_code: $("#from_code").value, from_air: $("#from_code").dataset.airports,
         to: $("#to").value, to_code: $("#to_code").value, to_air: $("#to_code").dataset.airports,
+        from_city: $("#from_code").dataset.city, to_city: $("#to_code").dataset.city,
         cabin: form.cabin.value, mode: form.mode.value, stops: form.stops.value, airline: form.airline.value,
         out: form.out.value, ret: form.ret.value, month: form.month.value, stay_min: form.stay_min.value,
         stay_max: form.stay_max.value, google: form.google.checked }));
@@ -152,6 +155,9 @@
     $("#to").value = p.get("to") ? (p.get("to_name") || p.get("to")) : (s.to || "");
     $("#to_code").value = p.get("to") || s.to_code || "";
     $("#to_code").dataset.airports = p.get("to") ? (p.get("to_airports") || "") : (s.to_air || "");
+    $("#from_code").dataset.city = p.get("from") ? (p.get("from_city") || "") : (s.from_city || "");
+    $("#to_code").dataset.city = p.get("to") ? (p.get("to_city") || "") : (s.to_city || "");
+    $("#from").value = $("#from").value.replace(/^Warszawy \(/, "Warszawa (");
     form.cabin.value = val("cabin", "economy");
     form.querySelector(`input[name="mode"][value="${val("mode", p.get("out") ? "dates" : "flex")}"]`).checked = true;
     form.stops.value = val("stops", "0");

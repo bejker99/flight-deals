@@ -396,7 +396,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
     if (cfg.get("search") or {}).get("api_url"):  # cena na żywo z Google dla tych dat — w wyszukiwarce
         q = urlencode({"from": best.origin_airport, "from_name": f"{ORIGIN_NAMES.get(best.origin_airport) or name(cfg, best.origin_airport)} ({best.origin_airport})",
-                       "from_airports": google_airports(best.origin_airport), "to": best.destination_airport,
+                       "from_airports": google_airports(best.origin_airport), "to": best.destination_airport, "to_city": dest, "from_city": best.origin,
                        "to_name": f"{name(cfg, dest)} ({best.destination_airport})",
                        "to_airports": google_airports(best.destination_airport), "cabin": cabin, "mode": "dates",
                        "out": best.depart.isoformat(), "ret": best.ret.isoformat(), "go": "1"})

@@ -20,6 +20,11 @@ export const CITY_AIRPORTS = {
   BER: "BER", MIA: "MIA,FLL", YTO: "YYZ,YTZ", SAO: "GRU,CGH,VCP", BUE: "EZE,AEP", RIO: "GIG,SDU",
 };
 
+// lotnisko → miasto (Aviasales trzyma ceny głównie dla kodów miast: HND/NRT → TYO)
+export const AIRPORT_CITY = Object.fromEntries(
+  Object.entries(CITY_AIRPORTS).flatMap(([city, aps]) => aps.split(",").filter(a => a !== city).map(a => [a, city])));
+const cityOf = (code, given) => (typeof given === "string" && /^[A-Z]{3}$/.test(given) ? given : AIRPORT_CITY[code] || code);
+
 const CLASS = { economy: 1, premium: 2, business: 3, first: 4 };
 const GOOGLE_TTL = 6 * 3600;     // ten sam lot w Google nie jest odpytywany ponownie przez 6 h
 const AVIA_TTL = 30 * 60;
@@ -185,11 +190,12 @@ async function aviasales(env, b) {
     return { offers: [], note: "Aviasales nie ma danych dla tej klasy — wyniki tylko z Google" };
   }
   const month = b.mode === "dates" ? b.out.slice(0, 7) : b.month;
-  const key = "a:" + [b.from, b.to, b.cabin, month].join("|");
+  const from = cityOf(b.from, b.from_city), to = cityOf(b.to, b.to_city);
+  const key = "a:" + [from, to, b.cabin, month].join("|");
   const raw = await cached(env, key, AVIA_TTL, async () => {
     if (b.cabin === "business") {
       const items = await tpGet(env, "/aviasales/v3/get_latest_prices", {
-        origin: b.from, destination: b.to, one_way: "false", period_type: "month",
+        origin: from, destination: to, one_way: "false", period_type: "month",
         beginning_of_period: month + "-01", trip_class: 1, sorting: "price", limit: 1000, currency: "pln" });
       return { items: items.filter(i => i.trip_class === 1).map(i => ({
         depart: (i.depart_date || "").slice(0, 10), ret: (i.return_date || "").slice(0, 10), price: i.value,
@@ -198,10 +204,10 @@ async function aviasales(env, b) {
     }
     const [items, latest] = await Promise.all([
       tpGet(env, "/aviasales/v3/prices_for_dates", {
-        origin: b.from, destination: b.to, departure_at: month, one_way: "false", sorting: "price",
+        origin: from, destination: to, departure_at: month, one_way: "false", sorting: "price",
         unique: "false", limit: 1000, currency: "pln" }),
       tpGet(env, "/aviasales/v3/get_latest_prices", {
-        origin: b.from, destination: b.to, one_way: "false", period_type: "month", beginning_of_period: month + "-01",
+        origin: from, destination: to, one_way: "false", period_type: "month", beginning_of_period: month + "-01",
         trip_class: 0, sorting: "price", limit: 1000, currency: "pln" }).catch(() => []),
     ]);
     const found = new Map(latest.map(i => [`${i.depart_date}|${i.return_date}|${i.value}`, i.found_at]));
@@ -218,10 +224,6 @@ async function aviasales(env, b) {
 export function pickAviasales(items, b, fromCache = false) {
   let list = items.filter(o => o.depart && o.ret && o.price);
   const notes = [];
-  if (b.airline && b.cabin !== "business") {
-    if (/^[A-Z0-9]{2}$/.test(b.airline)) list = list.filter(o => o.airline === b.airline);
-    else notes.push("Filtr sojuszu działa tylko w Google — Aviasales pokazuje wszystkie linie");
-  } else if (b.airline) notes.push("Aviasales nie podaje linii w klasie biznes — filtr przewoźnika tylko w Google");
   if (b.stops === 1) list = list.filter(o => (o.transfers ?? 9) === 0 && (o.transfers_back ?? o.transfers ?? 9) === 0);
   if (b.stops === 2) list = list.filter(o => (o.transfers ?? 9) <= 1 && (o.transfers_back ?? o.transfers ?? 9) <= 1);
   if (b.stops === 3) list = list.filter(o => (o.transfers ?? 9) <= 2 && (o.transfers_back ?? o.transfers ?? 9) <= 2);
@@ -234,12 +236,24 @@ export function pickAviasales(items, b, fromCache = false) {
   } else {
     list = list.filter(o => { const s = days(o.depart, o.ret); return s >= b.stay_min && s <= b.stay_max; });
   }
+  let airlineMissing = false;
+  if (b.airline && b.cabin !== "business") {
+    if (/^[A-Z0-9]{2}$/.test(b.airline)) {
+      const only = list.filter(o => o.airline === b.airline);
+      if (only.length) list = only;
+      else if (list.length) {
+        airlineMissing = true;  // lepiej pokazać terminy z innymi liniami niż pustą listę
+        notes.push(`Aviasales nie ma zapamiętanych cen tego przewoźnika (${b.airline}) — poniżej najtańsze terminy ` +
+                   `z innymi liniami. „Sprawdź w Google” sprawdzi wybrany termin już tylko z ${b.airline}, na żywo.`);
+      }
+    } else notes.push("Filtr sojuszu działa tylko w Google — Aviasales pokazuje wszystkie linie");
+  } else if (b.airline) notes.push("Aviasales nie podaje linii w klasie biznes — filtr przewoźnika tylko w Google");
   const best = new Map();  // jedna (najtańsza) oferta na parę dat
   for (const o of list.sort((x, y) => x.price - y.price)) {
     const k = o.depart + "|" + o.ret;
     if (!best.has(k)) best.set(k, o);
   }
-  return { offers: [...best.values()].slice(0, 5), exact, notes, cached: fromCache };
+  return { offers: [...best.values()].slice(0, 5), exact, notes, airline_missing: airlineMissing, cached: fromCache };
 }
 
 // Google Flights przez SerpApi: na żywo, 1 zapytanie z limitu (powtórka w ciągu 6 h — z pamięci, za darmo)

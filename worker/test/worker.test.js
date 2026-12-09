@@ -68,6 +68,10 @@ test("Aviasales: dokładne daty, a gdy ich brak — najbliższe ±3 dni; jedna o
   assert.deepEqual(r.offers.map(o => o.price), [2900, 3100]);
   r = pickAviasales(items, { mode: "flex", stay_min: 7, stay_max: 14, cabin: "economy", airline: "QR" });
   assert.deepEqual(r.offers.map(o => o.price), [2500, 2900, 3300]);
+  r = pickAviasales(items, { mode: "flex", stay_min: 7, stay_max: 14, cabin: "economy", airline: "EK" });
+  assert.equal(r.airline_missing, true);                       // brak EK → terminy z innymi liniami + wyjaśnienie
+  assert.deepEqual(r.offers.map(o => o.price), [2500, 2900, 3100]);
+  assert.match(r.notes[0], /EK/);
   r = pickAviasales(items, { mode: "flex", stay_min: 7, stay_max: 14, cabin: "economy", stops: 1 });
   assert.deepEqual(r.offers.map(o => o.price), [2500]);
 });
@@ -179,4 +183,14 @@ test("powrót: długi token działa i trafia do pamięci", async () => {
   d = await (await worker.fetch(req("/api/return", body), env)).json();
   assert.equal(d.cached, true);
   assert.equal(calls.filter(u => u.includes("serpapi.com/search")).length, 1);
+});
+
+test("lotnisko w Aviasales zamieniane na miasto (HND → TYO)", async () => {
+  const env = ENV();
+  const calls = mockFetch([[/prices_for_dates|get_latest_prices/, { data: [] }]]);
+  await worker.fetch(req("/api/search", { pin: "123456", from: "WAW", to: "HND", cabin: "economy", mode: "flex",
+                                          month: "2027-02", stay_min: 5, stay_max: 15 }), env);
+  const tp = calls.filter(u => u.includes("prices_for_dates"));
+  assert.match(tp[0], /origin=WAW/);
+  assert.match(tp[0], /destination=TYO/);
 });
