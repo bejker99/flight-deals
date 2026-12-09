@@ -174,7 +174,8 @@ def channel_wants(cfg: dict, deal: Deal) -> bool:
 
 def channel_post(cfg: dict, deal: Deal, now: datetime) -> str:
     """Wpis na publiczny kanał: ta sama treść co alert, plus odnośnik do strony."""
-    text = format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE
+    with links.subid("kanal"):
+        text = format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE
     url = cfg["notify"].get("dashboard_url")
     if url:
         url = url.rstrip("/") + "/" + dashboard.page_for_group(deal.offer.group)
@@ -552,6 +553,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
             db.set("summary_day", today)
 
     write_status(cfg, db, status_path, now, deals)
+    links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""), "strona")
     for gkey in cfg["groups"]:
         v = dashboard.view(cfg, gkey)
         dashboard.write(v, db, status_path.parent / v["_page"], now)

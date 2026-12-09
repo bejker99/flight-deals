@@ -23,6 +23,15 @@ def cfg():
         return tomllib.load(f)
 
 
+@pytest.fixture(autouse=True)
+def plain_links():
+    """Link partnerski to stan modułu (ustawia go app.run) — każdy test zaczyna od zwykłych linków."""
+    from flightdeals import links
+    links.set_affiliate("")
+    yield
+    links.set_affiliate("")
+
+
 @pytest.fixture
 def db(tmp_path):
     d = Database(tmp_path / "t.db")
@@ -839,8 +848,11 @@ def test_affiliate_wraps_only_aviasales(cfg):
         assert links.aviasales(o).startswith("https://www.aviasales.com/search/")
         links.set_affiliate("https://tp.media/r?marker=123&p=4114&u={url}")
         a = links.aviasales(o)
-        assert a.startswith("https://tp.media/r?marker=123&p=4114&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch%2F")
+        assert a.startswith("https://tp.media/r?marker=123.alert&p=4114&u=https%3A%2F%2Fwww.aviasales.com%2Fsearch%2F")
         assert "%3Fcurrency%3Dpln" in a
+        with links.subid("kanal"):
+            assert "marker=123.kanal&" in links.aviasales(o)
+        assert "marker=123.alert&" in links.aviasales(o)
         assert links.kiwi(o).startswith("https://www.kiwi.com/")   # inne serwisy bez zmian
     finally:
         links.set_affiliate("")

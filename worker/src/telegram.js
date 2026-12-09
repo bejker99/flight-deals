@@ -239,8 +239,9 @@ function dur(min) {
 }
 
 // link partnerski Travelpayouts (zmienna AFFILIATE_AVIASALES w wrangler.toml): {url} = zakodowany adres Aviasales
-export function affiliate(url, template) {
-  return template && /aviasales\./.test(url) ? template.replace("{url}", encodeURIComponent(url)) : url;
+export function affiliate(url, template, sub = "bot") {
+  if (!template || !/aviasales\./.test(url)) return url;
+  return template.replace(/(marker=\d+)/, sub ? `$1.${sub}` : "$1").replace("{url}", encodeURIComponent(url));
 }
 
 function aviaLink(q, o, aff) {

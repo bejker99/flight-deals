@@ -195,8 +195,9 @@ steal_with_airport_change = false
 
 [affiliate]
 # Link partnerski Travelpayouts do Aviasales — od biletów kupionych przez Twoje linki dostajesz prowizję.
-# Szablon: {url} = zakodowany adres strony Aviasales. Puste = zwykłe linki (bez prowizji).
-aviasales = ""
+# Szablon z generatora linków (projekt Bejkerlata): {url} = zakodowany adres strony Aviasales.
+# Puste = zwykłe linki (bez prowizji). SubID (alert/kanal/strona/bot/szukaj) dopisuje kod.
+aviasales = "https://tp.media/r?campaign_id=100&marker=818828&p=4114&trs=614474&u={url}"
 
 [channel]
 # Publiczny kanał Telegram z okazjami: tylko 🔥 STEAL, potwierdzone tak jak do SMS-a. Bot musi być adminem kanału.

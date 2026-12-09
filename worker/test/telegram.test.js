@@ -81,7 +81,7 @@ test("Telegram: odpowiedź — Google, Aviasales, link do wyszukiwarki", () => {
   // link partnerski: adres Aviasales zakodowany w szablonie, reszta bez zmian
   const withAff = formatReply(q, { ...r, affiliate: "https://tp.media/r?marker=123&u={url}" }, "https://bejkerlata.pl/",
                               Date.parse("2026-12-09T10:00:00Z"));
-  assert.match(withAff, /tp\.media\/r\?marker=123&amp;u=https%3A%2F%2Fwww\.aviasales\.com%2Fsearch%2FWAW0803TYO2203c1/);
+  assert.match(withAff, /tp\.media\/r\?marker=123\.bot&amp;u=https%3A%2F%2Fwww\.aviasales\.com%2Fsearch%2FWAW0803TYO2203c1/);
   assert.match(withAff, /google\.com\/travel\/flights\?x/);
 });
 

@@ -1,25 +1,41 @@
 """Linki do wyszukiwarek z wpisanymi datami — żeby od razu sprawdzić/zarezerwować."""
 from __future__ import annotations
 
+import re
+from contextlib import contextmanager
 from urllib.parse import quote
 
 from .models import Offer
 
 # Link partnerski Travelpayouts (config.toml → [affiliate] aviasales): szablon z {url} = zakodowany adres
 # strony Aviasales. Pusty = zwykłe linki. Ustawiany przy starcie (app.run → set_affiliate).
+# SubID (marker=123.kanal) mówi w raportach Travelpayouts, skąd był zakup: alert / kanal / strona.
 AFFILIATE = ""
+SUB = ""
 
 
-def set_affiliate(template: str) -> None:
-    global AFFILIATE
-    AFFILIATE = (template or "").strip()
+def set_affiliate(template: str, sub: str = "alert") -> None:
+    global AFFILIATE, SUB
+    AFFILIATE, SUB = (template or "").strip(), sub
+
+
+@contextmanager
+def subid(sub: str):
+    """Na czas bloku linki dostają inny SubID, np. wpis na publiczny kanał."""
+    global SUB
+    prev, SUB = SUB, sub
+    try:
+        yield
+    finally:
+        SUB = prev
 
 
 def affiliate(url: str) -> str:
     """Owija link do Aviasales w link partnerski (prowizja od zakupu); inne adresy bez zmian."""
     if not AFFILIATE or "aviasales." not in url:
         return url
-    return AFFILIATE.replace("{url}", quote(url, safe=""))
+    tpl = re.sub(r"(marker=\d+)", rf"\g<1>.{SUB}", AFFILIATE, count=1) if SUB else AFFILIATE
+    return tpl.replace("{url}", quote(url, safe=""))
 
 
 def aviasales(o: Offer) -> str:

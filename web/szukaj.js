@@ -15,7 +15,8 @@
 
   // --- linki do wyszukiwarek (jak w trackerze) ---------------------------------------------------
   let AFF = "";   // link partnerski Aviasales — przychodzi z serwera (AFFILIATE_AVIASALES)
-  const aff = url => AFF && /aviasales\./.test(url) ? AFF.replace("{url}", encodeURIComponent(url)) : url;
+  const aff = url => AFF && /aviasales\./.test(url)
+    ? AFF.replace(/(marker=\d+)/, "$1.szukaj").replace("{url}", encodeURIComponent(url)) : url;
   const links = (o, cabin) => {
     const d = o.depart.replaceAll("-", ""), r = o.ret.replaceAll("-", "");
     const biz = cabin === "business" || cabin === "first";
