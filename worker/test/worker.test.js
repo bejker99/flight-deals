@@ -86,6 +86,12 @@ test("Google: top 5 od najtańszego, szczegóły lotu, ocena ceny i link", () =>
   assert.deepEqual(qr.notes, ["Checked baggage for a fee"]);
   assert.deepEqual(g.insights, { level: "low", typical: [14000, 19000], lowest: 12500 });
   assert.ok(g.url.startsWith("https://www.google.com/"));
+  const onlyQr = parseGoogle(SERP_RESULT, "QR");            // linia filtrowana po numerach lotów
+  assert.deepEqual(onlyQr.flights.map(f => f.price), [15289]);
+  assert.equal(onlyQr.airline_missing, false);
+  const none = parseGoogle(SERP_RESULT, "CA");              // brak linii → najtańsze z innymi + flaga
+  assert.equal(none.airline_missing, true);
+  assert.equal(none.flights.length, 5);
 });
 
 test("zapas dla trackera: 5 dziennie do końca miesiąca", () => {
@@ -128,11 +134,11 @@ test("szukanie: Aviasales + Google; powtórka z pamięci nie zużywa limitu", as
   let d = await r.json();
   assert.equal(d.aviasales.offers[0].price, 7601);
   assert.equal(d.aviasales.offers[0].seller, "Gotogate");
-  assert.equal(d.google.flights.length, 5);
+  assert.deepEqual(d.google.flights.map(f => f.airlines), [["Qatar Airways"]]);  // QR wybrane z wyników Google
   assert.equal(d.budget.left, 199);
   const serp = calls.find(u => u.includes("serpapi.com/search"));
   assert.match(serp, /arrival_id=NRT%2CHND/);
-  assert.match(serp, /include_airlines=QR/);
+  assert.doesNotMatch(serp, /include_airlines/);
   assert.match(serp, /travel_class=3/);
   const before = calls.filter(u => u.includes("serpapi.com/search")).length;
   r = await worker.fetch(req("/api/search", body), env);

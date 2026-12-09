@@ -211,6 +211,7 @@
     const lvl = { low: "niska", typical: "typowa", high: "wysoka" }[g.insights.level] || "";
     const typ = g.insights.typical ? ` · typowo ${zl(g.insights.typical[0])}–${zl(g.insights.typical[1])}` : "";
     return `<h2>🔎 Google Flights — na żywo${g.cached ? ' <span class="muted" style="font-size:12px">(z pamięci, ostatnie 6 h)</span>' : ""}</h2>
+      ${g.airline_missing ? `<div class="warn">Google nie ma w te daty lotów ${esc(airlineName(q.airline))} — poniżej najtańsze z innymi liniami.</div>` : ""}
       <div class="muted">${dd(q.out)} – ${dd(q.ret)} (${stay(q.out, q.ret)} dni) · cena za bilet w obie strony${lvl ? ` · <b>Google: cena ${lvl}</b>` : ""}${typ}${g.more ? ` · i ${g.more} droższych` : ""}</div>
       <div class="grid">${g.flights.map((f, i) => googleCard(f, q, i, false)).join("")}</div>${open}`;
   }
@@ -280,7 +281,8 @@
           const r = await post("/api/return", { ...last, token: f.token });
           if (r.budget) showBudget(r.budget);
           box.innerHTML = r.error ? `<div class="warn">${esc(r.error)}</div>`
-            : (r.flights || []).slice(0, 3).map((x, i) => googleCard(x, last, i, true)).join("") +
+            : (r.airline_missing ? `<div class="muted">Powrót tą linią niedostępny — najtańsze inne:</div>` : "") +
+              (r.flights || []).slice(0, 3).map((x, i) => googleCard(x, last, i, true)).join("") +
               `<div class="muted" style="font-size:12px">Cena przy powrocie = cały bilet (tam + ten powrót).</div>`;
         } catch (e) { box.innerHTML = `<div class="warn">${esc(e.message)}</div>`; b.disabled = false; }
       }));

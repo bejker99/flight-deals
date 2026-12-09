@@ -256,6 +256,8 @@ export function pickAviasales(items, b, fromCache = false) {
   return { offers: [...best.values()].slice(0, 5), exact, notes, airline_missing: airlineMissing, cached: fromCache };
 }
 
+const IATA = /^[A-Z0-9]{2}$/;
+
 // Google Flights przez SerpApi: na żywo, 1 zapytanie z limitu (powtórka w ciągu 6 h — z pamięci, za darmo)
 function googleParams(env, b) {
   const p = {
@@ -263,7 +265,9 @@ function googleParams(env, b) {
     arrival_id: b.to_airports || CITY_AIRPORTS[b.to] || b.to, outbound_date: b.out, return_date: b.ret,
     type: 1, travel_class: CLASS[b.cabin], adults: 1, currency: "PLN", hl: "pl", gl: "pl",
   };
-  if (b.airline) p.include_airlines = b.airline;
+  // linię (kod IATA) filtrujemy sami po numerach lotów: include_airlines w SerpApi potrafi zwrócić „brak wyników”
+  // mimo że Google te loty ma (np. Air China WAW–TYO). Sojusze zostają po stronie Google.
+  if (b.airline && !IATA.test(b.airline)) p.include_airlines = b.airline;
   if (b.stops) p.stops = b.stops;
   return p;
 }
@@ -283,7 +287,7 @@ async function serp(env, params) {
 
 async function googleSearch(env, b) {
   const params = googleParams(env, b);
-  const key = await kvKey("g2", params);  // g2: stare wpisy (także puste) są pomijane
+  const key = await kvKey("g2", { ...params, _airline: b.airline || "" });  // g2: stare wpisy (także puste) pomijane
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
@@ -295,7 +299,7 @@ async function googleSearch(env, b) {
   }
   try {
     const data = await serp(env, params);
-    const result = parseGoogle(data);
+    const result = parseGoogle(data, b.airline);
     if (data.empty) result.empty = data.empty;
     // pusty wynik nie trafia do pamięci: Google bywa chwilowo pusty, a 6 h „nic nie ma” myli
     if (env.CACHE && result.flights.length) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
@@ -305,9 +309,17 @@ async function googleSearch(env, b) {
   }
 }
 
-export function parseGoogle(data) {
-  const options = [...(data.best_flights || []).map(o => ({ ...o, _best: true })), ...(data.other_flights || [])]
+const flies = (o, code) => (o.flights || []).some(f => String(f.flight_number || "").replace(/\s/g, "").toUpperCase().slice(0, 2) === code);
+
+export function parseGoogle(data, airline = "") {
+  let options = [...(data.best_flights || []).map(o => ({ ...o, _best: true })), ...(data.other_flights || [])]
     .filter(o => o.price);
+  let airlineMissing = false;
+  if (airline && IATA.test(airline) && options.length) {
+    const only = options.filter(o => flies(o, airline));
+    if (only.length) options = only;
+    else airlineMissing = true;  // pokaż najtańsze z innymi liniami zamiast pustej listy
+  }
   options.sort((a, b) => a.price - b.price);
   const ins = data.price_insights || {};
   return {
@@ -315,6 +327,7 @@ export function parseGoogle(data) {
     more: Math.max(0, options.length - 5),
     insights: { level: ins.price_level || "", typical: ins.typical_price_range || null, lowest: ins.lowest_price ?? null },
     url: (data.search_metadata || {}).google_flights_url || "",
+    airline_missing: airlineMissing,
   };
 }
 
@@ -341,7 +354,7 @@ async function returnLeg(env, b) {
   if (err) return { error: err };
   if (typeof b.token !== "string" || !b.token) return { error: "Brak lotu do sprawdzenia powrotu" };
   const params = { ...googleParams(env, b), departure_token: b.token };
-  const key = await kvKey("r", params);
+  const key = await kvKey("r2", { ...params, _airline: b.airline || "" });
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true };
@@ -349,7 +362,7 @@ async function returnLeg(env, b) {
   const bud = await budget(env);
   if (bud.available < 1) return { flights: [], error: "Limit zapytań Google wykorzystany", budget: bud };
   try {
-    const result = parseGoogle(await serp(env, params));
+    const result = parseGoogle(await serp(env, params), b.airline);
     if (env.CACHE) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
     return { ...result, budget: { ...bud, left: bud.left - 1, available: bud.available - 1 } };
   } catch (e) {
