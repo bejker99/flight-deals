@@ -630,7 +630,8 @@ def test_scan_stops_when_api_is_down(cfg, db):
         business_round_trips = economy_round_trips
     c = Down({})
     deals, errors, _ = app.scan(cfg, db, c, NOW)
-    assert c.requests_made == app.MAX_FAILS_IN_ROW and "Przerwano skan" in errors[-1]
+    # lotniska jednej trasy idą naraz (6), więc przerywamy po pełnej trasie, która przekroczy limit
+    assert app.MAX_FAILS_IN_ROW <= c.requests_made < app.MAX_FAILS_IN_ROW + 6 and "Przerwano skan" in errors[-1]
 
 
 def test_steal_sms_not_blocked_by_serpapi_budget(cfg, db):

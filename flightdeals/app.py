@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import html
 import logging
 from datetime import datetime, timedelta
@@ -34,11 +35,19 @@ MAX_FAILS_IN_ROW = 8  # awaria API: każde zapytanie to ~30 s ponowień, a przeb
 # --- skan cen ----------------------------------------------------------------
 
 def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) -> tuple[list[Deal], list[str], int]:
-    today = now.date()
     origins = list(cfg["origins"]["main"]) + list(cfg["origins"].get("secondary", []))
-    hist = cfg["history"]
     deals: list[Deal] = []
     errors: list[str] = []
+    with ThreadPoolExecutor(max_workers=cfg.get("scan_workers", 6)) as pool:
+        _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter := {"found": 0, "failed": 0})
+    if counter["failed"] >= MAX_FAILS_IN_ROW:
+        errors.append(f"Przerwano skan po {counter['failed']} błędach z rzędu — API Travelpayouts chyba nie działa")
+    return deals, errors, counter["found"]
+
+
+def _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter) -> None:
+    today = now.date()
+    hist = cfg["history"]
     found = 0
     failed_in_row = 0
     for gkey, group in cfg["groups"].items():
@@ -51,22 +60,31 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 fetch = client.economy_round_trips if cabin == "economy" else client.business_round_trips
                 offers = []
                 route_errors = 0
-                for origin in group.get("origins", origins):  # grupa może mieć własne lotniska (np. dalekie: WAW, KRK)
-                    if failed_in_row >= MAX_FAILS_IN_ROW:
-                        route_errors += 1
-                        break
+                if failed_in_row >= MAX_FAILS_IN_ROW:
+                    route_errors += 1
+                    break
+                route_origins = group.get("origins", origins)  # grupa może mieć własne lotniska (np. dalekie: WAW, KRK)
+
+                def one(origin, fetch=fetch, dest=dest, gkey=gkey):
                     try:
-                        offers += fetch(origin, dest, gkey)
+                        return fetch(origin, dest, gkey), None
+                    except Exception as exc:  # noqa: BLE001 — błąd obsługujemy niżej, po kolei
+                        return [], exc
+
+                # lotniska jednej trasy naraz: odpowiedź API trwa ~2 s, po kolei skan nie mieścił się w 20 min
+                for origin, (got, exc) in zip(route_origins, pool.map(one, route_origins)):
+                    if exc is None:
+                        offers += got
                         failed_in_row = 0
-                    except TravelpayoutsError as exc:
+                    elif isinstance(exc, TravelpayoutsError):
                         failed_in_row += 1
                         if "token" in str(exc):
                             raise AuthError(str(exc)) from exc
                         errors.append(f"{origin}-{dest} {cabin}: {exc}")
                         route_errors += 1
-                    except Exception as exc:  # noqa: BLE001 — jedna zła odpowiedź nie może zatrzymać skanu
+                    else:  # jedna zła odpowiedź nie może zatrzymać skanu
                         failed_in_row += 1
-                        log.exception("Nieoczekiwany błąd %s-%s %s", origin, dest, cabin)
+                        log.error("Nieoczekiwany błąd %s-%s %s: %r", origin, dest, cabin, exc)
                         errors.append(f"{origin}-{dest} {cabin}: {type(exc).__name__}: {exc}")
                         route_errors += 1
                 valid = [o for o in offers if is_valid(cfg, o, today)]
@@ -100,9 +118,7 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 deal = find_deal(cfg, gkey, dest, cabin, valid, baseline, typical)
                 if deal:
                     deals.append(deal)
-    if failed_in_row >= MAX_FAILS_IN_ROW:
-        errors.append(f"Przerwano skan po {failed_in_row} błędach z rzędu — API Travelpayouts chyba nie działa")
-    return deals, errors, found
+    counter["found"], counter["failed"] = found, failed_in_row
 
 
 def should_alert(cfg: dict, db: Database, deal: Deal, now: datetime) -> bool:
