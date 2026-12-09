@@ -86,6 +86,10 @@ def main(argv: list[str]) -> int:
                     if found:
                         print("found_at od", found[0], "do", found[-1], "| wg dnia:", dict(Counter(f[:10] for f in found)))
             return 0
+        if cmd == "price-probe":  # jednorazowo: typowe ceny nowych kierunków (do progów) i zapytanie „gdziekolwiek”
+            from .probe import price_probe
+            price_probe(env, cfg, now)
+            return 0
         if cmd not in ("run", "scan"):
             print(__doc__)
             return 2
