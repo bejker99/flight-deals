@@ -198,12 +198,14 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.imag
         if not ready(url):
             continue
         p = json.loads(payload)
-        link = ""
+        link, kind_link = "", "bez linku"
         if p.get("url"):
             link = shorten(p["url"], env.get("TRAVELPAYOUTS_TOKEN", ""), "threads") or ""
+            kind_link = "krótki link"
             if not link:  # bez skracania: link partnerski do wyszukiwania (krótszy niż do konkretnej oferty)
                 with links.subid("threads"):
                     link = links.affiliate(search_url(p["url"]))
+                kind_link = "link do wyszukiwania"
         try:
             media = post(token, uid, url, text(cfg, p, link))
         except ThreadsError as exc:
@@ -214,7 +216,7 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.imag
             db.conn.commit()
             break
         db.conn.execute("UPDATE social SET th_status = 'posted', th_media = ?, th_info = ? WHERE id = ?",
-                        (media, now.isoformat(timespec="seconds"), pid))
+                        (media, f"{now.isoformat(timespec='seconds')} · {kind_link}", pid))
         db.conn.commit()
         sent += 1
         log.info("Threads: opublikowano %s", pid)

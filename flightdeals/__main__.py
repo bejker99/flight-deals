@@ -118,8 +118,8 @@ def main(argv: list[str]) -> int:
             social.write_index(cfg, db, data_dir / "ig", now)
             for pid, status, info in db.conn.execute("SELECT id, status, info FROM social ORDER BY ts DESC LIMIT 5"):
                 print(pid, status, info or "")
-            print(f"Opublikowano: {n}")
-            return 0 if n else 1
+            print(f"Opublikowano: {n}" + ("" if n else " (nic nie czekało albo poza godzinami/limitem)"))
+            return 0
         if cmd == "threads-auth":  # raz: kod z okna autoryzacji (wejście "code") → token Threads w bazie
             from . import social, threads
             secret, code = env.get("THREADS_APP_SECRET", ""), env.get("THREADS_CODE", "")
@@ -150,8 +150,8 @@ def main(argv: list[str]) -> int:
                 return 1
             for pid, st, info in db.conn.execute("SELECT id, th_status, th_info FROM social ORDER BY ts DESC LIMIT 5"):
                 print(pid, st or "-", info or "")
-            print(f"Opublikowano na Threads: {n}")
-            return 0 if n else 1
+            print(f"Opublikowano na Threads: {n}" + ("" if n else " (nic nie czekało albo poza godzinami/limitem)"))
+            return 0
         if cmd == "ig-check":  # czy token działa i ile postów zostało na dobę (nic nie publikuje)
             from . import social
             token = env.get("INSTAGRAM_TOKEN", "")
