@@ -206,7 +206,7 @@ sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi ce
 
 [search]
 # Wyszukiwarka (strona 🔎 Szukaj) — serwer na Cloudflare Workers (worker/, wdrażany przez .github/workflows/search.yml).
-api_url = ""                # adres serwera, np. https://flight-search.xxx.workers.dev (wpisywany po pierwszym wdrożeniu)
+api_url = "https://flight-search.bejker.workers.dev"
 
 [rss]
 # Serwisy z okazjami. Wpis przechodzi filtr, jeśli wspomina któryś z naszych kierunków

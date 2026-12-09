@@ -9,6 +9,11 @@ on:
     branches: [main]
     paths: ["worker/**", ".github/workflows/search.yml"]
   workflow_dispatch:
+    inputs:
+      google_test:
+        description: "Test Google na żywo: Tokio biznes, Qatar (zużywa 1–2 zapytania z limitu)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -104,3 +109,25 @@ jobs:
           echo "Aviasales, Tokio marzec 7–14 dni:"
           curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" \
             | jq -c '{error, note: .aviasales.note, offers: [.aviasales.offers[]? | {depart, ret, price, airline, found_at}]}'
+
+      - name: Test Google na żywo (Tokio biznes, Qatar)
+        if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.google_test
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
+        run: |
+          OUT=$(date -u -d "+90 days" +%F); RET=$(date -u -d "+104 days" +%F)
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" \
+            '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", mode:"dates", out:$out, ret:$ret, airline:"QR", google:true}')
+          curl -s -X POST "$URL/api/search" -H 'content-type: application/json' -d "$BODY" > r.json
+          jq -c '{dates: "'"$OUT"' – '"$RET"'", google_error: .google.error, insights: .google.insights, url: (.google.url|length>0), budget: .budget,
+                  flights: [.google.flights[]? | {price, airlines, total, layovers: [.layovers[].id], has_token: (.token|length>0)}],
+                  aviasales: [.aviasales.offers[]? | {depart, ret, price, seller}]}' r.json
+          TOKEN=$(jq -r '.google.flights[0].token // empty' r.json)
+          if [ -n "$TOKEN" ]; then
+            BODY=$(jq -nc --arg pin "$SEARCH_PIN" --arg out "$OUT" --arg ret "$RET" --arg t "$TOKEN" \
+              '{pin:$pin, from:"WAW", from_airports:"WAW", to:"TYO", to_airports:"NRT,HND", cabin:"business", out:$out, ret:$ret, airline:"QR", token:$t}')
+            echo "Powrót:"
+            curl -s -X POST "$URL/api/return" -H 'content-type: application/json' -d "$BODY" \
+              | jq -c '{error, budget, flights: [.flights[]? | {price, airlines, total, legs: [.legs[] | "\(.from) \(.dep) → \(.to) \(.arr)"]}] | .[0:2]}'
+          fi
