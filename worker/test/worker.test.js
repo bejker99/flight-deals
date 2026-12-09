@@ -140,6 +140,7 @@ test("szukanie: Aviasales + Google; powtórka z pamięci nie zużywa limitu", as
   assert.match(serp, /arrival_id=NRT%2CHND/);
   assert.doesNotMatch(serp, /include_airlines/);
   assert.match(serp, /travel_class=3/);
+  assert.match(serp, /sort_by=2/);
   const before = calls.filter(u => u.includes("serpapi.com/search")).length;
   r = await worker.fetch(req("/api/search", body), env);
   d = await r.json();
