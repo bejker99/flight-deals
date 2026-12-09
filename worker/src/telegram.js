@@ -245,7 +245,7 @@ export function formatReply(q, r, site, now = Date.now()) {
     else if (!(c.days || []).length) lines.push("📅 Kalendarz Google: brak lotów w tym miesiącu");
     else {
       const min = c.cheapest[0].price;
-      lines.push(`📅 <b>Google — najtańsze dni wylotu</b> (ceny na żywo dla pobytu ${c.stay} dni; najtaniej ${zl(min)})`);
+      lines.push(`📅 <b>Google — najtańsze dni wylotu</b>${c.from ? ` ${esc(c.from)} → ${esc(c.to)}` : ""} (ceny na żywo dla pobytu ${c.stay} dni; najtaniej ${zl(min)})`);
       for (const d of c.cheapest.slice(0, 5)) {
         const day = new Date(d.out + "T12:00:00Z");
         lines.push(`• <b>${zl(d.price)}</b> — ${PL_DAYS[day.getUTCDay()]} ${dm(d.out)}–${dm(d.ret)}${d.low ? " ✅ niska" : ""}`);

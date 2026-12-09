@@ -231,6 +231,8 @@ test("kalendarz Google: zakres miesiąca, rozbiór i zapas, gdy Aviasales nie ma
   assert.match(cal, /date_range_start=2027-03-01/);
   assert.match(cal, /date_range_end=2027-03-31/);
   assert.match(cal, /travel_class=3/);
+  assert.match(cal, /arrival_id=ICN&/);                       // jedno lotnisko — lista daje pusty kalendarz
+  assert.match(cal, /departure_id=WAW&/);
   const off = await (await worker.fetch(req("/api/search", { ...body, calendar: false }), env)).json();
   assert.equal(off.calendar, null);
 });

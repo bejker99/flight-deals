@@ -203,6 +203,11 @@ export function calendarRange(month, now = new Date()) {
   return start > last ? null : [start.toISOString().slice(0, 10), last.toISOString().slice(0, 10)];
 }
 
+// kalendarz przyjmuje tylko jedno lotnisko (lista „ICN,GMP” daje pusty wynik) — bierzemy główne lotnisko miasta
+export function mainAirport(code, airports) {
+  return (CITY_AIRPORTS[code] || airports || code).split(",")[0].trim() || code;
+}
+
 export function parseCalendar(data) {
   const days = (data.prices || []).filter(d => d.outbound_date && d.price > 0 && !d.has_no_flights)
     .map(d => ({ out: d.outbound_date, ret: d.return_date, price: d.price, low: !!d.low_price }))
@@ -215,11 +220,11 @@ async function googleCalendar(env, b) {
   const range = calendarRange(b.month);
   if (!range) return { days: [], cheapest: [], error: "Ten miesiąc już minął" };
   const params = {
-    engine: "google_flights_calendar", departure_id: b.from_airports || CITY_AIRPORTS[b.from] || b.from,
-    arrival_id: b.to_airports || CITY_AIRPORTS[b.to] || b.to, date_range_start: range[0], date_range_end: range[1],
+    engine: "google_flights_calendar", departure_id: mainAirport(b.from, b.from_airports),
+    arrival_id: mainAirport(b.to, b.to_airports), date_range_start: range[0], date_range_end: range[1],
     travel_class: CLASS[b.cabin], currency: "PLN", hl: "pl", gl: "pl",
   };
-  const key = await kvKey("cal1", params);
+  const key = await kvKey("cal2", params);
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
@@ -232,6 +237,7 @@ async function googleCalendar(env, b) {
   try {
     const data = await serp(env, params);
     const result = parseCalendar(data);
+    result.from = params.departure_id; result.to = params.arrival_id;
     if (env.CACHE && result.days.length) await env.CACHE.put(key, JSON.stringify(result), { expirationTtl: GOOGLE_TTL });
     return { ...result, budget: { ...bud, left: bud.left - 1, available: bud.available - 1 } };
   } catch (e) {

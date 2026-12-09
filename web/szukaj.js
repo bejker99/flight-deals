@@ -271,7 +271,7 @@
       cells.push(`<button type="button" class="cd${cls}" data-out="${iso}" title="${esc(dd(iso))}: ${esc(zl(x.price))} (pobyt ${c.stay} dni)"><i>${d}</i><b>${(x.price / 1000).toLocaleString("pl-PL", { maximumFractionDigits: 1 })}k</b></button>`);
     }
     const top = c.cheapest.map(d => `${dd(d.out)}–${dd(d.ret).slice(-5)} <b>${zl(d.price)}</b>`).join(" · ");
-    return head + `<div class="muted">Najtaniej ${zl(min)} · ceny w tys. zł za bilet w obie strony, pobyt ${c.stay} dni (tak liczy Google).${note}
+    return head + `<div class="muted">${c.from ? `${esc(c.from)} → ${esc(c.to)} · ` : ""}Najtaniej ${zl(min)} · ceny w tys. zł za bilet w obie strony, pobyt ${c.stay} dni (tak liczy Google).${note}
       Zielone = najtańsze dni${c.days.some(d => d.low) ? ", jasnozielone = Google: cena niska" : ""}.</div>
       <div class="cal">${["pn", "wt", "śr", "cz", "pt", "sb", "nd"].map(x => `<span class="cw">${x}</span>`).join("")}${cells.join("")}</div>
       <div class="kv" style="margin-top:6px">Najtańsze: ${top}</div>
