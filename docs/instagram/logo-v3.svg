@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">
+<rect width="1080" height="1080" fill="#14183A"/>
+<circle cx="540" cy="540" r="430" fill="#1E2558"/>
+<!-- smuga lotu -->
+<path d="M120 760 C330 720 420 640 470 560" stroke="#FFB34D" stroke-width="26" fill="none" stroke-linecap="round" stroke-dasharray="2 54"/>
+<!-- metka-samolot -->
+<g transform="rotate(-28 560 480)">
+ <path d="M330 400 L720 400 Q760 400 790 430 L880 480 L790 530 Q760 560 720 560 L330 560 Q300 560 300 530 L300 430 Q300 400 330 400 Z" fill="#FF6B3D"/>
+ <circle cx="800" cy="480" r="22" fill="#14183A"/>
+ <path d="M470 400 L560 250 L620 250 L590 400 Z" fill="#FFB34D"/>
+ <path d="M470 560 L560 710 L620 710 L590 560 Z" fill="#FFB34D"/>
+ <path d="M300 430 L230 360 L270 360 L340 410 Z" fill="#FFB34D"/>
+ <path d="M300 530 L230 600 L270 600 L340 550 Z" fill="#FFB34D"/>
+ <text x="520" y="512" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="120" fill="#fff">-%</text>
+</g>
+<text x="540" y="905" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="80" letter-spacing="3" fill="#fff">KAPITAN OKAZJA</text>
+</svg>

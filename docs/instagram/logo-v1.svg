@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A3D"/><stop offset="1" stop-color="#F0433A"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#E9A520"/></linearGradient></defs>
+<rect width="1080" height="1080" fill="url(#bg)"/>
+<!-- czapka -->
+<path d="M210 560 C210 360 360 290 540 290 C720 290 870 360 870 560 Z" fill="#1C2550"/>
+<path d="M300 470 C330 380 420 335 540 330" stroke="#33407a" stroke-width="22" fill="none" stroke-linecap="round"/>
+<rect x="230" y="540" width="620" height="100" rx="22" fill="#11173A"/>
+<rect x="230" y="572" width="620" height="16" fill="url(#gold)"/>
+<path d="M215 630 Q540 800 865 630 Q850 700 540 735 Q230 700 215 630 Z" fill="#0A0E26"/>
+<!-- skrzydła -->
+<path d="M540 455 C470 425 380 420 300 440 C370 455 420 470 455 495 C410 490 370 495 335 510 C400 520 450 525 500 515 Z" fill="url(#gold)"/>
+<path d="M540 455 C610 425 700 420 780 440 C710 455 660 470 625 495 C670 490 710 495 745 510 C680 520 630 525 580 515 Z" fill="url(#gold)"/>
+<circle cx="540" cy="470" r="78" fill="url(#gold)" stroke="#11173A" stroke-width="10"/>
+<text x="540" y="503" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="104" fill="#11173A">%</text>
+<text x="540" y="880" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="92" letter-spacing="2" fill="#fff">KAPITAN OKAZJA</text>
+</svg>

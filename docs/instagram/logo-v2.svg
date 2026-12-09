@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3FB8F5"/><stop offset="1" stop-color="#1F6FD6"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE08A"/><stop offset="1" stop-color="#E9A520"/></linearGradient></defs>
+<rect width="1080" height="1080" fill="url(#bg)"/>
+<ellipse cx="250" cy="820" rx="190" ry="70" fill="#fff" opacity=".35"/><ellipse cx="860" cy="300" rx="150" ry="55" fill="#fff" opacity=".3"/>
+<!-- twarz -->
+<circle cx="540" cy="620" r="250" fill="#FFD2A6"/>
+<circle cx="420" cy="700" r="38" fill="#FF9C8A" opacity=".6"/><circle cx="660" cy="700" r="38" fill="#FF9C8A" opacity=".6"/>
+<!-- oczy: jedno puszcza oczko -->
+<circle cx="455" cy="610" r="26" fill="#1C2550"/>
+<path d="M595 612 Q630 585 665 612" stroke="#1C2550" stroke-width="18" fill="none" stroke-linecap="round"/>
+<!-- wąsy -->
+<path d="M540 700 C505 662 440 655 385 690 C360 705 345 735 330 728 C340 770 410 770 455 748 C490 732 520 722 540 724 C560 722 590 732 625 748 C670 770 740 770 750 728 C735 735 720 705 695 690 C640 655 575 662 540 700 Z" fill="#5A3311"/>
+<path d="M505 790 Q540 812 575 790" stroke="#8a4b2a" stroke-width="12" fill="none" stroke-linecap="round"/>
+<!-- czapka -->
+<path d="M250 470 C250 270 390 200 540 200 C690 200 830 270 830 470 Z" fill="#1C2550"/>
+<rect x="265" y="450" width="550" height="80" rx="20" fill="#11173A"/>
+<rect x="265" y="476" width="550" height="14" fill="url(#gold)"/>
+<path d="M255 520 Q540 650 825 520 Q815 575 540 600 Q265 575 255 520 Z" fill="#0A0E26"/>
+<path d="M540 365 C480 340 405 337 340 352 C398 364 440 376 470 396 C432 393 400 397 372 410 C425 418 468 421 510 413 Z" fill="url(#gold)"/>
+<path d="M540 365 C600 340 675 337 740 352 C682 364 640 376 610 396 C648 393 680 397 708 410 C655 418 612 421 570 413 Z" fill="url(#gold)"/>
+<circle cx="540" cy="378" r="62" fill="url(#gold)" stroke="#11173A" stroke-width="8"/>
+<text x="540" y="405" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="84" fill="#11173A">%</text>
+</svg>
