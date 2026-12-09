@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { parseGoogle, pickAviasales, reserveFor, simplifyPlaces, validate } from "../src/index.js";
+import worker, { kvKey, parseGoogle, pickAviasales, reserveFor, simplifyPlaces, validate } from "../src/index.js";
 
 function kv() {
   const m = new Map();
@@ -160,4 +160,23 @@ test("obca strona nie dostaje zgody CORS", async () => {
   mockFetch([]);
   const r = await worker.fetch(req("/api/status", { pin: "x" }, "https://evil.example"), ENV());
   assert.equal(r.headers.get("access-control-allow-origin"), null);
+});
+
+test("klucz pamięci ma stałą długość nawet przy długim tokenie", async () => {
+  const k = await kvKey("r", { departure_token: "x".repeat(2000) });
+  assert.equal(k.length, 2 + 64);
+  assert.notEqual(k, await kvKey("r", { departure_token: "y".repeat(2000) }));
+});
+
+test("powrót: długi token działa i trafia do pamięci", async () => {
+  const env = ENV();
+  const calls = mockFetch([[/account\.json/, { total_searches_left: 200 }], [/serpapi\.com\/search/, SERP_RESULT]]);
+  const body = { pin: "123456", from: "WAW", to: "TYO", cabin: "business", out: "2027-03-08", ret: "2027-03-22",
+                 token: "W".repeat(900) };
+  let d = await (await worker.fetch(req("/api/return", body), env)).json();
+  assert.equal(d.error, undefined);
+  assert.equal(d.flights.length, 5);
+  d = await (await worker.fetch(req("/api/return", body), env)).json();
+  assert.equal(d.cached, true);
+  assert.equal(calls.filter(u => u.includes("serpapi.com/search")).length, 1);
 });

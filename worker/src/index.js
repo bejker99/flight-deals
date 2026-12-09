@@ -79,6 +79,12 @@ function timingSafeEqual(a, b) {
   return r === 0;
 }
 
+// klucz pamięci: skrót SHA-256 (KV przyjmuje klucze do 512 bajtów, a token lotu powrotnego jest długi)
+export async function kvKey(prefix, obj) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(obj)));
+  return prefix + ":" + [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function cached(env, key, ttl, produce) {
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
@@ -263,7 +269,7 @@ async function serp(env, params) {
 
 async function googleSearch(env, b) {
   const params = googleParams(env, b);
-  const key = "g:" + JSON.stringify(params);
+  const key = await kvKey("g", params);
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true, budget: await budget(env).catch(() => null) };
@@ -319,7 +325,7 @@ async function returnLeg(env, b) {
   if (err) return { error: err };
   if (typeof b.token !== "string" || !b.token) return { error: "Brak lotu do sprawdzenia powrotu" };
   const params = { ...googleParams(env, b), departure_token: b.token };
-  const key = "r:" + JSON.stringify(params);
+  const key = await kvKey("r", params);
   if (env.CACHE) {
     const hit = await env.CACHE.get(key, "json");
     if (hit) return { ...hit, cached: true };
