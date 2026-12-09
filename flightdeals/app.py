@@ -625,6 +625,9 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     if cfg.get("instagram", {}).get("enabled"):
         ig_dir = status_path.parent / "ig"
         try:
+            if cfg["instagram"].get("publish") and db.get("ig_first_seed") is None:  # pierwszy post od razu
+                log.info("Instagram: pierwsza karta - %s", social.seed(cfg, db, now))
+                db.set("ig_first_seed", now.isoformat(timespec="seconds"))
             social.publish(cfg, db, env.get("INSTAGRAM_TOKEN", ""), now)
             social.prune(db, ig_dir, now)
             social.write_index(cfg, db, ig_dir, now)

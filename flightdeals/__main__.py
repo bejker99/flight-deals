@@ -107,6 +107,18 @@ def main(argv: list[str]) -> int:
             social.write_index(cfg, db, data_dir / "ig", now)
             print(f"Narysowano kart: {n}")
             return 0
+        if cmd == "ig-seed":  # ręcznie: karta z najświeższej okazji z kanału (opublikuje ją kolejny przebieg)
+            from . import social
+            print("Karta w kolejce:", social.seed(cfg, db, now) or "brak okazji z ostatnich 24 h")
+            return 0
+        if cmd == "ig-publish":  # ręcznie: opublikuj gotową kartę teraz (bez skanu cen)
+            from . import social
+            n = social.publish(cfg, db, env.get("INSTAGRAM_TOKEN", ""), now)
+            social.write_index(cfg, db, data_dir / "ig", now)
+            for pid, status, info in db.conn.execute("SELECT id, status, info FROM social ORDER BY ts DESC LIMIT 5"):
+                print(pid, status, info or "")
+            print(f"Opublikowano: {n}")
+            return 0 if n else 1
         if cmd == "ig-check":  # czy token działa i ile postów zostało na dobę (nic nie publikuje)
             from . import social
             token = env.get("INSTAGRAM_TOKEN", "")

@@ -415,10 +415,10 @@ exclude_keywords = ["cruise", "hotel", "night", "nights", "miles", "points", "av
 # Karty z okazjami na Instagram (konto Kapitana Okazji). Okazja z kanału → karta (krok „Karty na Instagram”
 # w workflow) → strona bejkerlata.pl/ig/ (podgląd) → publikacja w kolejnym przebiegu. Token: sekret INSTAGRAM_TOKEN.
 enabled = true                        # kolejka + rysowanie kart + podgląd na bejkerlata.pl/ig/
-publish = false                       # publikacja na Instagramie - włącz po akceptacji wyglądu
+publish = true                        # publikacja na Instagramie (false = tylko podgląd na /ig/)
 account_id = "17841461155261980"      # konto kapitanokazja (z panelu Meta; puste = weź z tokenu)
 image_base = "https://bejkerlata.pl/ig/"
 max_per_day = 5                       # postów dziennie (Instagram pozwala 100)
 max_per_run = 1                       # najwyżej jeden post na przebieg (co 30 min)
 max_age_hours = 12                    # starszych kart nie publikujemy - cena mogła zniknąć
-hours = [8, 22]                       # publikujemy tylko w ciągu dnia
+hours = [8, 23]                       # publikujemy tylko w ciągu dnia

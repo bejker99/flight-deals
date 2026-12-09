@@ -409,3 +409,29 @@ pre{{white-space:pre-wrap;font:13px/1.4 system-ui,sans-serif;background:#f7f7f7;
 </style></head><body><h1>📸 Karty na Instagram</h1>
 <p>Publikacja: <b>{pub}</b> · stan z {now:%d.%m %H:%M}</p>
 <div class="g">{"".join(items) or "<p>Jeszcze nic - karty powstają, gdy okazja trafia na kanał.</p>"}</div></body></html>""")
+
+
+def seed(cfg: dict, db: Database, now: datetime, hours: int = 24) -> str | None:
+    """Karta z najświeższej okazji, która poszła na kanał (🔥 przed 👀), wg aktualnej ceny. Zwraca miasto albo None.
+    Do pierwszego posta i ręcznych testów (tryb ig-seed)."""
+    from .app import typical_price  # tu, nie na górze: app importuje social
+    from .deals import find_deal
+    since = (now - timedelta(hours=hours)).isoformat(timespec="seconds")
+    rows = db.conn.execute("SELECT key, level FROM alerts WHERE ts >= ? AND key NOT LIKE 'discover|%' "
+                           "ORDER BY CASE level WHEN 'steal' THEN 0 ELSE 1 END, ts DESC", (since,)).fetchall()
+    hist = cfg["history"]
+    for key, _ in rows:
+        cabin, dest = key.split("|", 1)
+        gkey = next((g for g, grp in cfg["groups"].items() if dest in grp["destinations"]), None)
+        offers = db.latest_offers(dest, cabin)
+        if not gkey or not offers:
+            continue
+        deal = find_deal(cfg, gkey, dest, cabin, offers,
+                         db.baseline(dest, cabin, now.date(), hist["window_days"], hist["min_days"]),
+                         typical_price(cfg, db, dest, cabin, now.date()))
+        if deal is None or is_self_transfer(cfg, deal.offer):
+            continue
+        p = deal_payload(cfg, deal)
+        enqueue(cfg, db, p, now)
+        return p["city"]
+    return None
