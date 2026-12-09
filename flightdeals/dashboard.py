@@ -395,7 +395,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
             f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
     if (cfg.get("search") or {}).get("api_url"):  # cena na żywo z Google dla tych dat — w wyszukiwarce
-        q = urlencode({"from": best.origin_airport, "from_name": f"{name_from(cfg, best.origin)} ({best.origin_airport})",
+        q = urlencode({"from": best.origin_airport, "from_name": f"{ORIGIN_NAMES.get(best.origin_airport) or name(cfg, best.origin_airport)} ({best.origin_airport})",
                        "from_airports": google_airports(best.origin_airport), "to": best.destination_airport,
                        "to_name": f"{name(cfg, dest)} ({best.destination_airport})",
                        "to_airports": google_airports(best.destination_airport), "cabin": cabin, "mode": "dates",
@@ -407,6 +407,8 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
 
 ABROAD_PAGE = "zagranica.html"
 SEARCH_PAGE = "szukaj.html"
+ORIGIN_NAMES = {"WAW": "Warszawa", "WMI": "Modlin", "KRK": "Kraków", "KTW": "Katowice", "GDN": "Gdańsk",
+                "WRO": "Wrocław", "POZ": "Poznań", "BER": "Berlin", "VNO": "Wilno", "PRG": "Praga", "VIE": "Wiedeń"}
 # zakładki: (plik, etykieta, grupa z config.toml albo None = "z zagranicy", "search" = wyszukiwarka)
 PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), (ABROAD_PAGE, "🌍 Z zagranicy", None),
          (SEARCH_PAGE, "🔎 Szukaj", "search")]
@@ -610,7 +612,7 @@ SEARCH_CSS = """
 .sform label{display:block;font-size:12px;color:var(--text-secondary);margin-bottom:3px}
 .sform input,.sform select{width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;
 background:var(--surface-1);color:var(--text-primary)}
-.sform .wide{grid-column:1/-1}.sform .pair{display:flex;gap:8px}.sform .pair>div{flex:1}
+.sform .wide{grid-column:1/-1}.sform .pair{display:flex;gap:8px;flex-wrap:wrap}.sform .pair>div{flex:1 1 150px;min-width:0}.sform .pair>div.stay{flex:0 1 84px}
 .radio{display:flex;gap:6px;flex-wrap:wrap}.radio label{display:flex;align-items:center;gap:6px;margin:0;padding:8px 12px;
 border:1px solid var(--border);border-radius:99px;cursor:pointer;color:var(--text-primary);font-size:14px;background:var(--surface-1)}
 .radio input{width:auto;margin:0}.check{display:flex;align-items:center;gap:8px;font-size:14px}.check input{width:auto}
@@ -667,12 +669,16 @@ def render_search(cfg: dict, now: datetime) -> str:
         '<div class="wide"><label>Daty</label><div class="radio">'
         '<label><input type="radio" name="mode" value="dates"> Konkretne daty</label>'
         '<label><input type="radio" name="mode" value="flex" checked> Elastyczne (miesiąc)</label></div></div>'
-        '<div id="f_dates" class="pair"><div><label for="out">Wylot</label><input type="date" id="out" name="out"></div>'
+        '<div id="f_dates" class="pair wide"><div><label for="out">Wylot</label><input type="date" id="out" name="out"></div>'
         '<div><label for="ret">Powrót</label><input type="date" id="ret" name="ret"></div></div>'
-        '<div id="f_flex" class="pair"><div style="flex:2"><label for="month">Miesiąc wylotu</label>'
+        '<div id="f_flex" class="pair wide"><div><label for="month">Miesiąc wylotu</label>'
         '<input type="month" id="month" name="month"></div>'
-        '<div><label for="stay_min">Pobyt od</label><input type="number" id="stay_min" name="stay_min" min="1" max="60"></div>'
-        '<div><label for="stay_max">do (dni)</label><input type="number" id="stay_max" name="stay_max" min="1" max="60"></div></div>'
+        '<div class="stay"><label for="stay_min">Pobyt od (dni)</label><input type="number" id="stay_min" name="stay_min" '
+        'min="1" max="60" inputmode="numeric" placeholder="7"></div>'
+        '<div class="stay"><label for="stay_max">do (dni)</label><input type="number" id="stay_max" name="stay_max" '
+        'min="1" max="60" inputmode="numeric" placeholder="14"></div></div>'
+        '<div class="wide muted" id="f_flex_hint" style="font-size:12px;margin-top:-4px">Np. 5–14 = każda długość '
+        'pobytu od 5 do 14 dni (5, 6, … 9 … 14). Pokażę 5 najtańszych par dat z całego miesiąca.</div>'
         '<div><label for="stops">Przesiadki</label><select id="stops" name="stops"><option value="0">Dowolne</option>'
         '<option value="1">Bez przesiadek</option><option value="2">Maks. 1</option><option value="3">Maks. 2</option></select></div>'
         '<div class="wide check" id="f_google"><input type="checkbox" id="google" name="google" checked>'

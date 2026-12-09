@@ -104,6 +104,7 @@
     const flex = form.mode.value === "flex";
     $("#f_dates").style.display = flex ? "none" : "";
     $("#f_flex").style.display = flex ? "" : "none";
+    $("#f_flex_hint").style.display = flex ? "" : "none";
     $("#f_google").style.display = flex ? "none" : "";
   };
   form.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", modeSync));
@@ -124,7 +125,7 @@
       to: $("#to_code").value, to_airports: $("#to_code").dataset.airports || "",
       cabin: form.cabin.value, mode: form.mode.value, stops: Number(form.stops.value), airline: airlineCode(),
       out: form.out.value, ret: form.ret.value, month: form.month.value,
-      stay_min: Number(form.stay_min.value), stay_max: Number(form.stay_max.value),
+      stay_min: Number(form.stay_min.value) || 7, stay_max: Number(form.stay_max.value) || 14,
       google: form.mode.value === "dates" && form.google.checked,
     };
     return q;
@@ -159,8 +160,8 @@
     form.ret.value = val("ret", "");
     const next = new Date(); next.setMonth(next.getMonth() + 2);
     form.month.value = val("month", next.toISOString().slice(0, 7));
-    form.stay_min.value = val("stay_min", "7");
-    form.stay_max.value = val("stay_max", "14");
+    form.stay_min.value = val("stay_min", "") || "7";
+    form.stay_max.value = val("stay_max", "") || "14";
     form.google.checked = p.has("go") ? true : (s.google ?? true);
     modeSync();
     return p.has("go");
@@ -246,7 +247,8 @@
       : q.to.length !== 3 ? "Wybierz, dokąd lecisz (z listy albo wpisz kod, np. TYO)"
       : q.airline === null ? "Nie znam tego przewoźnika — wybierz z listy albo wpisz 2-znakowy kod (np. QR)"
       : q.mode === "dates" && (!q.out || !q.ret || q.ret <= q.out) ? "Podaj daty wylotu i powrotu"
-      : q.mode === "flex" && !q.month ? "Wybierz miesiąc" : "";
+      : q.mode === "flex" && !q.month ? "Wybierz miesiąc"
+      : q.mode === "flex" && q.stay_min > q.stay_max ? "Pobyt „od” nie może być dłuższy niż „do”" : "";
     if (err) { out.innerHTML = `<div class="card warn">${esc(err)}</div>`; return; }
     save();
     last = { ...q, airline: q.airline || "" };
