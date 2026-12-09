@@ -117,7 +117,12 @@ def enqueue(cfg: dict, db: Database, payload: dict, now: datetime) -> None:
     if payload["kind"] == "good" and payload.get("warn"):
         return  # 👀 z biletami łączonymi to słaba wizytówka - zostaje na kanale z pełnym ostrzeżeniem
     _table(db)
-    pid = f"{now:%Y%m%d%H%M}-{_tag(payload['city'])[:20]}-{payload['price']}"
+    tail = f"-{_tag(payload['city'])[:20]}-{payload['price']}"
+    since = (now - timedelta(hours=24)).strftime("%Y%m%d%H%M")
+    if db.conn.execute("SELECT 1 FROM social WHERE id LIKE ? AND substr(id, 1, 12) >= ?",
+                       (f"%{tail}", since)).fetchone():
+        return  # ta sama okazja (miasto + cena) była w kolejce w ciągu doby
+    pid = f"{now:%Y%m%d%H%M}{tail}"
     db.conn.execute("INSERT OR IGNORE INTO social (id, ts, kind, payload, status) VALUES (?,?,?,?, 'new')",
                     (pid, now.isoformat(timespec="seconds"), payload["kind"], json.dumps(payload, ensure_ascii=False)))
     db.conn.commit()

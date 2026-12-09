@@ -1027,6 +1027,8 @@ def test_social_queue_and_publish_limits(cfg, db):
     social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Malta"}, NOW - timedelta(hours=2))
     social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Rodos"}, NOW - timedelta(hours=20))  # za stara
     assert social.pending(db) == 3
+    social.enqueue(cfg, db, {**base, "kind": "steal", "city": "Malta"}, NOW)  # duplikat w ciągu doby
+    assert social.pending(db) == 3
     db.conn.execute("UPDATE social SET status = 'rendered', image = id || '.jpg'")
     posted = []
 

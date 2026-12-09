@@ -110,6 +110,7 @@ def main(argv: list[str]) -> int:
         if cmd == "ig-seed":  # ręcznie: karta z najświeższej okazji z kanału (opublikuje ją kolejny przebieg)
             from . import social
             print("Karta w kolejce:", social.seed(cfg, db, now) or "brak okazji z ostatnich 24 h")
+            db.set("ig_first_seed", now.isoformat(timespec="seconds"))
             return 0
         if cmd == "ig-publish":  # ręcznie: opublikuj gotową kartę teraz (bez skanu cen)
             from . import social
