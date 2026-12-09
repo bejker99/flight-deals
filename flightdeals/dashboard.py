@@ -65,6 +65,17 @@ color:var(--text-primary);text-decoration:none;font-size:14px;background:var(--s
 font-weight:600}
 """
 
+# aplikacja na telefon (PWA): pliki z katalogu web/ trafiają na stronę obok HTML-i
+PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
+            '<link rel="icon" type="image/png" href="favicon.png">'
+            '<link rel="apple-touch-icon" href="apple-touch-icon.png">'
+            '<meta name="apple-mobile-web-app-capable" content="yes">'
+            '<meta name="mobile-web-app-capable" content="yes">'
+            '<meta name="apple-mobile-web-app-title" content="Loty">'
+            '<meta name="apple-mobile-web-app-status-bar-style" content="default">'
+            '<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">'
+            '<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">')
+
 # przed narysowaniem strony — bez mignięcia jasnym tłem
 THEME_EARLY = "try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}"
 
@@ -89,6 +100,7 @@ document.querySelectorAll('svg[data-pts]').forEach(svg=>{
     tip.style.left=Math.min(e.clientX+12,innerWidth-140)+'px';tip.style.top=(e.clientY-34)+'px';});
   svg.addEventListener('pointerleave',()=>{tip.style.display='none';dot.style.display='none'});
 });
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 """
 
 W, H, PAD_L, PAD_R, PAD_T, PAD_B = 300, 90, 34, 6, 8, 16
@@ -424,7 +436,7 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     max_h = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("max_travel_hours", "?")
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>Tracker lotów</title><style>{CSS}</style>'
+           f'<title>Tracker lotów</title>{PWA_HEAD}<style>{CSS}</style>'
            f'<script>{THEME_EARLY}</script></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
            f'<div class="tip"></div>{_nav(cfg, page)}'

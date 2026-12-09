@@ -2,7 +2,7 @@
 
 Prywatny tracker okazji lotniczych z Polski do Azji (Chiny, Tajlandia, Korea, Japonia, Wietnam) oraz do Hiszpanii i Włoch.
 
-📈 **Dashboard:** https://bejker99.github.io/flight-deals/
+📈 **Dashboard:** https://bejker99.github.io/flight-deals/ — na telefonie: menu przeglądarki → „Dodaj do ekranu głównego” (działa jak aplikacja „Loty”)
 🤖 **Powiadomienia:** bot na Telegramie (+ opcjonalnie SMS)
 
 ## Jak to działa

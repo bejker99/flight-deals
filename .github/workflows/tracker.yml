@@ -87,13 +87,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/tracker.yml/enable"
 
-      # Dashboard: tylko index.html (bez bazy) trafia na GitHub Pages
+      # Dashboard: strony HTML + pliki aplikacji z web/ (bez bazy) trafiają na GitHub Pages
       - name: Przygotuj stronę
         id: site
         if: always() && steps.load.outcome == 'success'
         run: |
           mkdir -p site
           if [ -f data/index.html ]; then cp data/*.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+          cp web/* site/ 2>/dev/null || true   # ikony, manifest i service worker (aplikacja na telefon)
 
       - uses: actions/upload-pages-artifact@v4
         if: always() && steps.site.outputs.ok == '1'
