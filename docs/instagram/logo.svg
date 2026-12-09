@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4CC3F7"/><stop offset="1" stop-color="#1D68D3"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE38F"/><stop offset="1" stop-color="#E5A01C"/></linearGradient>
+<linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A3670"/><stop offset="1" stop-color="#1A2250"/></linearGradient>
+</defs>
+<rect width="1080" height="1080" fill="url(#bg)"/>
+<ellipse cx="190" cy="760" rx="170" ry="58" fill="#fff" opacity=".28"/>
+<ellipse cx="900" cy="250" rx="140" ry="48" fill="#fff" opacity=".25"/>
+<!-- mały samolocik w tle -->
+<g transform="translate(190 330) rotate(-22) scale(.8)" fill="#fff" opacity=".85">
+ <path d="M-60 0 Q-60 -10 -45 -10 L45 -10 Q70 -10 78 0 Q70 10 45 10 L-45 10 Q-60 10 -60 0Z"/>
+ <path d="M-5 -8 L22 -48 L36 -48 L22 -8Z"/><path d="M-5 8 L22 48 L36 48 L22 8Z"/>
+ <path d="M-52 -6 L-66 -30 L-56 -30 L-40 -6Z"/>
+</g>
+<g transform="translate(540 640) scale(1.07) translate(-540 -640)"><!-- kołnierz + krawat -->
+<path d="M330 1080 Q330 900 540 880 Q750 900 750 1080Z" fill="#1A2250"/>
+<path d="M455 880 L540 960 L625 880 L600 1080 L480 1080Z" fill="#fff"/>
+<path d="M540 940 L515 965 L528 1080 L552 1080 L565 965Z" fill="#11173A"/>
+<path d="M540 900 L515 940 L540 960 L565 940Z" fill="#11173A"/>
+<!-- uszy -->
+<circle cx="300" cy="660" r="44" fill="#F5BD8C"/><circle cx="780" cy="660" r="44" fill="#F5BD8C"/>
+<!-- twarz -->
+<ellipse cx="540" cy="660" rx="245" ry="255" fill="#FFD3A8"/>
+<circle cx="405" cy="735" r="40" fill="#FF8F7E" opacity=".55"/><circle cx="675" cy="735" r="40" fill="#FF8F7E" opacity=".55"/>
+<!-- oko otwarte z błyskiem + oczko -->
+<circle cx="450" cy="640" r="30" fill="#1C2550"/><circle cx="460" cy="630" r="10" fill="#fff"/>
+<path d="M595 645 Q632 618 669 645" stroke="#1C2550" stroke-width="18" fill="none" stroke-linecap="round"/>
+<!-- nos -->
+<ellipse cx="540" cy="700" rx="34" ry="26" fill="#F2AE7E"/>
+<!-- uśmiech pod wąsem -->
+<path d="M470 790 Q540 850 610 790 Q540 815 470 790Z" fill="#8A3B2A"/>
+<!-- wąsy -->
+<path d="M540 735 C505 697 440 690 385 725 C360 740 345 770 328 763 C338 808 410 808 455 786 C490 770 520 760 540 762 C560 760 590 770 625 786 C670 808 742 808 752 763 C735 770 720 740 695 725 C640 690 575 697 540 735 Z" fill="#5A3311"/>
+<!-- czapka -->
+<path d="M260 480 C260 270 395 195 540 195 C685 195 820 270 820 480 Z" fill="url(#cap)"/>
+<path d="M330 380 C350 300 420 255 500 245" stroke="#3B4A8C" stroke-width="20" fill="none" stroke-linecap="round"/>
+<rect x="272" y="458" width="536" height="82" rx="20" fill="#11173A"/>
+<rect x="272" y="485" width="536" height="14" fill="url(#gold)"/>
+<path d="M262 530 Q540 660 818 530 Q808 588 540 612 Q272 588 262 530 Z" fill="#0A0E26"/>
+<path d="M540 365 C480 340 405 337 340 352 C398 364 440 376 470 396 C432 393 400 397 372 410 C425 418 468 421 510 413 Z" fill="url(#gold)"/>
+<path d="M540 365 C600 340 675 337 740 352 C682 364 640 376 610 396 C648 393 680 397 708 410 C655 418 612 421 570 413 Z" fill="url(#gold)"/>
+<circle cx="540" cy="378" r="64" fill="url(#gold)" stroke="#11173A" stroke-width="8"/>
+<text x="540" y="406" text-anchor="middle" font-family="Inter Display, Inter" font-weight="900" font-size="86" fill="#11173A">%</text>
+</g>
+</svg>
