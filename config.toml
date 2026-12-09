@@ -51,20 +51,36 @@ steal = 5500
 good = 7000
 
 [groups.europe]
-name = "Hiszpania / Włochy"
+name = "Europa"
 cabins = ["economy"]
 bag_cost = 0                     # do Europy latamy z samym plecakiem
 carry_on_only = true             # mały bagaż pod siedzenie (ok. 40×30×20 cm) jest w cenie każdego biletu
 longhaul = false
 max_travel_hours = 14            # cała podróż w jedną stronę, z przesiadkami
 destinations = ["BCN", "MAD", "AGP", "PMI", "ALC", "VLC", "TCI", "LPA",
-                "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI"]
+                "ROM", "MIL", "NAP", "CTA", "PMO", "VCE", "BLQ", "BRI",
+                "LIS", "OPO", "FAO", "ATH", "HER", "RHO", "LCA", "PFO", "MLA", "TBS", "KUT", "RAK", "AGA"]
 
 [groups.europe.thresholds.economy]
 # Sam bilet (z plecakiem) w obie strony. Skan z 08.12.2026: Włochy z Warszawy najtaniej 134-187 zł,
 # Hiszpania 187-282 zł, Kanary ~450-550 zł. Hiszpania i Kanary mają własne progi niżej (overrides).
 steal = 100     # Włochy
 good = 125
+
+[groups.world]
+name = "Daleko"
+cabins = ["economy"]
+origins = ["WAW", "KRK"]         # z innych lotnisk dalekie loty są zwykle droższe (sonda 09.12.2026)
+bag_cost = 500
+longhaul = true
+max_travel_hours = 36
+steal_max_travel_hours = 24
+destinations = ["DPS", "CMB", "MLE", "DXB", "NYC", "CUN"]
+
+[groups.world.thresholds.economy]
+# progi z sondy 09.12.2026 (mediana najtańszych cen w kolejnych miesiącach); każdy kierunek ma własne niżej
+steal = 1200
+good = 1500
 
 # Bagaż: oznaczamy oferty, których najtańsza taryfa prawdopodobnie nie ma walizki rejestrowanej
 # (tanie linie, taryfy Light/Basic). Nic nie doliczamy — to tylko informacja. Biznes = zawsze z bagażem.
@@ -137,6 +153,83 @@ good = 380
 steal = 300
 good = 380
 
+# Nowe kierunki (sonda 09.12.2026: w nawiasie mediana najtańszych cen w kolejnych miesiącach)
+[overrides.LIS.economy]  # Lizbona (735)
+steal = 350
+good = 450
+
+[overrides.OPO.economy]  # Porto (598)
+steal = 300
+good = 380
+
+[overrides.FAO.economy]  # Faro (688)
+steal = 330
+good = 430
+
+[overrides.ATH.economy]  # Ateny (434)
+steal = 220
+good = 280
+
+[overrides.HER.economy]  # Kreta (899)
+steal = 480
+good = 600
+
+[overrides.RHO.economy]  # Rodos (838)
+steal = 450
+good = 560
+
+[overrides.LCA.economy]  # Larnaka (646)
+steal = 220
+good = 300
+
+[overrides.PFO.economy]  # Pafos (398)
+steal = 170
+good = 220
+
+[overrides.MLA.economy]  # Malta (376)
+steal = 160
+good = 220
+
+[overrides.TBS.economy]  # Tbilisi (1048)
+steal = 550
+good = 700
+
+[overrides.KUT.economy]  # Kutaisi (631)
+steal = 300
+good = 400
+
+[overrides.RAK.economy]  # Marrakesz (444)
+steal = 230
+good = 300
+
+[overrides.AGA.economy]  # Agadir (304, tylko zima)
+steal = 200
+good = 260
+
+[overrides.DPS.economy]  # Bali (3631)
+steal = 2400
+good = 2900
+
+[overrides.CMB.economy]  # Sri Lanka (2735)
+steal = 1800
+good = 2200
+
+[overrides.MLE.economy]  # Malediwy (3202)
+steal = 2100
+good = 2500
+
+[overrides.DXB.economy]  # Dubaj (1978)
+steal = 1100
+good = 1400
+
+[overrides.NYC.economy]  # Nowy Jork (2091)
+steal = 1200
+good = 1500
+
+[overrides.CUN.economy]  # Cancún (4015)
+steal = 2500
+good = 3000
+
 [names]
 BJS = "Pekin"
 SHA = "Szanghaj"
@@ -165,6 +258,25 @@ PMO = "Palermo"
 VCE = "Wenecja"
 BLQ = "Bolonia"
 BRI = "Bari"
+LIS = "Lizbona"
+OPO = "Porto"
+FAO = "Faro"
+ATH = "Ateny"
+HER = "Kreta"
+RHO = "Rodos"
+LCA = "Larnaka"
+PFO = "Pafos"
+MLA = "Malta"
+TBS = "Tbilisi"
+KUT = "Kutaisi"
+RAK = "Marrakesz"
+AGA = "Agadir"
+DPS = "Bali"
+CMB = "Sri Lanka"
+MLE = "Malediwy"
+DXB = "Dubaj"
+NYC = "Nowy Jork"
+CUN = "Cancún"
 WAW = "Warszawa"
 KRK = "Kraków"
 KTW = "Katowice"
@@ -210,6 +322,7 @@ summary_top = 6                      # ile kierunków z każdej grupy w zestawie
 # które okazje idą na kanał: steal = 🔥 (potwierdzony jak do SMS-a), good = 👀 (tylko świeża cena, do 72 h)
 asia = ["steal", "good"]
 europe = ["steal"]
+world = ["steal", "good"]
 
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)

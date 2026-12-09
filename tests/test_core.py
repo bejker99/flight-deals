@@ -873,7 +873,7 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
     sent = []
     monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append((self.chat_id, t, silent)) or True)
     monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
-    assert cfg["channel"]["levels"] == {"asia": ["steal", "good"], "europe": ["steal"]}
+    assert cfg["channel"]["levels"] == {"asia": ["steal", "good"], "europe": ["steal"], "world": ["steal", "good"]}
     cfg["channel"]["chat"] = "@kanal"
     chan = Telegram("t", "@kanal", db)
     fresh = "2026-12-08T08:00:00Z"
@@ -898,7 +898,7 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
         db.set_month_min(o.destination, "economy", NOW, [("2027-02", o.price, o.price, o.depart.isoformat(),
                                                           o.ret.isoformat(), o.origin_airport, 0, 0)])
     text = app.channel_summary(cfg, db, NOW)
-    assert "Najtańsze loty · 08.12" in text and "<b>Azja</b>" in text and "<b>Hiszpania / Włochy</b>" in text
+    assert "Najtańsze loty · 08.12" in text and "<b>Azja</b>" in text and "<b>Europa</b>" in text
     assert "Osaka: <b>1650 zł</b> · 01.02–11.02" in text and "Barcelona: <b>170 zł</b>" in text
     assert "marker=123.kanal" in text and "Wszystkie ceny i historia" in text
     # bez kanału nic publicznie
@@ -920,3 +920,18 @@ def test_public_post_format(cfg):
     assert "Wizz Air · bez przesiadek" in text and "mały plecak" in text and "walizka w cenie" not in text
     assert "Kup w Aviasales" in text and "europa.html" in text
     assert public.flag("JP") == "🇯🇵" and public.flag(None) == "✈️"
+
+
+def test_world_group_scans_only_its_origins(cfg, db):
+    calls = []
+
+    class Rec(FakeClient):
+        def economy_round_trips(self, origin, dest, group):
+            calls.append((origin, dest))
+            return super().economy_round_trips(origin, dest, group)
+
+    deals, errors, _ = app.scan(cfg, db, Rec({("WAW", "DXB", "economy"): 1000, ("KTW", "ATH", "economy"): 210}), NOW)
+    assert {o for o, d in calls if d == "DXB"} == {"WAW", "KRK"}
+    assert {o for o, d in calls if d == "ATH"} == {"WAW", "KRK", "KTW", "GDN", "WRO", "POZ"}
+    levels = {(d.offer.destination, d.level) for d in deals}
+    assert ("DXB", "steal") in levels and ("ATH", "steal") in levels

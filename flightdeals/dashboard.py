@@ -421,7 +421,8 @@ SEARCH_PAGE = "szukaj.html"
 ORIGIN_NAMES = {"WAW": "Warszawa", "WMI": "Modlin", "KRK": "Kraków", "KTW": "Katowice", "GDN": "Gdańsk",
                 "WRO": "Wrocław", "POZ": "Poznań", "BER": "Berlin", "VNO": "Wilno", "PRG": "Praga", "VIE": "Wiedeń"}
 # zakładki: (plik, etykieta, grupa z config.toml albo None = "z zagranicy", "search" = wyszukiwarka)
-PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), (ABROAD_PAGE, "🌍 Z zagranicy", None),
+PAGES = [("index.html", "🌏 Azja", "asia"), ("europa.html", "☀️ Europa", "europe"), ("daleko.html", "🌴 Daleko", "world"),
+         (ABROAD_PAGE, "🌍 Z zagranicy", None),
          (SEARCH_PAGE, "🔎 Szukaj", "search")]
 
 

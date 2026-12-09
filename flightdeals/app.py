@@ -51,7 +51,7 @@ def scan(cfg: dict, db: Database, client: TravelpayoutsClient, now: datetime) ->
                 fetch = client.economy_round_trips if cabin == "economy" else client.business_round_trips
                 offers = []
                 route_errors = 0
-                for origin in origins:
+                for origin in group.get("origins", origins):  # grupa może mieć własne lotniska (np. dalekie: WAW, KRK)
                     if failed_in_row >= MAX_FAILS_IN_ROW:
                         route_errors += 1
                         break
@@ -344,7 +344,8 @@ def abroad_config(cfg: dict) -> dict | None:
     if not ab.get("enabled") or not ab.get("airports"):
         return None
     c = copy.deepcopy({k: v for k, v in cfg.items() if not k.startswith("_")})
-    c["groups"] = {k: v for k, v in cfg["groups"].items() if k in ab.get("groups", list(cfg["groups"]))}
+    c["groups"] = {k: {kk: vv for kk, vv in v.items() if kk != "origins"}  # tu wylot tylko z lotnisk za granicą
+                   for k, v in cfg["groups"].items() if k in ab.get("groups", list(cfg["groups"]))}
     c["origins"] = {"main": [], "secondary": list(ab["airports"])}
     c["verify"] = {**cfg.get("verify", {}), "enabled": False}
     url = cfg["notify"].get("dashboard_url")

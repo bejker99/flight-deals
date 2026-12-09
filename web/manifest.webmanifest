@@ -15,6 +15,7 @@
   ],
   "shortcuts": [
     {"name": "Azja", "url": "./index.html"},
-    {"name": "Europa", "url": "./europa.html"}
+    {"name": "Europa", "url": "./europa.html"},
+    {"name": "Daleko", "url": "./daleko.html"}
   ]
 }
