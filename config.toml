@@ -180,7 +180,7 @@ groups = ["asia"]
 airports = ["BER", "VNO", "PRG", "VIE"]   # Berlin, Wilno, Praga, Wiedeń
 
 [notify]
-dashboard_url = "https://bejker99.github.io/flight-deals/"           # adres dashboardu (dopisywany do podsumowania dnia), gdy będzie hostowany
+dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)
 daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)
 max_sms_per_day = 3         # bezpiecznik na koszty i spam
 sms_groups = ["asia"]       # SMS o STEAL tylko dla tych grup (Europa tylko na Telegramie)

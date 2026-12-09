@@ -1,0 +1,45 @@
+# Plan i ustalenia (stan na 9.12.2026)
+
+## Infrastruktura — jak to działa teraz
+- **Strona:** https://bejkerlata.pl/ (GitHub Pages; domena kupiona w OVH, odnowienie 12.2027 ok. 72,56 zł brutto — sprawdzić auto-odnawianie).
+  DNS w OVH: 4× A `@` → 185.199.108–111.153, CNAME `www` → `bejker99.github.io.`. Stary adres bejker99.github.io/flight-deals przekierowuje.
+  Do zrobienia przez właściciela: zaznaczyć **Enforce HTTPS** w Settings → Pages, gdy certyfikat będzie gotowy.
+- **Aplikacja na telefon (PWA):** pliki w `web/` (ikony, manifest, sw.js) kopiowane na stronę przy deployu. Instalować z adresu bejkerlata.pl.
+- **Uruchamianie co 30 min:** cron-job.org → POST na GitHub API `workflow_dispatch` (mode=run). Harmonogram GitHuba (`17,47 * * * *`) zostaje jako zapas — sam odpala bardzo nieregularnie.
+  Token GitHub (fine-grained, tylko Actions: read/write na flight-deals) **wygasa 2027-03-09** → przed tą datą wygenerować nowy i podmienić w cron-job.org (nagłówek `Authorization: Bearer ...`).
+
+## Wyszukiwarka — DECYZJA: wariant C, darmowy limit SerpApi
+Źródła cen (innych realnych nie ma: Amadeus Self-Service zamknięty 07.2026, Kiwi Tequila tylko na zaproszenie):
+- **Aviasales/Travelpayouts** — darmowe, dowolne daty/kierunki, często najtańsze oferty pośredników; ceny z pamięci (~48 h), w biznesie mało danych i bez linii.
+- **Google Flights przez SerpApi** — na żywo, prawdziwe linie, filtr przewoźnika, `price_insights` (typowy zakres ceny); kosztuje limit.
+- Oba źródła się uzupełniają (przykład: Tokio biznes Aviasales 7 580 zł przez pośrednika vs Google 15 289 zł).
+
+Architektura: **Cloudflare Worker** (darmowy) trzyma klucze (Travelpayouts, SerpApi) i odpowiada stronie; deploy z GitHub Actions.
+Strona: zakładka **🔎 Szukaj** w PWA.
+
+Formularz: skąd (domyślnie WAW), dokąd (podpowiedzi po polsku), klasa, daty konkretne / elastyczne (miesiąc + długość pobytu), przewoźnik (opcjonalnie), przesiadki.
+- **Konkretne daty:** Google top 5 (1 zapytanie, filtr przewoźnika), obok najtańsza cena z Aviasales (darmowo, z wiekiem ceny). Szczegóły powrotu na kliknięcie (+1 zapytanie).
+- **Elastyczne daty:** Aviasales → 5 najtańszych par dat (darmowo), przy każdej „Sprawdź w Google” (1 zapytanie).
+  Do sprawdzenia przy budowie: tryb kalendarza Google Flights w SerpApi (wiele dat w 1 zapytaniu, czy działa dla biznesu).
+- Wyniki: cena, linie, godziny, przesiadki, czas podróży, ostrzeżenia (ponad dobę, nocna przesiadka), ocena Google („typowo X–Y zł”),
+  przyciski: Google Flights (to samo wyszukiwanie), Aviasales, Kiwi, Skyscanner.
+
+Zabezpieczenia: cache wyników kilka godzin; licznik „zostało X zapytań” (darmowe SerpApi Account API);
+rezerwa dla trackera (tracker max 150/mies., wyszukiwarka ~100/mies.); PIN (sekret `SEARCH_PIN`, wpisywany raz na telefonie);
+bez Google (limit/awaria) → wyniki z Aviasales + linki.
+
+Kolejność:
+1. Wiek ceny przy każdej ofercie na stronie, stare przyciemnione.
+2. Worker + wyszukiwarka na Aviasales (formularz, daty elastyczne, dowolne kierunki).
+3. Warstwa Google (top 5 na żywo, przewoźnik, ocena ceny, ewentualnie kalendarz).
+4. „Sprawdź teraz” na kartach okazji.
+5. (opcjonalnie) `/szukaj` w Telegramie przez ten sam Worker.
+
+Potrzebne od właściciela: darmowe konto Cloudflare + sekrety w GitHubie:
+`CLOUDFLARE_API_TOKEN` (szablon „Edit Cloudflare Workers”), `CLOUDFLARE_ACCOUNT_ID`, `SEARCH_PIN`. `SERPAPI_KEY` już jest.
+Większy limit w razie potrzeby: SerpApi Starter 25 $/mies. (1000 zapytań) — zmiana jednej liczby w konfiguracji.
+
+## Otwarte propozycje (czekają na decyzję)
+- Okazje z zagranicy (👀) tylko w podsumowaniu albo z minimalną oszczędnością — mniej szumu.
+- Oznaczanie/wykluczanie biletów łączonych (self-transfer).
+- Zwijanie długich kart na telefonie.
