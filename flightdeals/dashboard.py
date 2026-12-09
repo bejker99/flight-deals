@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import html
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -577,7 +578,12 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
                f'Strona wygenerowana {now:%d.%m.%Y %H:%M}. {"Ostatni skan z zagranicy" if cfg.get("_abroad") else "Ostatni skan (Azja i Europa razem)"}: '
                f'{html.escape(db.get("last_scan_info", "") or "—")}.</p>')
     out.append(f'<script>{JS}</script></div></body></html>')
-    return "".join(out)
+    return _external_new_tab("".join(out))
+
+
+def _external_new_tab(page: str) -> str:
+    """Linki do wyszukiwarek otwierają się w nowej karcie — strona z lotami zostaje."""
+    return re.sub(r'<a (?![^>]*target=)([^>]*href="https?://)', r'<a target="_blank" rel="noopener" \1', page)
 
 
 def write(cfg: dict, db: Database, path: Path, now: datetime, compare: dict | None = None) -> None:

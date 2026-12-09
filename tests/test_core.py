@@ -703,3 +703,10 @@ def test_sms_only_for_asia(cfg, db, monkeypatch):
     sms_sent.clear()
     app.check_rss(cfg, db, Telegram("t", "1", db), SmsApi("x", "y"), NOW)
     assert len(sms_sent) == 1 and "Tokio" in sms_sent[0]
+
+
+def test_external_links_open_in_new_tab():
+    from flightdeals.dashboard import _external_new_tab
+    out = _external_new_tab('<a class="primary" href="https://www.aviasales.com/x">A</a> <a href="europa.html">E</a>')
+    assert '<a target="_blank" rel="noopener" class="primary" href="https://www.aviasales.com/x">' in out
+    assert '<a href="europa.html">' in out
