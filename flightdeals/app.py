@@ -7,7 +7,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, links, public, rss
+from . import dashboard, discover, links, public, rss
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -583,6 +583,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                                  + ("Przykładowy błąd: " + errors[0] if errors else ""), now, "empty_scan")
                 verify_priority(cfg, db, verifier, now)
                 dispatch(cfg, db, deals, tg, sms, now, verifier, channel)
+                try:
+                    discover.run_discover(cfg, db, client, channel, now)
+                except Exception:  # noqa: BLE001 — odkrycia to dodatek, nie mogą zatrzymać przebiegu
+                    log.exception("Odkrycia: błąd")
                 db.prune(now.date())
                 if acfg is not None:
                     scan_abroad(cfg, acfg, db, abroad_db, client, tg, now)

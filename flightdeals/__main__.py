@@ -86,6 +86,16 @@ def main(argv: list[str]) -> int:
                     if found:
                         print("found_at od", found[0], "do", found[-1], "| wg dnia:", dict(Counter(f[:10] for f in found)))
             return 0
+        if cmd == "discover-probe":  # na sucho: co „gdziekolwiek z Polski” wysłałoby teraz na kanał
+            from . import discover
+            from .travelpayouts import TravelpayoutsClient
+            c = TravelpayoutsClient(env["TRAVELPAYOUTS_TOKEN"])
+            items = [i for o in cfg["origins"]["main"] + cfg["origins"].get("secondary", []) for i in c.latest_anywhere(o)]
+            finds = discover.find(cfg, db, items, now)
+            print(f"Odkrycia: {len(items)} ofert, {len(finds)} okazji")
+            for f in finds:
+                print("----\n" + discover.post(cfg, f, now))
+            return 0
         if cmd == "price-probe":  # jednorazowo: typowe ceny nowych kierunków (do progów) i zapytanie „gdziekolwiek”
             from .probe import price_probe
             price_probe(env, cfg, now)

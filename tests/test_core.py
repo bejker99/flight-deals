@@ -172,6 +172,9 @@ class FakeClient:
         p = self.prices.get((origin, dest, "economy"))
         return [offer(p, dest=dest, origin=origin, group=group)] if p else []
 
+    def latest_anywhere(self, origin):
+        return []
+
     def business_round_trips(self, origin, dest, group):
         self.requests_made += 1
         p = self.prices.get((origin, dest, "business"))
@@ -935,3 +938,61 @@ def test_world_group_scans_only_its_origins(cfg, db):
     assert {o for o, d in calls if d == "ATH"} == {"WAW", "KRK", "KTW", "GDN", "WRO", "POZ"}
     levels = {(d.offer.destination, d.level) for d in deals}
     assert ("DXB", "steal") in levels and ("ATH", "steal") in levels
+
+
+def _any(dest, price, km, found="2026-12-08T08:00:00Z", dep="2027-01-15", ret="2027-01-20", origin="WAW"):
+    return {"origin": origin, "destination": dest, "value": price, "depart_date": dep + "T08:00:00+01:00",
+            "return_date": ret + "T10:00:00+01:00", "found_at": found, "distance": km, "number_of_changes": 0,
+            "gate": "x"}
+
+
+def test_discover_finds_only_surprising_fresh_prices(cfg, db, monkeypatch):
+    from flightdeals import discover
+    from flightdeals.notify import Telegram
+    names = {"BTS": ("Bratysława", "SK"), "TIA": ("Tirana", "AL"), "JFK": ("Nowy Jork", "US"),
+             "GOI": ("Goa", "IN"), "GDN": ("Gdańsk", "PL"), "OSL": ("Oslo", "NO")}
+    monkeypatch.setattr(discover, "place", lambda db, code, session=None: names[code])
+    items = [
+        _any("BTS", 125, 530),                      # zwykła cena tanich linii (limit 100)
+        _any("TIA", 99, 1300),                      # okazja: 99 zł na 1300 km (limit 120)
+        _any("TIA", 119, 1300, origin="KTW"),       # droższa z Katowic — liczy się najtańsza
+        _any("GOI", 1900, 6200),                    # okazja: Goa 1900 (limit 1400)? nie — za drogo
+        _any("OSL", 60, 1050, found="2026-12-01T08:00:00Z"),  # stara cena (7 dni) — pomijamy
+        _any("ROM", 50, 1300),                      # stały kierunek — obsługuje zwykły skan
+        _any("GDN", 30, 280),                       # krajowy
+        _any("BTS", 80, 530, dep="2027-01-15", ret="2027-01-16"),  # 1 dzień pobytu — za krótko
+    ]
+    finds = discover.find(cfg, db, items, NOW)
+    assert [(f.offer.destination, f.offer.price, f.name) for f in finds] == [("TIA", 99.0, "Tirana")]
+    text = discover.post(cfg, finds[0], NOW)
+    assert text.startswith("🎯🇦🇱 <b>Tirana za 99 zł</b> w obie strony")
+    assert "z Warszawy" in text and "ok. 1 300 km" in text and "Kup w Aviasales" in text
+
+    sent = []
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
+
+    class C:
+        def latest_anywhere(self, origin):
+            return items if origin == "WAW" else []
+
+    chan = Telegram("t", "@kanal", db)
+    assert discover.run_discover(cfg, db, C(), chan, NOW.replace(hour=12)) == 1
+    assert discover.run_discover(cfg, db, C(), chan, NOW.replace(hour=12, minute=30)) == 0   # już było
+    assert discover.run_discover(cfg, db, C(), chan, NOW.replace(hour=23)) == 0             # w nocy nie
+    items.append(_any("JFK", 900, 6850))           # nowe: Nowy Jork za 900 (limit 1400)
+    assert discover.run_discover(cfg, db, C(), chan, NOW.replace(hour=13)) == 1
+    assert len(sent) == 2 and "Nowy Jork za 900 zł" in sent[1]
+    cfg["discover"]["max_per_day"] = 2
+    items.append(_any("GOI", 1200, 6200))
+    assert discover.run_discover(cfg, db, C(), chan, NOW.replace(hour=14)) == 0             # limit dzienny
+
+
+def test_discover_skips_routes_that_are_always_cheap(cfg, db, monkeypatch):
+    from datetime import date as d
+    from flightdeals import discover
+    monkeypatch.setattr(discover, "place", lambda db, code, session=None: ("Tirana", "AL"))
+    for i in range(1, 20):   # od 3 tygodni Tirana zawsze za ~100 zł
+        db.update_daily_min(d(2026, 12, 8) - timedelta(days=i), "TIA", discover.CABIN, 100)
+    assert discover.find(cfg, db, [_any("TIA", 99, 1300)], NOW) == []
+    found = discover.find(cfg, db, [_any("TIA", 55, 1300)], NOW)      # o 45% taniej niż zwykle
+    assert found and found[0].usual == 100

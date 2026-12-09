@@ -114,6 +114,16 @@ class TravelpayoutsClient:
         return {(i.get("depart_date"), i.get("return_date"), _int(i.get("value"))): i.get("found_at") or ""
                 for i in payload.get("data") or [] if i.get("found_at")}
 
+    def latest_anywhere(self, origin: str) -> list[dict]:
+        """Najtańsze loty w obie strony z `origin` w dowolne miejsce (surowe dane: destination, value,
+        depart_date, return_date, found_at, distance, number_of_changes, gate)."""
+        payload = self._get(
+            "/aviasales/v3/get_latest_prices",
+            {"origin": origin, "one_way": "false", "period_type": "year", "trip_class": 0, "sorting": "price",
+             "limit": 1000, "page": 1, "currency": self.currency},
+        )
+        return [i for i in payload.get("data") or [] if isinstance(i, dict)]
+
     def business_round_trips(self, origin: str, destination: str, group: str) -> list[Offer]:
         payload = self._get(
             "/aviasales/v3/get_latest_prices",
