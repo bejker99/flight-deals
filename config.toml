@@ -347,7 +347,7 @@ bands = [[800, 100], [1500, 120], [2500, 160], [3500, 250], [5000, 600], [7000, 
 # Publiczna strona Kapitana Okazji (generowana do data/kapitan/). Do czasu podpięcia domeny podgląd jest na
 # bejkerlata.pl/kapitan/ (bez indeksowania). Po podpięciu wpisz adres: posty na kanale zaczną linkować tutaj,
 # a strona dostanie adres kanoniczny i obrazek do podglądu linku.
-public_url = ""                      # np. "https://kapitanokazja.pl/"
+public_url = "https://kapitanokazja.pl/"
 
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)
@@ -451,6 +451,7 @@ Co pół godziny sprawdzam ceny lotów z Polski do Azji, Europy i w egzotykę. G
 👀 Warto = dobra cena
 
 Pełne linki do biletów i alerty od razu na Telegramie: https://t.me/kapitanokazja
+Wszystkie aktualne ceny: https://kapitanokazja.pl
 
 Obserwuj, żeby nie przegapić następnej ✈️
 """
