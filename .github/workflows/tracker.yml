@@ -117,6 +117,33 @@ jobs:
           if [ -f data/index.html ]; then cp data/*.html site/ && echo "ok=1" >> "$GITHUB_OUTPUT"; fi
           if [ -d data/ig ]; then mkdir -p site/ig && cp data/ig/* site/ig/; fi   # karty na Instagram + podgląd
           cp web/* site/ 2>/dev/null || true   # ikony, manifest i service worker (aplikacja na telefon)
+          if [ -f data/kapitan/index.html ]; then   # podgląd publicznej strony Kapitana Okazji: /kapitan/
+            mkdir -p site/kapitan && cp data/kapitan/*.html site/kapitan/
+            cp web/logo.svg web/kapitan-180.png web/kapitan-512.png site/kapitan/
+          fi
+
+      # Publiczna strona Kapitana Okazji -> osobne repo z GitHub Pages (domena kapitanokazja.pl).
+      # Rusza dopiero, gdy jest sekret KAPITAN_PAGES_TOKEN (token z zapisem tylko do tego repo).
+      - name: Strona Kapitana Okazji
+        if: always() && steps.load.outcome == 'success'
+        continue-on-error: true
+        env:
+          TOKEN: ${{ secrets.KAPITAN_PAGES_TOKEN }}
+          REPO: bejker99/kapitanokazja
+          DOMAIN: kapitanokazja.pl
+        run: |
+          if [ -z "$TOKEN" ] || [ ! -f data/kapitan/index.html ]; then echo "Pomijam: brak tokenu albo strony"; exit 0; fi
+          rm -rf pub && mkdir pub && cp data/kapitan/*.html pub/
+          cp web/logo.svg web/kapitan-180.png web/kapitan-512.png pub/
+          echo "$DOMAIN" > pub/CNAME && touch pub/.nojekyll
+          cd pub && git init -q -b main && git add -A
+          git -c user.name="flight-deals bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Strona $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do
+            git push -fq "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main && break
+            [ "$i" = 3 ] && exit 1
+            sleep $((i * 5))
+          done
 
       - uses: actions/upload-pages-artifact@v4
         if: always() && steps.site.outputs.ok == '1'

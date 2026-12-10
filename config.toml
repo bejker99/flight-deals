@@ -343,6 +343,12 @@ hours = [8, 22]
 # Wenecja 131, Sofia 145, Kopenhaga 149 to zwykłe ceny tanich linii; te progi łapią dopiero wyraźnie tańsze
 bands = [[800, 100], [1500, 120], [2500, 160], [3500, 250], [5000, 600], [7000, 1400], [9000, 2000], [99999, 2600]]
 
+[site]
+# Publiczna strona Kapitana Okazji (generowana do data/kapitan/). Do czasu podpięcia domeny podgląd jest na
+# bejkerlata.pl/kapitan/ (bez indeksowania). Po podpięciu wpisz adres: posty na kanale zaczną linkować tutaj,
+# a strona dostanie adres kanoniczny i obrazek do podglądu linku.
+public_url = ""                      # np. "https://kapitanokazja.pl/"
+
 [notify]
 dashboard_url = "https://bejkerlata.pl/"           # adres dashboardu (dopisywany do podsumowania dnia)
 daily_summary_hour = 20     # codzienne podsumowanie na Telegramie po tej godzinie (czas polski)

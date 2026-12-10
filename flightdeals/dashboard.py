@@ -13,11 +13,7 @@ from .deals import LEVEL_ORDER, abroad_saving_ok, baggage_text, classify, find_d
 from .airlines import NAMES as AIRLINE_NAMES
 from .models import Offer, age_hours, age_text
 from .route import day
-from .notify import (GOOGLE_GAP, STALE_HOURS, carrier_text, combo_text, google_gap, name, name_from, price_diff,
-                     price_lines, route_lines, via_home)
-from .deals import is_self_transfer
-from .public import COUNTRY, _stops, flag
-from .route import total_minutes
+from .notify import STALE_HOURS, carrier_text, combo_text, name, name_from, price_diff, price_lines, route_lines, via_home
 from .verify import Verification, google_airports, summary_lines
 
 # ciemny motyw: ręcznie (przycisk 🌙/☀️, zapamiętany w przeglądarce) albo automatycznie wg ustawień telefonu
@@ -76,55 +72,11 @@ color:var(--text-secondary)}.join em{margin-left:auto;font-style:normal;font-wei
 padding:6px 14px;border-radius:99px;white-space:nowrap}
 .stale{display:none;margin:10px 0;padding:10px 12px;border-radius:10px;border:2px solid var(--steal);color:var(--steal);
 font-weight:600}
-/* --- wygląd 2026: marka, kafelki z najważniejszym na wierzchu, szczegóły po rozwinięciu --- */
-.viz-root{max-width:1240px}
-.brand{display:flex;align-items:center;gap:10px}.brand img{width:44px;height:44px;border-radius:50%;
-box-shadow:0 2px 8px rgba(0,0,0,.15)}.brand h1{font-size:21px;margin:0;letter-spacing:-.01em}
-.brand small{display:block;font-size:13px;color:var(--text-secondary);font-weight:500}
-.tabs{position:sticky;top:0;z-index:5;margin:-16px -16px 10px;padding:10px 16px;overflow-x:auto;scrollbar-width:none;
-background:color-mix(in srgb,var(--surface-0) 88%,transparent);backdrop-filter:blur(10px)}
-.tabs::-webkit-scrollbar{display:none}.tabs a{white-space:nowrap;flex:none}
-.join{padding:8px 12px;margin:10px 0 4px}.join>span:first-child{font-size:22px}
-.intro{margin:6px 0 0;font-size:13px;color:var(--text-secondary)}
-h2{font-size:19px;margin:30px 0 12px;letter-spacing:-.01em}
-.grid{grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:14px;align-items:start}
-.card.steal,.card.good,.card.plain{padding:0;overflow:hidden;border-radius:16px;
-box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.05);transition:transform .15s,box-shadow .15s}
-@media (hover:hover){.card.steal:hover,.card.good:hover,.card.plain:hover{transform:translateY(-2px);
-box-shadow:0 2px 4px rgba(0,0,0,.05),0 10px 24px rgba(0,0,0,.09)}}
-.ch{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--border)}
-.card.steal .ch{background:linear-gradient(115deg,#ffb04c 0%,#ff6a4d 45%,#e2457a 100%);color:#fff;border:0}
-.card.good .ch{background:linear-gradient(115deg,#47b8ff 0%,#2f6be0 100%);color:#fff;border:0}
-.ch .fl{font-size:30px;line-height:1;flex:none}.noflags .ch .fl{display:none}
-.ch .t{min-width:0}.ch .dest{font-size:18px;font-weight:750;letter-spacing:-.01em;line-height:1.15}
-.ch .sub{font-size:12.5px;opacity:.85;line-height:1.3}
-.card.plain .ch .sub{color:var(--text-secondary);opacity:1}
-.badge{margin-left:auto;flex:none;background:#fff;font-weight:750;font-size:12px;border-radius:99px;padding:4px 10px;
-white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.12)}
-.card.steal .badge{color:#d4380d}.card.good .badge{color:#2f6be0}
-.cb{padding:12px 14px 12px;display:flex;flex-direction:column;gap:8px}
-.pr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.cb .price{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1}
-.was{font-size:13px;color:var(--text-secondary)}
-.off{background:#ffe14d;color:#1d1b3a;font-weight:800;font-size:12.5px;border-radius:6px;padding:2px 7px}
-.facts{display:flex;flex-wrap:wrap;gap:5px}.facts span{font-size:12.5px;background:var(--surface-0);
-border:1px solid var(--border);border-radius:99px;padding:3px 9px;white-space:nowrap}
-.facts span.w{color:var(--caution);border-color:color-mix(in srgb,var(--caution) 40%,transparent)}
-.fresh{font-size:12.5px;color:var(--text-secondary)}.fresh.warn{color:var(--caution)}.ok{color:var(--good)}
-.cta{display:block;text-align:center;background:var(--series-1);color:#fff;font-weight:700;font-size:15px;padding:11px;
-border-radius:11px;text-decoration:none;margin-top:2px}.cta:hover{filter:brightness(1.07)}
-.card.steal .cta{background:linear-gradient(115deg,#ff6a4d,#e2457a)}
-.alt{font-size:12.5px;color:var(--text-secondary);text-align:center}.alt a{color:var(--series-1);text-decoration:none}
-.more{border-top:1px dashed var(--border);margin-top:2px;padding-top:6px}
-.more summary{font-size:12.5px;color:var(--text-secondary);list-style:none;text-align:center;padding:2px}
-.more summary::-webkit-details-marker{display:none}.more summary::after{content:" ▾"}.more[open] summary::after{content:" ▴"}
-.live{color:var(--series-1);text-decoration:none;font-weight:600}
-@media (max-width:520px){.join small{display:none}.join b{font-size:13.5px}}
-.stats{margin-top:28px}.stats>summary{font-weight:700;font-size:16px;padding:6px 0}
 """
 
 # aplikacja na telefon (PWA): pliki z katalogu web/ trafiają na stronę obok HTML-i
-PWA_HEAD = ('<link rel="manifest" href="manifest.webmanifest">'
+PWA_HEAD = ('<meta name="robots" content="noindex,nofollow">'  # widok prywatny: bez wyszukiwarek
+            '<link rel="manifest" href="manifest.webmanifest">'
             '<link rel="icon" type="image/png" href="favicon.png">'
             '<link rel="apple-touch-icon" href="apple-touch-icon.png">'
             '<meta name="apple-mobile-web-app-capable" content="yes">'
@@ -158,34 +110,10 @@ document.querySelectorAll('svg[data-pts]').forEach(svg=>{
     tip.style.left=Math.min(e.clientX+12,innerWidth-140)+'px';tip.style.top=(e.clientY-34)+'px';});
   svg.addEventListener('pointerleave',()=>{tip.style.display='none';dot.style.display='none'});
 });
-try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');x.font='18px sans-serif';
-x.fillText('🇵🇱',0,20);const d=x.getImageData(0,0,24,24).data;let red=false;
-for(let i=0;i<d.length;i+=4){if(d[i]>150&&d[i+1]<90&&d[i+2]<90&&d[i+3]>100){red=true;break}}
-if(!red)document.documentElement.classList.add('noflags')}catch(e){}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 """
 
 W, H, PAD_L, PAD_R, PAD_T, PAD_B = 300, 90, 34, 6, 8, 16
-
-COUNTRY_PL = {"JP": "Japonia", "KR": "Korea Płd.", "CN": "Chiny", "HK": "Hongkong", "TH": "Tajlandia", "VN": "Wietnam",
-              "ID": "Indonezja", "LK": "Sri Lanka", "MV": "Malediwy", "AE": "Emiraty", "US": "USA", "MX": "Meksyk",
-              "ES": "Hiszpania", "IT": "Włochy", "PT": "Portugalia", "GR": "Grecja", "CY": "Cypr", "MT": "Malta",
-              "GE": "Gruzja", "MA": "Maroko"}
-
-
-def pl_dates(d1: date, d2: date) -> str:
-    """10-16 sty / 28 lut - 6 mar (krótko, do kafelka)."""
-    if d1.month == d2.month:
-        return f"{d1.day}-{d2.day} {MONTHS_PL[d2.month - 1]}"
-    return f"{d1.day} {MONTHS_PL[d1.month - 1]} - {d2.day} {MONTHS_PL[d2.month - 1]}"
-
-
-def _hours_short(o: Offer) -> str:
-    mins = [m for m in total_minutes(o) if m]
-    if not mins:
-        return ""
-    h = max(mins) / 60
-    return f"{h:.0f} h" if h >= 2 else f"{h:.1f} h".replace(".", ",")
 
 
 def _sparkline(series: list[tuple[str, float]], refs: list[tuple[float, str]]) -> str:
@@ -373,7 +301,16 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     best = deal.offer if deal else offers[0]  # ta sama oferta, o której jest alert
 
     alert = alert_by_key.get(f"{cabin}|{dest}")
+    chip = ""
+    if alert:
+        chip = f'<span class="chip {alert[0]}">{"🔥 STEAL" if alert[0] == "steal" else "👀 Warte uwagi"}</span>'
 
+    if no_checked_bag(cfg, best):
+        flag = '<span class="muted warn">🧳 bez walizki</span>'
+    elif cfg["groups"][gkey].get("carry_on_only") and best.cabin != "business":
+        flag = '<span class="muted">plecak w cenie</span>'
+    else:
+        flag = '<span class="muted">walizka w cenie</span>'
     recent = (today - timedelta(days=3)).isoformat()
     vrow = (db.conn.execute(  # najpierw sprawdzenie właśnie tej oferty, inaczej najnowsze dla kierunku
         "SELECT ts, key, data FROM verifications WHERE key = ? AND ts >= ? ORDER BY ts DESC LIMIT 1",
@@ -386,75 +323,11 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     stale_h = cfg.get("freshness", {}).get("stale_hours", STALE_HOURS)
     age = age_hours(best, datetime.now(timezone.utc))
     stale = age is not None and age > stale_h and not (v_same is not None and v_same.price is not None)
-    # --- na wierzchu: tylko to, co decyduje o kliknięciu ---------------------------------------
-    lvl = alert[0] if alert else None
-    country = COUNTRY.get(dest, "")
-    badge = {"steal": '<span class="badge">🔥 Okazja</span>', "good": '<span class="badge">👀 Warto</span>'}.get(lvl, "")
-    frm_name = name_from(cfg, best.origin_airport if from_elsewhere(cfg, best) else best.origin)
-    cname = COUNTRY_PL.get(country, "")
-    sub = " · ".join(x for x in [cname if cname != name(cfg, dest) else "", f"z {e(frm_name)}"] if x)
-    usual = typical or base
-    was = ""
-    if usual and usual >= best.price * 1.15:
-        was = (f'<span class="was">zwykle {usual:.0f} zł</span>'
-               f'<span class="off">-{(1 - best.price / usual) * 100:.0f}%</span>')
-    carrier = AIRLINE_NAMES.get((best.airline or "").upper()) or ""
-    trip = " · ".join(x for x in [carrier, _stops(best), _hours_short(best)] if x)
-    if best.cabin == "business":
-        bag = '<span>💺 biznes, bagaż w cenie</span>'
-    elif cfg["groups"][gkey].get("carry_on_only"):
-        bag = '<span>🎒 plecak w cenie</span>'
-    elif no_checked_bag(cfg, best):
-        bag = '<span class="w">🎒 bez walizki</span>'
-    else:
-        bag = '<span>🧳 walizka w cenie</span>'
-    facts = [f'<span>🗓️ {pl_dates(best.depart, best.ret)} · {best.stay_days} dni</span>']
-    if trip:
-        facts.append(f'<span>✈️ {e(trip)}</span>')
-    facts.append(bag)
-    confirmed = v_same is not None and v_same.price is not None and google_gap(best, v_same) is not None \
-        and google_gap(best, v_same) < GOOGLE_GAP
-    if stale:
-        fresh = f'<div class="fresh warn">🕒 cena {age_text(age)} - mogła już zniknąć</div>'
-    elif confirmed:
-        fresh = f'<div class="fresh ok">✅ potwierdzone w Google Flights ({v_same.price:.0f} zł)</div>'
-    elif age is not None:
-        fresh = f'<div class="fresh">🕒 cena {age_text(age)}</div>'
-    else:
-        fresh = ""
-    top_warn = []
-    if is_self_transfer(cfg, best):
-        top_warn.append("⚠️ bilety łączone - przesiadka na własne ryzyko")
-    if abroad and via_home(cfg, best):
-        top_warn.append(f"⚠️ przesiadka w Polsce ({via_home(cfg, best)})")
-    cmp_line = ""
-    if compare is not None and (dest, cabin) in compare:
-        d = compare[(dest, cabin)] - best.price
-        cmp_line = (f'<div class="fresh">🇵🇱 z Polski {compare[(dest, cabin)]:.0f} zł → '
-                    + (f'<b class="ok">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł') + '</div>')
-    g_price = f" {v_same.price:.0f} zł" if v_same is not None and v_same.price is not None else ""
-    live = ""
-    alts = [f'<a href="{e(links.google_flights(best))}">Google{g_price}</a>',
-            f'<a href="{e(links.kiwi(best))}">Kiwi</a>', f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
-    if (cfg.get("search") or {}).get("api_url"):  # cena na żywo z Google dla tych dat - w wyszukiwarce
-        q = urlencode({"from": best.origin_airport, "from_name": f"{ORIGIN_NAMES.get(best.origin_airport) or name(cfg, best.origin_airport)} ({best.origin_airport})",
-                       "from_airports": google_airports(best.origin_airport), "to": best.destination_airport, "to_city": dest, "from_city": best.origin,
-                       "to_name": f"{name(cfg, dest)} ({best.destination_airport})",
-                       "to_airports": google_airports(best.destination_airport), "cabin": cabin, "mode": "dates",
-                       "out": best.depart.isoformat(), "ret": best.ret.isoformat(), "go": "1"})
-        live = f'<div class="kv"><a class="live" href="{SEARCH_PAGE}?{e(q)}">🔄 Sprawdź tę cenę na żywo</a></div>'
-    else:
-        live = ""
-    top = (f'<div class="ch"><span class="fl">{flag(country) if country else "✈️"}</span>'
-           f'<div class="t"><div class="dest">{title}</div><div class="sub">{sub}</div></div>{badge}</div>'
-           f'<div class="cb"><div class="pr"><span class="price{" old" if stale else ""}">{best.price:.0f} zł</span>{was}</div>'
-           f'<div class="facts">{"".join(facts)}</div>{fresh}{cmp_line}'
-           + "".join(f'<div class="fresh warn">{e(x)}</div>' for x in top_warn)
-           + f'<a class="cta" href="{e(links.aviasales(best))}">Zobacz bilety · {best.price:.0f} zł</a>'
-           f'<div class="alt">Porównaj: {" · ".join(alts)}</div>')
-
-    # --- szczegóły (rozwijane) ----------------------------------------------------------------
-    rows = [live,
+    rows = [
+        f'<div class="row"><span class="dest">{title}</span>{chip}</div>',
+        f'<div class="row"><span class="price{" old" if stale else ""}">{best.price:.0f} zł</span>{flag}</div>',
+        (f'<div class="kv warn">🕒 Cena {age_text(age)} - stara, mogła już zniknąć (sprawdź w linku)</div>' if stale
+         else f'<div class="kv muted">🕒 Cena {age_text(age)}</div>' if age is not None else ''),
         f'<div class="kv">📅 {day(best.depart)} - {day(best.ret)}.{best.ret:%Y} ({best.stay_days} dni) · '
         f'{e(best.origin_airport)} → {e(best.destination_airport)}</div>',
         f'<div class="kv">✈️ {e(carrier_text(cfg, best, v_same))}</div>',
@@ -472,9 +345,18 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
                         f'({price_diff(calt.price, best.price)}) - {e(carrier_text(cfg, calt))}, '
                         f'{calt.depart:%d.%m}-{calt.ret:%d.%m}</div>')
     rows.append(f'<div class="kv">🧳 {e(baggage_text(cfg, best))}</div>')
+    if from_elsewhere(cfg, best):
+        tail = "" if abroad else ", nie z Warszawy"
+        rows.append(f'<div class="kv warn">📍 wylot z {e(name_from(cfg, best.origin))}{tail}</div>')
+    if compare is not None and (dest, cabin) in compare:
+        pl = compare[(dest, cabin)]
+        d = pl - best.price
+        rows.append(f'<div class="kv">🇵🇱 z Polski najtaniej {pl:.0f} zł → '
+                    + (f'<b style="color:var(--good)">taniej o {d:.0f} zł</b>' if d > 0 else f'drożej o {-d:.0f} zł')
+                    + '</div>')
     # ceny dla tych dat według źródeł (+ szczegóły z Google, jeśli sprawdzono właśnie tę ofertę)
     plines = [x for x in price_lines(best, v_same, short=True, stale_hours=stale_h)
-              if not x.startswith("⚠️ To stara cena")]  # ostrzeżenie jest już pod ceną
+              if not x.startswith("⚠️ To stara cena")]  # ostrzeżenie jest już pod ceną  # Kiwi/Skyscanner i „nie sprawdzano” - wyjaśnione w pomocy
     details = summary_lines(v_same, best.price)[1:] if v_same is not None and v_same.price is not None else []
     rows.append('<div class="verify"><div class="muted" style="font-size:12px">Ceny dla tych dat</div>'
                 + "".join(f'<div class="{"warn" if x.startswith("⚠️") else ""}">{e(x)}</div>' for x in plines)
@@ -513,7 +395,7 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     rows.append(_months(db.month_min(dest, cabin),
                         lambda eff, lg: classify(cfg, gkey, dest, cabin, eff, base, typical, lg)[0],
                         best.destination_airport, cabin))
-    if len(series) >= 7:  # wykres ma sens dopiero przy tygodniu historii
+    if len(series) >= 2:
         refs = [(float(th[k]), f"{th[k]:.0f}") for k in ("good", "steal") if k in th]
         rows.append(_sparkline(series, refs))
     steal_h = cfg["groups"][gkey].get("steal_max_travel_hours")
@@ -524,9 +406,20 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     if typical:
         typ += f" · okazja tylko ≥ {cfg['history']['typical_min_drop']:.0%} poniżej typowej"
     rows.append(f'<div class="muted" style="font-size:12px;margin-top:4px">Progi: {e(ref_note)}{typ}</div>')
-    return (f'<div class="card {lvl or "plain"}" id="{cid}">{top}'
-            f'<details class="more"><summary>Szczegóły, inne terminy i ceny</summary>{"".join(rows)}</details>'
-            '</div></div>')
+    g_price = f" {v_same.price:.0f} zł" if v_same is not None and v_same.price is not None else ""
+    btns = [f'<a class="primary" href="{e(links.aviasales(best))}">▶ Aviasales {best.price:.0f} zł</a>',
+            f'<a href="{e(links.google_flights(best))}">Google{g_price}</a>',
+            f'<a href="{e(links.kiwi(best))}">Kiwi</a>',
+            f'<a href="{e(links.skyscanner(best))}">Skyscanner</a>']
+    if (cfg.get("search") or {}).get("api_url"):  # cena na żywo z Google dla tych dat - w wyszukiwarce
+        q = urlencode({"from": best.origin_airport, "from_name": f"{ORIGIN_NAMES.get(best.origin_airport) or name(cfg, best.origin_airport)} ({best.origin_airport})",
+                       "from_airports": google_airports(best.origin_airport), "to": best.destination_airport, "to_city": dest, "from_city": best.origin,
+                       "to_name": f"{name(cfg, dest)} ({best.destination_airport})",
+                       "to_airports": google_airports(best.destination_airport), "cabin": cabin, "mode": "dates",
+                       "out": best.depart.isoformat(), "ret": best.ret.isoformat(), "go": "1"})
+        btns.append(f'<a href="{SEARCH_PAGE}?{e(q)}">🔄 Sprawdź teraz</a>')
+    rows.append(f'<div class="links">{"".join(btns)}</div>')
+    return f'<div class="card" id="{cid}">' + "".join(rows) + '</div>'
 
 
 ABROAD_PAGE = "zagranica.html"
@@ -561,17 +454,6 @@ def _nav(cfg: dict, current: str) -> str:
     return f'<nav class="tabs">{"".join(tabs)}</nav>' if len(tabs) > 1 else ""
 
 
-def join_banner(cfg: dict) -> str:
-    """Przycisk do publicznego kanału (tam są linki do biletów) - na każdej zakładce, pod menu."""
-    ch = cfg.get("channel", {}).get("username", "")
-    if not ch:
-        return ""
-    return (f'<a class="join" href="https://t.me/{html.escape(ch)}" target="_blank" rel="noopener">'
-            f'<span>🧑‍✈️</span><span><b>Okazje na bieżąco na Telegramie</b>'
-            f'<small>Kanał Kapitana Okazji: nowe tanie loty od razu, gdy się pojawią</small></span>'
-            f'<em>Dołącz</em></a>')
-
-
 def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) -> str:
     """compare: {(dest, cabin): cena do oceny z Polski} - tylko na stronie "z zagranicy"."""
     abroad = bool(cfg.get("_abroad"))
@@ -592,18 +474,17 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
     scan_when = f"{last_scan[8:10]}.{last_scan[5:7]} {last_scan[11:16]}" if last_scan else "-"
     google = GOOGLE_HOWTO if cfg.get("_verifier_enabled") else ""
     max_h = cfg.get("_all_groups", cfg["groups"]).get("asia", {}).get("max_travel_hours", "?")
-    group_label = " · ".join(g["name"] for g in cfg["groups"].values())
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'<title>Kapitan Okazja - tanie loty z Polski</title>{PWA_HEAD}<style>{CSS}</style>'
+           f'<title>Tracker lotów</title>{PWA_HEAD}<style>{CSS}</style>'
            f'<script>{THEME_EARLY}</script></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root">'
            f'<div class="tip"></div>{_nav(cfg, page)}'
-           f'<div class="head"><div class="brand"><img src="logo.svg" alt=""><h1>Kapitan Okazja'
-           f'<small>{"Wylot z zagranicy" if abroad else "Tanie loty z Polski"} · {html.escape(group_label)}</small></h1></div>'
+           f'<div class="head"><h1>{"🌍 Wylot z zagranicy" if abroad else "✈️ Tracker lotów"}</h1>'
            f'<button class="theme" id="theme" type="button" aria-label="Zmień motyw: jasny / ciemny">🌙</button></div>'
-           f'{join_banner(cfg)}<div class="stale"></div>'
-           f'<p class="intro">Bilety w obie strony, cena za 1 osobę · aktualizacja {scan_when}</p>']
+           f'<div class="stale"></div>'
+           f'<div class="muted">Skan z {scan_when} - bilety w obie strony. Ceny pochodzą z wyszukiwań innych osób '
+           f'z ostatnich dni; 🕒 przy cenie widać, jak jest stara. Przed zakupem sprawdź w linku.</div>']
     if abroad:
         airports = ", ".join(html.escape(name(cfg, k)) for k in cfg["origins"]["secondary"])
         out.append(f'<p class="muted">Loty do Azji z lotnisk za granicą: {airports}. Dojazd na lotnisko jest po Twojej '
@@ -719,14 +600,13 @@ def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) 
         hint = (f' Najbliżej: <b>{html.escape(name(cfg, near["dest"]))}'
                 f'{" biznes" if near["cabin"] == "business" else ""}</b>, brakuje {near["gap"]:.0f} zł.') if near else ""
         out.append(f'<h2>🔥 Okazje teraz</h2><div class="muted">Teraz brak okazji.{hint}</div>')
+    out += rank
+    out += sent_html
     for gkey, group in cfg["groups"].items():
         pairs = [p for p in all_pairs if p[0] == gkey and p[1] not in prio and p not in hits]
         if pairs:
-            label = f"✈️ {group['name']}: pozostałe kierunki" if hits else f"✈️ {group['name']}"
+            label = f"{group['name']} - pozostałe kierunki" if hits else group["name"]
             out.append(f'<h2>{html.escape(label)}</h2><div class="grid">{cards_for(pairs)}</div>')
-    if rank or sent_html:  # tabele dla dociekliwych - zwinięte, żeby nie zaśmiecać strony
-        out.append('<details class="card stats"><summary>📊 Tabele: jak daleko do okazji i wysłane alerty</summary>'
-                   + "".join(rank) + "".join(sent_html) + '</details>')
 
     out.append(HOWTO.format(stale_days=f'{cfg.get("freshness", {}).get("stale_hours", STALE_HOURS) / 24:.0f}', stay=f'{cfg["stay_min_days"]}-{cfg["stay_max_days"]} dni', bag_asia=bag_asia,
                             google=google, max_h=max_h,

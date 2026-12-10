@@ -121,7 +121,7 @@ def ours(db: Database, since: date, until: date) -> dict:
             "threads": kv("threads_posts"), "reels": reels}
 
 
-SUB_PL = {"kanal": "kanał", "threads": "Threads", "strona": "strona", "alert": "Twoje alerty", "bot": "bot",
+SUB_PL = {"kanal": "kanał", "threads": "Threads", "strona": "bejkerlata.pl", "www": "kapitanokazja.pl", "alert": "Twoje alerty", "bot": "bot",
           "szukaj": "wyszukiwarka", "-": "bez SubID"}
 
 

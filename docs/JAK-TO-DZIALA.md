@@ -132,3 +132,14 @@ Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i kli
 - **Ostrzeżenie:** gdy do wygaśnięcia tokenu zostanie mniej niż 10 dni, przyjdzie ostrzeżenie na prywatny Telegram.
 - **Ręcznie:** `threads-publish` publikuje gotową kartę od razu.
 - **Ustawienia:** `[threads]` w config.toml (5 postów dziennie, 8:00-23:00, karty do 12 h).
+
+## 🌐 Dwie strony: prywatna i publiczna
+
+- **bejkerlata.pl** to Twój widok analityczny (`flightdeals/dashboard.py`): priorytet, tabele „jak daleko do okazji”
+  i wysłanych alertów, progi, strona „z zagranicy”, wyszukiwarka z PIN-em. Ma `noindex`, więc nie trafia do Google.
+- **kapitanokazja.pl** to strona dla obserwujących (`flightdeals/kapitan.py`): nowe kafelki, przycisk kanału, bez
+  Twoich prywatnych rzeczy. Generuje się do `data/kapitan/`, a podgląd jest pod bejkerlata.pl/kapitan/.
+- Linki partnerskie z publicznej strony mają SubID `www`, więc w raporcie tygodniowym widać je osobno.
+- Podpięcie domeny: puste repo `bejker99/kapitanokazja` z GitHub Pages (gałąź `main`), sekret
+  `KAPITAN_PAGES_TOKEN` (token z zapisem tylko do tego repo) i `public_url` w `[site]` w config.toml.
+  Od tej chwili posty na kanale linkują do kapitanokazja.pl.

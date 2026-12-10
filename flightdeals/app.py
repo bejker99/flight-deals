@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, extras, links, public, reels, report, rss, social, threads
+from . import dashboard, discover, kapitan, extras, links, public, reels, report, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -673,3 +673,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
     if acfg is not None:
         dashboard.write(acfg, abroad_db, status_path.parent / dashboard.ABROAD_PAGE, now, poland_prices(cfg, db))
     dashboard.write_search(cfg, status_path.parent / dashboard.SEARCH_PAGE, now)
+    try:  # publiczna strona Kapitana Okazji (osobny katalog, potem na kapitanokazja.pl)
+        kapitan.write_all(cfg, db, status_path.parent / kapitan.DIR, now)
+    except Exception:  # noqa: BLE001
+        log.exception("Strona Kapitana Okazji: błąd")

@@ -336,6 +336,19 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     assert session.calls == 2
     page = dashboard.render(cfg, db, NOW)
     assert "Google Flights" in page and "w PEK" in page
+    assert "noindex" in page and "Dołącz" not in page  # prywatny widok: bez indeksowania i bez reklamy kanału
+
+    # publiczna strona Kapitana Okazji: te same dane, bez prywatnych rzeczy
+    from flightdeals import kapitan
+    cfg["channel"] = {"username": "kapitanokazja"}
+    v = {**cfg, "groups": {"asia": cfg["groups"]["asia"]}, "_all_groups": cfg["groups"], "_page": "index.html"}
+    pub = kapitan.render(v, db, NOW)
+    assert "Kapitan Okazja" in pub and "t.me/kapitanokazja" in pub and 'class="cta"' in pub
+    assert "Priorytet" not in pub and "Progi:" not in pub and "szukaj.html" not in pub and "zagranica" not in pub
+    assert "Wysłane okazje" not in pub and "serviceWorker" not in pub
+    assert 'name="robots" content="noindex' in pub  # bez public_url to tylko podgląd
+    pub = kapitan.render({**v, "site": {"public_url": "https://kapitanokazja.pl/"}}, db, NOW)
+    assert "noindex" not in pub and 'rel="canonical" href="https://kapitanokazja.pl/"' in pub
 
 
 def test_verify_round_trip_details(cfg, db):

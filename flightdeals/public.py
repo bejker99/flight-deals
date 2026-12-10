@@ -104,7 +104,8 @@ def buy(o: Offer) -> str:
 
 
 def footer(cfg: dict, page: str = "") -> str:
-    url = cfg["notify"].get("dashboard_url")
+    # publiczna strona (kapitanokazja.pl), a dopóki jej nie ma - dashboard
+    url = cfg.get("site", {}).get("public_url") or cfg["notify"].get("dashboard_url")
     if not url:
         return ""
     url = url.rstrip("/") + "/" + page
