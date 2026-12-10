@@ -313,7 +313,18 @@ def join_banner(cfg: dict) -> str:
     return (f'<a class="join" href="https://t.me/{html.escape(ch)}" target="_blank" rel="noopener">'
             f'<img src="logo.svg" alt=""><span><b>Okazje na bieżąco na Telegramie</b>'
             f'<small>Kanał Kapitana Okazji: nowe tanie loty od razu, gdy się pojawią</small></span>'
-            f'<em>Dołącz</em></a>')
+            f'<em>Dołącz</em></a>') + bot_banner(cfg)
+
+
+def bot_banner(cfg: dict) -> str:
+    """Przycisk do bota z osobistymi alertami (gdy w configu jest jego nazwa)."""
+    bot = cfg.get("personal", {}).get("bot", "")
+    if not bot:
+        return ""
+    return (f'<a class="join" href="https://t.me/{html.escape(bot)}?start=www" target="_blank" rel="noopener">'
+            f'<span style="font-size:26px;line-height:1">🎯</span><span><b>Alerty z Twojego lotniska</b>'
+            f'<small>Wybierz lotnisko, kierunki i budżet - bot napisze tylko o tym, co pasuje</small></span>'
+            f'<em>Ustaw</em></a>')
 
 
 def _nav(cfg: dict, current: str) -> str:

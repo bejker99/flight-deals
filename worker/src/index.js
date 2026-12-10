@@ -7,9 +7,13 @@
 //   POST /telegram                wiadomości z Telegrama (/szukaj …) - webhook, tylko czat TELEGRAM_CHAT_ID
 //   POST /api/telegram-setup      podłącza webhook bota (PIN)
 //   POST /api/telegram-test       odpowiedź na tekst jak w Telegramie, bez wysyłania (PIN; do testów)
-// Sekrety: TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, SEARCH_PIN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID.
+//   POST /kapitan                 bot Kapitana Okazji (lotniska, kierunki, budżet) - webhook, kapitan.js
+//   POST /api/kapitan-setup       podłącza webhook bota Kapitana (PIN)
+//   POST /api/subs                subskrypcje bota dla trackera (PIN); /api/subs-remove usuwa (zablokowany bot)
+// Sekrety: TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, SEARCH_PIN, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, KAPITAN_BOT_TOKEN.
 // KV: CACHE (pamięć wyników i blokada zgadywania PIN-u).
 import { answer, buildQuery, handleTelegram, setupWebhook } from "./telegram.js";
+import { handleKapitan, listSubs, removeSubs, setupKapitan } from "./kapitan.js";
 
 const TP = "https://api.travelpayouts.com";
 const SERP = "https://serpapi.com/search.json";
@@ -44,6 +48,7 @@ export default {
     const deps = { places, search };
     try {
       if (url.pathname === "/telegram" && request.method === "POST") return await handleTelegram(request, env, ctx, deps);
+      if (url.pathname === "/kapitan" && request.method === "POST") return await handleKapitan(request, env, ctx);
       if (url.pathname === "/api/places") return json(await places(url.searchParams.get("term") || ""), 200, cors);
       if (request.method !== "POST") return json({ error: "Nieznany adres" }, 404, cors);
       const body = await request.json().catch(() => ({}));
@@ -53,6 +58,9 @@ export default {
       if (url.pathname === "/api/search") return json(await search(env, body), 200, cors);
       if (url.pathname === "/api/return") return json(await returnLeg(env, body), 200, cors);
       if (url.pathname === "/api/telegram-setup") return json(await setupWebhook(env, url.origin), 200, cors);
+      if (url.pathname === "/api/kapitan-setup") return json(await setupKapitan(env, url.origin), 200, cors);
+      if (url.pathname === "/api/subs") return json({ subs: await listSubs(env) }, 200, cors);
+      if (url.pathname === "/api/subs-remove") return json({ removed: await removeSubs(env, body.chat_ids) }, 200, cors);
       if (url.pathname === "/api/telegram-test") {
         const built = await buildQuery(String(body.text || ""), deps);
         return json({ query: built.query || null, error: built.error || null,

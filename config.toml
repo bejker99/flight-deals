@@ -382,6 +382,16 @@ priority_every_days = 2   # co ile dni (2 = co drugi dzień; zwolnione zapytania
 priority_daily_cabins = ["economy", "business"]   # Tokio eko + biznes: 4 zapytania na sprawdzenie (~60/mies.)
 sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi cenę (jeśli SerpApi skonfigurowane)
 
+[personal]
+# Bot Kapitana Okazji (worker/src/kapitan.js + flightdeals/personal.py): każdy wybiera lotniska, kierunki i budżet,
+# a po skanie dostaje okazje tylko z tych lotnisk. Sekrety: KAPITAN_BOT_TOKEN (bot z BotFathera) i SEARCH_PIN.
+enabled = true
+bot = ""                    # nazwa bota bez @ (np. KapitanOkazjaBot) - przycisk „Alerty z Twojego lotniska” na stronie
+hours = [8, 22]             # wysyłamy tylko w tych godzinach (nocne okazje przyjdą rano)
+max_messages_per_day = 3    # wiadomości na osobę dziennie
+max_per_message = 3         # okazji w jednej wiadomości
+repeat_days = 14            # ta sama trasa znowu dopiero po tylu dniach (albo gdy co najmniej 10% taniej)
+
 [search]
 # Wyszukiwarka (strona 🔎 Szukaj) - serwer na Cloudflare Workers (worker/, wdrażany przez .github/workflows/search.yml).
 api_url = "https://flight-search.bejker.workers.dev"

@@ -1561,3 +1561,63 @@ def test_channel_post_marked_gone(cfg, db):
     db.record_run(NOW, "scan", True, "zapytań: 10, ofert: 2794, okazji: 1, błędów: 0")
     line = kapitan.trust_line(cfg, db, NOW + timedelta(hours=1))
     assert "W ostatniej dobie przejrzałem 2 794 cen lotów" in line and "od 8 grudnia 1 okazja na kanale" in line
+
+
+def test_personal_alerts_by_airport_and_budget(cfg, db):
+    from dataclasses import replace
+    from flightdeals import kapitan, personal
+
+    class Resp:
+        def __init__(self, data, status=200):
+            self.data, self.status_code = data, status
+
+        def json(self):
+            return self.data
+
+    class Sess:
+        def __init__(self, subs, blocked=()):
+            self.subs, self.blocked, self.sent, self.removed = subs, set(blocked), [], []
+
+        def post(self, url, json=None, timeout=None):
+            if url.endswith("/api/subs"):
+                return Resp({"subs": self.subs} if json["pin"] == "pin" else {"error": "Zły PIN"}, 200 if json["pin"] == "pin" else 401)
+            if url.endswith("/api/subs-remove"):
+                self.removed += json["chat_ids"]
+                return Resp({"removed": len(json["chat_ids"])})
+            if json["chat_id"] in self.blocked:
+                return Resp({"ok": False, "error_code": 403, "description": "Forbidden: bot was blocked by the user"})
+            self.sent.append((json["chat_id"], json["text"]))
+            return Resp({"ok": True})
+
+    fresh = "2026-12-08T08:00:00Z"
+    now = NOW
+    obs = [replace(offer(95, dest="ROM", group="europe", origin="GDN"), found_at=fresh),    # okazja z Gdańska
+           replace(offer(400, dest="ROM", group="europe", origin="WAW"), found_at=fresh),
+           replace(offer(1650, dest="OSA", origin="WAW"), found_at=fresh),                  # 🔥 Azja z Warszawy
+           replace(offer(90, dest="NAP", group="europe", origin="KRK"), found_at="2026-11-20T08:00:00Z")]  # stara cena
+    db.add_observations(now, [(o, o.price) for o in obs])
+    subs = [{"chat_id": "1", "a": ["GDN"], "g": "e", "b": 300},      # Rzym z Gdańska
+            {"chat_id": "2", "a": ["WAW"], "g": "ea", "b": 1000},    # Azja poza budżetem, Rzym z WAW to nie okazja
+            {"chat_id": "3", "a": ["WAW"], "g": "a", "b": 0},        # Osaka
+            {"chat_id": "4", "a": ["KRK"], "g": "e", "b": 0},        # tylko stara cena → nic
+            {"chat_id": "5", "a": ["GDN"], "g": "e", "b": 0}]        # zablokował bota
+    s = Sess(subs, blocked={"5"})
+    env = {"KAPITAN_BOT_TOKEN": "t", "SEARCH_PIN": "pin"}
+    from flightdeals import links
+    links.set_affiliate("https://tp.media/r?marker=123&u={url}")
+    out = personal.run(cfg, db, env, now, s)
+    assert out == {"subs": 5, "sent": 2, "removed": 1} and s.removed == ["5"]
+    by = dict(s.sent)
+    assert set(by) == {"1", "3"}
+    assert "Rzym za 95 zł" in by["1"] and "z Gdańska" in by["1"] and "marker=123.osobisty" in by["1"] and "Reklama" in by["1"]
+    assert "Osaka za 1650 zł" in by["3"] and "/stop" in by["3"]
+    assert all("—" not in t and "–" not in t for t in by.values())
+    # następny skan: bez powtórek
+    s2 = Sess(subs[:3])
+    assert personal.run(cfg, db, env, now + timedelta(minutes=30), s2)["sent"] == 0
+    # w nocy nic nie wysyłamy, bez tokenu też nie
+    assert personal.run(cfg, db, env, now.replace(hour=2), Sess(subs))["subs"] == 0
+    assert personal.run(cfg, db, {}, now, Sess(subs))["subs"] == 0
+    # przycisk na stronie tylko z nazwą bota
+    assert kapitan.bot_banner(cfg) == ""
+    assert "t.me/KapitanOkazjaBot?start=www" in kapitan.bot_banner({**cfg, "personal": {"bot": "KapitanOkazjaBot"}})

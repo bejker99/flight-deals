@@ -68,6 +68,8 @@ jobs:
           SERPAPI_KEY: ${{ secrets.SERPAPI_KEY }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
+          KAPITAN_BOT_TOKEN: ${{ secrets.KAPITAN_BOT_TOKEN }}   # bot Kapitana: osobiste alerty (lotniska + budżet)
+          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}                 # do pobrania subskrypcji z serwera
           THREADS_CODE: ${{ inputs.code }}
         run: python -m flightdeals "${{ inputs.mode == 'reel-probka' && 'run' || inputs.mode || 'run' }}"
 

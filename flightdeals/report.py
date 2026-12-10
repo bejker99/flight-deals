@@ -123,7 +123,7 @@ def ours(db: Database, since: date, until: date) -> dict:
 
 
 SUB_PL = {"kanal": "kanał", "threads": "Threads", "strona": "bejkerlata.pl", "www": "kapitanokazja.pl", "alert": "Twoje alerty", "bot": "bot",
-          "szukaj": "wyszukiwarka", "-": "bez SubID"}
+          "szukaj": "wyszukiwarka", "osobisty": "bot Kapitana (osobiste alerty)", "-": "bez SubID"}
 
 
 def text(o: dict, s: list[dict] | None, since: date, until: date) -> str:

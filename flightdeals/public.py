@@ -113,8 +113,8 @@ def facts(cfg: dict, deal: Deal, now: datetime) -> list[str]:
     return lines
 
 
-def buy(o: Offer) -> str:
-    with links.subid("kanal"):
+def buy(o: Offer, sub: str = "kanal") -> str:
+    with links.subid(sub):
         avia = links.aviasales(o)
     return (f'👉 <a href="{html.escape(avia)}">Kup w Aviasales</a> · '
             f'<a href="{html.escape(links.google_flights(o))}">sprawdź w Google Flights</a>')

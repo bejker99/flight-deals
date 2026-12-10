@@ -103,6 +103,7 @@ jobs:
           SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          KAPITAN_BOT_TOKEN: ${{ secrets.KAPITAN_BOT_TOKEN }}
         run: |
           if [ -z "$TELEGRAM_CHAT_ID" ]; then  # tracker sam odczytał czat i trzyma go w bazie na gałęzi data
             if git fetch -q --depth 1 origin data 2>/dev/null; then
@@ -111,7 +112,7 @@ jobs:
               [ -n "$TELEGRAM_CHAT_ID" ] && echo "::add-mask::$TELEGRAM_CHAT_ID" && echo "Czat Telegrama wzięty z bazy trackera"
             fi
           fi
-          for name in TRAVELPAYOUTS_TOKEN SERPAPI_KEY SEARCH_PIN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+          for name in TRAVELPAYOUTS_TOKEN SERPAPI_KEY SEARCH_PIN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID KAPITAN_BOT_TOKEN; do
             if [ -n "${!name}" ]; then printf '%s' "${!name}" | npx wrangler secret put "$name" > /dev/null && echo "$name ustawiony"
             else echo "::warning::Brak sekretu $name w GitHubie"; fi
           done
@@ -145,6 +146,18 @@ jobs:
             curl -s -X POST "$URL/api/telegram-test" -H 'content-type: application/json' -d "$BODY" \
               | jq -r '"zapytanie: \(.query | if . then {from, to, to_airports, cabin, mode, month, stay_min, stay_max, airline} else null end | tostring)\n\(.reply)"'
           done
+
+      - name: Bot Kapitana Okazji - podłącz webhook (lotniska, kierunki, budżet)
+        if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != ''
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          SEARCH_PIN: ${{ secrets.SEARCH_PIN }}
+          KAPITAN_BOT_TOKEN: ${{ secrets.KAPITAN_BOT_TOKEN }}
+        run: |
+          if [ -z "$KAPITAN_BOT_TOKEN" ]; then echo "Pomijam: brak sekretu KAPITAN_BOT_TOKEN"; exit 0; fi
+          BODY=$(jq -nc --arg pin "$SEARCH_PIN" '{pin:$pin}')
+          curl -s -X POST "$URL/api/kapitan-setup" -H 'content-type: application/json' -d "$BODY" | jq -c .
+          echo "Subskrypcje:"; curl -s -X POST "$URL/api/subs" -H 'content-type: application/json' -d "$BODY" | jq -c '.subs | length'
 
       - name: Test Google na żywo (Tokio biznes)
         if: steps.check.outputs.ok == '1' && steps.deploy.outputs.url != '' && inputs.google_test

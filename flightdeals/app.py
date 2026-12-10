@@ -8,7 +8,7 @@ import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, kapitan, extras, links, posts, public, reels, report, rss, social, threads
+from . import dashboard, discover, kapitan, extras, links, personal, posts, public, reels, report, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -98,6 +98,11 @@ def _scan_groups(cfg, db, client, now, pool, origins, deals, errors, counter) ->
                     for pick in (lambda o: not no_checked_bag(cfg, o), lambda o: o.origin in cfg["origins"]["main"]):
                         extra = next((o for o in ranked if pick(o)), None)
                         if extra is not None and extra not in keep:
+                            keep.append(extra)
+                    # plus najtańsza z każdego lotniska - do osobistych alertów („z Gdańska do 500 zł”)
+                    for org in dict.fromkeys(o.origin for o in ranked):
+                        extra = next(o for o in ranked if o.origin == org)
+                        if extra not in keep:
                             keep.append(extra)
                     db.add_observations(now, [(o, effective_price(cfg, o)) for o in keep])
                     db.update_daily_min(today, dest, cabin, effective_price(cfg, ranked[0]))
@@ -656,6 +661,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                     posts.check(cfg, db, channel, now)
                 except Exception:  # noqa: BLE001
                     log.exception("Kanał: oznaczanie nieaktualnych")
+                try:  # osobiste alerty z bota Kapitana (lotniska + budżet każdej osoby)
+                    log.info("Bot Kapitana: %s", personal.run(cfg, db, env, now))
+                except Exception:  # noqa: BLE001
+                    log.exception("Bot Kapitana: błąd")
                 try:
                     discover.run_discover(cfg, db, client, channel, now)
                 except Exception:  # noqa: BLE001 - odkrycia to dodatek, nie mogą zatrzymać przebiegu

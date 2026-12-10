@@ -159,3 +159,19 @@ Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i kli
 - Podpięcie domeny: puste repo `bejker99/kapitanokazja` z GitHub Pages (gałąź `main`), sekret
   `KAPITAN_PAGES_TOKEN` (token z zapisem tylko do tego repo) i `public_url` w `[site]` w config.toml.
   Od tej chwili posty na kanale linkują do kapitanokazja.pl.
+
+## 🎯 Bot Kapitana: alerty z Twojego lotniska
+
+- **Co robi:** każdy w bocie wybiera lotniska (Warszawa, Kraków, Katowice, Gdańsk, Wrocław, Poznań), kierunki
+  (Europa / Azja / Daleko) i budżet (do 300 / 500 / 1000 / 2000 / 3000 zł albo bez limitu). Po każdym skanie
+  dostaje tylko okazje (🔥/👀, te same progi co kanał, cena do 72 h) z tych lotnisk i w tym budżecie.
+- **Gdzie co jest:** rozmowa z botem = serwer na Cloudflare (`worker/src/kapitan.js`, webhook `/kapitan`).
+  Przyciski są bezstanowe (wybór jest zapisany w samych przyciskach), zapis do KV tylko raz, po wyborze budżetu:
+  klucz `sub:<numer czatu>`, ustawienia w metadanych. Dopasowanie i wysyłka = tracker (`flightdeals/personal.py`),
+  po każdym skanie: pobiera subskrypcje (`/api/subs`, PIN) i wysyła przez bota.
+- **Bez spamu:** 8:00-22:00, najwyżej 3 wiadomości dziennie i 3 okazje w wiadomości, ta sama trasa znowu po 14 dniach
+  albo gdy co najmniej 10% taniej (`[personal]` w config.toml). Kto zablokował bota, tego subskrypcja znika.
+- **Dane osobowe:** tylko numer czatu i ustawienia. `/stop` usuwa wszystko. `/moje` pokazuje ustawienia.
+- **Uruchomienie:** bot z BotFathera → sekret `KAPITAN_BOT_TOKEN` w GitHubie → ręcznie workflow „Wyszukiwarka
+  (serwer)” (podłącza webhook, komendy i opis bota) → nazwa bota w `[personal] bot` (przycisk na stronie).
+- Linki do biletów mają SubID `osobisty` (w raporcie tygodniowym: „bot Kapitana (osobiste alerty)”).
