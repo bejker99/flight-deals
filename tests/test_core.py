@@ -1225,7 +1225,8 @@ def test_reels_pick_publish_and_extras(cfg, db):
 
 def test_weekly_report(cfg, db):
     from flightdeals import report
-    assert report._names({"fields": [{"name": "booked_at", "type": "date"}, {"name": "sub_id"}]}) == ["booked_at", "sub_id"]
+    assert report._names({"fields": [{"name": "booked_at", "type": "date", "available_filters": ["eq"]},
+                                     {"name": "sub_id"}]}) == ["booked_at", "sub_id"]
     assert report._names({"booked_at": "date", "profit": "float"}) == ["booked_at", "profit"]
     assert report._names(["booked_at", "paid_profit"]) == ["booked_at", "paid_profit"]
 
@@ -1239,17 +1240,20 @@ def test_weekly_report(cfg, db):
 
     class S:
         def get(self, url, **kw):
-            return R({"fields": [{"name": "booked_at"}, {"name": "paid_profit"}, {"name": "price"},
-                                 {"name": "campaign_name"}, {"name": "sub_id"}]})
+            return R({"fields": [{"name": "created_at_day", "type": "date", "available_filters": ["ge"]},
+                                 {"name": "paid_profit_eur"}, {"name": "processing_profit_eur"}, {"name": "price_eur"},
+                                 {"name": "campaign_name_en"}, {"name": "state"}, {"name": "sub_id"}, {"name": "type"}]})
 
         def post(self, url, **kw):
             bodies.append(kw["json"])
-            return R({"results": [{"booked_at": "2026-12-09", "paid_profit": 12.5, "price": 900,
-                                   "campaign_name": "Aviasales", "sub_id": "818828.kanal"}]})
+            return R({"results": [{"created_at_day": "2026-12-09", "paid_profit_eur": 0, "processing_profit_eur": 12.5,
+                                   "price_eur": 900, "campaign_name_en": "Aviasales", "sub_id": "818828.kanal",
+                                   "state": "processing"}]})
     mon = datetime(2026, 12, 14, 9, 30, tzinfo=TZ)
     s = report.sales(db, "tok", date(2026, 12, 7), date(2026, 12, 14), S())
-    assert s == [{"profit": 12.5, "price": 900.0, "name": "Aviasales", "sub": "818828.kanal", "state": ""}]
-    assert bodies[0]["filters"][0] == {"field": "booked_at", "op": "ge", "value": "2026-12-07"}
+    assert s == [{"profit": 12.5, "price": 900.0, "name": "Aviasales", "sub": "818828.kanal", "state": "processing"}]
+    assert bodies[0]["filters"][0] == {"field": "created_at_day", "op": "ge", "value": "2026-12-07"}
+    assert {"field": "type", "op": "eq", "value": "action"} in bodies[0]["filters"]
     sent = []
 
     class TG:
@@ -1263,7 +1267,7 @@ def test_weekly_report(cfg, db):
     assert report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon, TG(), S())
     assert not report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon.replace(hour=12), TG(), S())  # raz
     t = sent[0]
-    assert "Tydzień 07.12-13.12" in t and "Instagram: 3 kart" in t and "Aviasales · kanał: 12.50" in t
+    assert "Tydzień 07.12-13.12" in t and "Instagram: 3 kart" in t and "Aviasales · kanał: 12.50 €" in t and "czeka na potwierdzenie: 1" in t
     assert "—" not in t
     assert report.text(report.ours(db, date(2026, 12, 7), date(2026, 12, 14)), None, date(2026, 12, 7),
                        date(2026, 12, 14)).count("brak danych") == 1

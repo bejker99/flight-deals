@@ -19,11 +19,14 @@ from .db import Database
 log = logging.getLogger(__name__)
 
 STATS = "https://api.travelpayouts.com/statistics/v1"
-DATE_FIELDS = ("booked_at", "action_date", "created_at", "date", "updated_at")
-PROFIT_FIELDS = ("paid_profit", "profit", "profit_usd", "paid_profit_usd", "profit_eur", "profit_rub")
-PRICE_FIELDS = ("price", "price_usd", "price_eur", "price_rub")
-NAME_FIELDS = ("campaign_name", "campaign_id", "program_name", "program_id")
-STATE_FIELDS = ("action_state", "state", "status")
+# pola sprawdzone w get_fields_list (10.12.2026): created_at_day, paid_profit_eur, processing_profit_eur,
+# price_eur, campaign_name_en, state (paid/processing/cancelled), sub_id, type (action = rezerwacja), is_bot
+DATE_FIELDS = ("created_at_day", "date", "booked_at", "created_at")
+PROFIT_FIELDS = ("paid_profit_eur", "paid_profit_usd", "paid_profit", "profit")
+PENDING_FIELDS = ("processing_profit_eur", "processing_profit_usd")
+PRICE_FIELDS = ("price_eur", "price_usd", "price")
+NAME_FIELDS = ("campaign_name_en", "campaign_name", "campaign_id")
+STATE_FIELDS = ("state", "action_state")
 
 
 META = {"name", "type", "description", "title", "format"}
@@ -37,6 +40,7 @@ def _names(raw) -> list[str]:
         if isinstance(x, dict):
             if isinstance(x.get("name"), str):
                 out.append(x["name"])
+                return  # opis jednego pola (typ, filtry) - dalej nie schodzimy
             for k, v in x.items():
                 if k in META:
                     continue
@@ -68,14 +72,18 @@ def sales(db: Database, token: str, since: date, until: date, session=None) -> l
     try:
         have = fields(db, token, session)
         pick = lambda opts: next((f for f in opts if f in have), None)  # noqa: E731
-        when, profit, price, name, state = (pick(DATE_FIELDS), pick(PROFIT_FIELDS), pick(PRICE_FIELDS),
-                                            pick(NAME_FIELDS), pick(STATE_FIELDS))
+        when, profit, pend, price, name, state = (pick(DATE_FIELDS), pick(PROFIT_FIELDS), pick(PENDING_FIELDS),
+                                                  pick(PRICE_FIELDS), pick(NAME_FIELDS), pick(STATE_FIELDS))
         if not when:
             raise ValueError(f"brak pola daty wśród: {have[:40]}")
-        want = [f for f in (when, profit, price, name, state, "sub_id" if "sub_id" in have else None) if f]
-        body = {"fields": want,
-                "filters": [{"field": when, "op": "ge", "value": since.isoformat()},
-                            {"field": when, "op": "lt", "value": until.isoformat()}],
+        want = [f for f in (when, profit, pend, price, name, state, "sub_id" if "sub_id" in have else None) if f]
+        filters = [{"field": when, "op": "ge", "value": since.isoformat()},
+                   {"field": when, "op": "lt", "value": until.isoformat()}]
+        if "type" in have:
+            filters.append({"field": "type", "op": "eq", "value": "action"})  # tylko rezerwacje, bez kliknięć
+        if "is_bot" in have:
+            filters.append({"field": "is_bot", "op": "eq", "value": False})
+        body = {"fields": want, "filters": filters,
                 "sort": [{"field": when, "order": "desc"}], "offset": 0, "limit": 1000}
         r = (session or requests).post(f"{STATS}/execute_query", headers={"X-Access-Token": token}, json=body, timeout=30)
         if r.status_code != 200:
@@ -87,7 +95,8 @@ def sales(db: Database, token: str, since: date, until: date, session=None) -> l
         if not isinstance(rows, list):
             raise ValueError(f"nieznana odpowiedź: {str(data)[:300]}")
         db.set("tp_stats_err", "")
-        return [{"profit": float(x.get(profit) or 0) if profit else 0.0, "price": float(x.get(price) or 0) if price else 0.0,
+        return [{"profit": (float(x.get(profit) or 0) if profit else 0.0) + (float(x.get(pend) or 0) if pend else 0.0),
+                 "price": float(x.get(price) or 0) if price else 0.0,
                  "name": str(x.get(name) or "?"), "sub": str(x.get("sub_id") or "-"), "state": str(x.get(state) or "")}
                 for x in rows if isinstance(x, dict)]
     except Exception as exc:  # noqa: BLE001 - raport idzie i bez sprzedaży
@@ -126,13 +135,16 @@ def text(o: dict, s: list[dict] | None, since: date, until: date) -> str:
     elif not s:
         lines += ["", "💰 Sprzedaż: 0 rezerwacji w tym tygodniu."]
     else:
-        total = sum(x["profit"] for x in s)
-        lines += ["", f"💰 Rezerwacje: {len(s)} · prowizja razem: {total:.2f}"]
+        total = sum(x["profit"] for x in s if x["state"] != "cancelled")
+        wait = sum(1 for x in s if x["state"] == "processing")
+        lines += ["", f"💰 Rezerwacje: {len(s)}" + (f" (czeka na potwierdzenie: {wait})" if wait else "")
+                  + f" · prowizja: {total:.2f} €"]
         by = Counter()
         for x in s:
-            by[(x["name"], SUB_PL.get(x["sub"].split(".")[-1], x["sub"]))] += x["profit"]
+            if x["state"] != "cancelled":
+                by[(x["name"], SUB_PL.get(x["sub"].split(".")[-1], x["sub"]))] += x["profit"]
         for (name, sub), p in by.most_common(8):
-            lines.append(f"• {name} · {sub}: {p:.2f}")
+            lines.append(f"• {name} · {sub}: {p:.2f} €")
     lines += ["", "Szczegóły i kliknięcia: panel Travelpayouts → Statystyki."]
     return "\n".join(lines)
 
@@ -158,8 +170,14 @@ def weekly(cfg: dict, db: Database, env: dict, now: datetime, tg, session=None) 
 
 
 def probe(db: Database, env: dict) -> None:
-    """Raz: pobierz listę pól API statystyk (do sprawdzenia formatu), bez wysyłania czegokolwiek."""
-    if db.get("tp_stats_probe") or not env.get("TRAVELPAYOUTS_TOKEN"):
+    """Raz: lista pól API statystyk i próbne zapytanie o sprzedaż z 30 dni (wynik w kv), bez wysyłania czegokolwiek."""
+    if not env.get("TRAVELPAYOUTS_TOKEN"):
+        return
+    if not db.get("tp_stats_query_test"):
+        today = date.today()
+        s = sales(db, env["TRAVELPAYOUTS_TOKEN"], today - timedelta(days=30), today + timedelta(days=1))
+        db.set("tp_stats_query_test", "błąd (tp_stats_err)" if s is None else f"ok, rezerwacji: {len(s)}")
+    if db.get("tp_stats_probe"):
         return
     try:
         have = fields(db, env["TRAVELPAYOUTS_TOKEN"])
