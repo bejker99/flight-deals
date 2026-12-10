@@ -463,6 +463,27 @@ def daily_summary(cfg: dict, db: Database, now: datetime, abroad: tuple | None =
     return "\n".join(lines)
 
 
+def channel_description(cfg: dict, db: Database, channel: Telegram, tg: Telegram | None = None) -> bool:
+    """Opis kanału z [channel] description - ustawiany raz (i po każdej zmianie tekstu). Bot musi być adminem
+    z prawem zmiany informacji o kanale; jeśli nie jest, jedna wiadomość na prywatny Telegram."""
+    desc = (cfg.get("channel", {}).get("description") or "").strip()
+    if not desc or db.get("channel_desc") == desc or db.get("channel_desc_failed") == desc:
+        return False
+    try:
+        channel._api("setChatDescription", chat_id=channel.chat_id, description=desc[:255])
+    except Exception as exc:  # noqa: BLE001
+        if "not modified" not in str(exc):
+            log.warning("Opis kanału: %s", exc)
+            db.set("channel_desc_failed", desc)
+            if tg is not None:
+                tg.send(f"Nie udało się ustawić opisu kanału ({exc}). Daj botowi w kanale uprawnienie „Zmiana "
+                        f"informacji o kanale” albo wklej opis ręcznie:\n\n{html.escape(desc)}", silent=True)
+            return False
+    db.set("channel_desc", desc)
+    log.info("Opis kanału ustawiony")
+    return True
+
+
 def channel_summary(cfg: dict, db: Database, now: datetime) -> str:
     """Codzienny wpis na kanał: najtańsze aktualne ceny w każdej grupie (od najbliższych okazji), z linkami."""
     today = now.date()
@@ -554,6 +575,11 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
             log.warning("Dodatki (eSIM/atrakcje): %s", exc)
     chan = cfg.get("channel", {}).get("chat")
     channel = Telegram(env.get("TELEGRAM_BOT_TOKEN", ""), chan, db) if chan else None
+    if channel is not None and channel.enabled:
+        try:  # opis kanału - dodatek, nie może zatrzymać przebiegu
+            channel_description(cfg, db, channel, tg)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Opis kanału: %s", exc)
     sms = SmsApi(env.get("SMSAPI_TOKEN"), env.get("SMS_TO"))
     verifier = Verifier(env.get("SERPAPI_KEY"), cfg, db)
     cfg["_verifier_enabled"] = verifier.enabled

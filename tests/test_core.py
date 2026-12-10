@@ -1318,3 +1318,35 @@ def test_threads_intro_once(cfg, db, monkeypatch):
     for _ in range(4):
         threads.intro(cfg, db, env, noon, TG(), bad)
     assert db.get("threads_intro_tries") == "3"  # po 3 próbach przestaje
+
+
+def test_sitemap_and_channel_description(cfg, db, tmp_path):
+    from flightdeals import kapitan
+    cfg["channel"] = {"username": "kapitanokazja", "description": "Tanie loty z Polski. kapitanokazja.pl"}
+    cfg["site"] = {"public_url": "https://kapitanokazja.pl/"}
+    kapitan.write_all(cfg, db, tmp_path, NOW)
+    sm = (tmp_path / "sitemap.xml").read_text()
+    assert "<loc>https://kapitanokazja.pl/</loc>" in sm and "europa.html" in sm
+    assert "Sitemap: https://kapitanokazja.pl/sitemap.xml" in (tmp_path / "robots.txt").read_text()
+
+    calls, msgs = [], []
+
+    class Chan:
+        chat_id = "-100"
+        fail = False
+
+        def _api(self, method, **kw):
+            calls.append((method, kw))
+            if self.fail:
+                raise RuntimeError("Telegram setChatDescription: Bad Request: not enough rights")
+
+    class TG:
+        def send(self, text, silent=False):
+            msgs.append(text)
+    assert app.channel_description(cfg, db, Chan(), TG()) and calls[0][0] == "setChatDescription"
+    assert not app.channel_description(cfg, db, Chan(), TG()) and len(calls) == 1  # ten sam tekst - nic
+    cfg["channel"]["description"] = "Nowy opis"
+    bad = Chan()
+    bad.fail = True
+    assert not app.channel_description(cfg, db, bad, TG()) and "uprawnienie" in msgs[0]
+    assert not app.channel_description(cfg, db, bad, TG()) and len(msgs) == 1  # nie powtarza ostrzeżenia

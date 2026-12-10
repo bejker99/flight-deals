@@ -134,6 +134,7 @@ jobs:
         run: |
           if [ -z "$TOKEN" ] || [ ! -f data/kapitan/index.html ]; then echo "Pomijam: brak tokenu albo strony"; exit 0; fi
           rm -rf pub && mkdir pub && cp data/kapitan/*.html pub/
+          cp data/kapitan/sitemap.xml data/kapitan/robots.txt pub/ 2>/dev/null || true   # dla Google
           cp web/logo.svg web/kapitan-180.png web/kapitan-512.png pub/
           echo "$DOMAIN" > pub/CNAME && touch pub/.nojekyll
           cd pub && git init -q -b main && git add -A

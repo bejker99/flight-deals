@@ -318,6 +318,15 @@ chat = "-1005855182201"              # stały numer kanału (nie zmienia się pr
 cabins = ["economy", "business"]
 summary_hour = 18                    # codzienne zestawienie najtańszych cen (bez dźwięku) po tej godzinie; usuń = bez
 summary_top = 6                      # ile kierunków z każdej grupy w zestawieniu
+# Opis kanału (max 255 znaków). Bot ustawia go sam po każdej zmianie tekstu (potrzebne prawo admina
+# "Zmiana informacji o kanale").
+description = """
+🧑‍✈️ Kapitan Okazja: tanie loty z Polski.
+Co pół godziny sprawdzam ceny do Azji, Europy i w egzotykę. Okazje wrzucam tu od razu, z linkami do biletów.
+
+🌍 Wszystkie ceny: kapitanokazja.pl
+📸 Instagram i Threads: @kapitanokazja
+"""
 
 [channel.levels]
 # które okazje idą na kanał: steal = 🔥 (potwierdzony jak do SMS-a), good = 👀 (tylko świeża cena, do 72 h)

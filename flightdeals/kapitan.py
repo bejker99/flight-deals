@@ -402,4 +402,12 @@ def write_all(cfg: dict, db: Database, out_dir: Path, now: datetime) -> list[str
                 v = {**cfg, "groups": {g: cfg["groups"][g]}, "_all_groups": cfg["groups"], "_page": f}
                 (out_dir / f).write_text(render(v, db, now), encoding="utf-8")
                 done.append(f)
+    base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
+    if base:  # dla Google: mapa strony + robots.txt (tylko pod prawdziwym adresem)
+        urls = "".join(f"<url><loc>{html.escape(base)}/{'' if f == 'index.html' else f}</loc>"
+                       f"<lastmod>{now:%Y-%m-%d}</lastmod><changefreq>hourly</changefreq></url>" for f in done)
+        (out_dir / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>'
+                                             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                                             f"{urls}</urlset>\n", encoding="utf-8")
+        (out_dir / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n", encoding="utf-8")
     return done
