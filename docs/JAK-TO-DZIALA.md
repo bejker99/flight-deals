@@ -117,6 +117,10 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
 - Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
 
+- **Tło wideo:** z sekretem `PEXELS_API_KEY` reels ma pod spodem pionowe nagranie z miasta z Pexels
+  (darmowa licencja, także komercyjna, bez wymogu podpisu; `flightdeals/stock.py`). Najpierw ujęcia z lotu ptaka,
+  bez powtórek tego samego nagrania. Bez klucza albo gdy nic nie pasuje, zostaje kolorowe tło.
+
 ## 📊 Raport tygodniowy
 
 - W poniedziałek od 9:00 na Twój prywatny Telegram: okazje, posty, reelsy i sprzedaż z API statystyk

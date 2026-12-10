@@ -93,14 +93,24 @@ def pending(db: Database) -> int:
     return db.conn.execute("SELECT COUNT(*) FROM reels WHERE status = 'new'").fetchone()[0]
 
 
-def render_pending(cfg: dict, db: Database, out: Path) -> int:
-    from . import reel
+def render_pending(cfg: dict, db: Database, out: Path, pexels_key: str = "") -> int:
+    from . import reel, stock
     _table(db)
     out.mkdir(parents=True, exist_ok=True)
     done = 0
+    use_bg = cfg.get("reels", {}).get("video_bg", True) and pexels_key
     for rid, payload in db.conn.execute("SELECT id, payload FROM reels WHERE status = 'new'").fetchall():
         try:
-            reel.render(cfg, json.loads(payload), out / f"{rid}.mp4")
+            p = json.loads(payload)
+            (out / rid).mkdir(parents=True, exist_ok=True)
+            bg = stock.fetch(db, p, out / rid / "bg.mp4", pexels_key) if use_bg else None
+            try:
+                reel.render(cfg, p, out / f"{rid}.mp4", background=bg)
+            except Exception as exc:  # noqa: BLE001 - z tłem nie wyszło: jeszcze raz na zwykłym tle
+                if bg is None:
+                    raise
+                log.warning("Reels %s z tłem wideo: %s - rysuję bez tła", rid, exc)
+                reel.render(cfg, p, out / f"{rid}.mp4")
         except Exception as exc:  # noqa: BLE001
             log.warning("Reels %s: %s", rid, exc)
             db.conn.execute("UPDATE reels SET status = 'failed', info = ? WHERE id = ?", (str(exc)[:300], rid))

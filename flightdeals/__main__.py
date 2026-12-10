@@ -108,7 +108,7 @@ def main(argv: list[str]) -> int:
             from . import social
             from . import reels
             n = social.render_pending(cfg, db, data_dir / "ig")
-            r = reels.render_pending(cfg, db, data_dir / "ig")
+            r = reels.render_pending(cfg, db, data_dir / "ig", env.get("PEXELS_API_KEY", ""))
             social.write_index(cfg, db, data_dir / "ig", now)
             print(f"Narysowano kart: {n}, reelsów: {r}")
             return 0

@@ -31,7 +31,8 @@ def duration(voice_seconds: float = 0) -> float:
     return max(MIN_LEN, voice_seconds + 1.6)
 
 
-def reel_html(cfg: dict, p: dict, total: float = MIN_LEN) -> str:
+def reel_html(cfg: dict, p: dict, total: float = MIN_LEN, video: bool = False) -> str:
+    """video=True: przezroczyste tło (pod spodem wideo z miasta) z barwnym, przyciemnionym filtrem."""
     bg, accent, badge = THEMES[p["kind"]]
     e = html.escape
     city = p["city"]
@@ -53,12 +54,22 @@ def reel_html(cfg: dict, p: dict, total: float = MIN_LEN) -> str:
     sub = e(p["from"]) + (f' <span class="dot">•</span> {e(p["stops"])}' if p.get("stops") else "")
     icon, word = badge.split(" ", 1)
     route = "M -80 1800 C 320 1730, 700 1640, 1180 1420"
+    video_css = ""
+    if video:  # wideo prześwituje przez kolor marki; pod tekstem ciemniej; na końcu pełny kolor pod planszę
+        video_css = f"""
+.bg{{opacity:.5;animation:drift {total}s linear both,cover .6s ease-in {end}s both}}
+@keyframes cover{{to{{opacity:.97}}}}
+.shade{{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,30,.45) 0%,rgba(10,8,30,.2) 30%,
+ rgba(10,8,30,.35) 60%,rgba(10,8,30,.6) 100%);animation:fade-out .6s ease-in {end}s both}}
+@keyframes fade-out{{to{{opacity:0}}}}
+.city,.price,.from,.rt{{text-shadow:0 4px 30px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35)}}
+.pill{{background:rgba(20,16,50,.42);backdrop-filter:blur(6px)}}"""
     return f"""<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{width:{W}px;height:{H}px}}
-body{{font-family:"Inter",sans-serif;color:#fff;overflow:hidden;background:#1d1b3a}}
+body{{font-family:"Inter",sans-serif;color:#fff;overflow:hidden;background:{"transparent" if video else "#1d1b3a"}}}
 i{{font-style:normal;font-family:"Noto Color Emoji"}}
-.bg{{position:absolute;inset:-12%;background:{bg};animation:drift {total}s linear both}}
+.bg{{position:absolute;inset:-12%;background:{bg};animation:drift {total}s linear both}}{video_css}
 @keyframes drift{{from{{transform:scale(1) rotate(0)}}to{{transform:scale(1.12) rotate(-3deg)}}}}
 .route{{position:absolute;inset:0}}
 .route path{{fill:none;stroke:rgba(255,255,255,.22);stroke-width:8;stroke-dasharray:2 28;stroke-linecap:round}}
@@ -117,7 +128,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
 .endcard .box b{{display:block;font-size:66px;font-weight:900;color:{accent};margin-top:6px}}
 .endcard p{{font-size:52px;font-weight:800;margin-top:56px;animation:fade .5s ease-out {end + 1.1:.2f}s both}}
 </style></head><body>
-<div class="bg"></div>
+<div class="bg"></div>{'<div class="shade"></div>' if video else ''}
 <svg class="route" viewBox="0 0 {W} {H}"><path d="{route}"/></svg>
 <div class="plane"><i>✈️</i></div>
 <div class="main">
@@ -211,8 +222,10 @@ def write_wav(samples: array.array, path: Path) -> None:
 
 # --- składanie --------------------------------------------------------------------------------
 
-def render(cfg: dict, p: dict, out: Path, voice: Path | None = None, voice_seconds: float = 0, page=None) -> Path:
-    """Gotowe MP4 (H.264 + AAC) w `out`. `page` = otwarta strona Playwright (albo startujemy własną)."""
+def render(cfg: dict, p: dict, out: Path, voice: Path | None = None, voice_seconds: float = 0, page=None,
+           background: Path | None = None) -> Path:
+    """Gotowe MP4 (H.264 + AAC) w `out`. `page` = otwarta strona Playwright (albo startujemy własną).
+    background = wideo z miasta pod spodem (klatki wtedy z przezroczystym tłem, składa je ffmpeg)."""
     total = duration(voice_seconds)
     work = out.with_suffix("")
     frames = work / "frames"
@@ -224,24 +237,38 @@ def render(cfg: dict, p: dict, out: Path, voice: Path | None = None, voice_secon
         browser = own.chromium.launch()
         page = browser.new_page(viewport={"width": W, "height": H})
     try:
-        page.set_content(reel_html(cfg, p, total), wait_until="load")
+        page.set_content(reel_html(cfg, p, total, video=background is not None), wait_until="load")
         page.wait_for_timeout(400)
         page.evaluate("document.getAnimations().forEach(a => a.pause())")
         for k in range(int(total * FPS)):
             page.evaluate(f"document.getAnimations().forEach(a => a.currentTime = {k * 1000 / FPS})")
-            page.screenshot(path=str(frames / f"{k:04d}.jpg"), type="jpeg", quality=92)
+            if background is not None:
+                page.screenshot(path=str(frames / f"{k:04d}.png"), type="png", omit_background=True)
+            else:
+                page.screenshot(path=str(frames / f"{k:04d}.jpg"), type="jpeg", quality=92)
     finally:
         if own:
             own.stop()
     music = soundtrack(total, music=.22 if voice else .5)
     write_wav(music, work / "music.wav")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS), "-i", str(frames / "%04d.jpg"),
-           "-i", str(work / "music.wav")]
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(FPS),
+           "-i", str(frames / ("%04d.png" if background is not None else "%04d.jpg")), "-i", str(work / "music.wav")]
+    video = "0:v"
+    graph = []
+    if background is not None:  # wideo z miasta: kadr 9:16, 30 kl./s, zapętlone do długości reelsa, pod klatkami
+        cmd += ["-stream_loop", "-1", "-i", str(background)]
+        graph.append(f"[2:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS},"
+                     f"trim=duration={total},setpts=PTS-STARTPTS[bg];[bg][0:v]overlay=0:0:format=auto,format=yuv420p[vo]")
+        video = "[vo]"
     if voice:
-        cmd += ["-i", str(voice), "-filter_complex", "[2:a]adelay=400|400,volume=1.6[v];[1:a][v]amix=inputs=2:normalize=0," + LOUD + "[a]",
-                "-map", "0:v", "-map", "[a]"]
+        vi = 3 if background is not None else 2
+        cmd += ["-i", str(voice)]
+        graph.append(f"[{vi}:a]adelay=400|400,volume=1.6[v];[1:a][v]amix=inputs=2:normalize=0," + LOUD + "[a]")
+        audio = "[a]"
     else:
-        cmd += ["-af", LOUD]
+        graph.append("[1:a]" + LOUD + "[a]")
+        audio = "[a]"
+    cmd += ["-filter_complex", ";".join(graph), "-map", video, "-map", audio, "-t", f"{total}"]
     cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-profile:v", "high",
             "-c:a", "aac", "-b:a", "128k", "-ar", str(RATE), "-ac", "2", "-shortest", "-movflags", "+faststart", str(out)]
     subprocess.run(cmd, check=True)

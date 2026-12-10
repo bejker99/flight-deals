@@ -75,7 +75,9 @@ jobs:
       - name: Karty na Instagram
         if: always() && steps.load.outcome == 'success'
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
+        env:
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}   # tło reelsów (wideo z miasta); bez klucza zwykłe tło
         run: |
           if python -m flightdeals social-pending; then
             pkgs="fonts-inter fonts-noto-color-emoji"

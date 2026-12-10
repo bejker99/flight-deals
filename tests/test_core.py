@@ -1350,3 +1350,59 @@ def test_sitemap_and_channel_description(cfg, db, tmp_path):
     bad.fail = True
     assert not app.channel_description(cfg, db, bad, TG()) and "uprawnienie" in msgs[0]
     assert not app.channel_description(cfg, db, bad, TG()) and len(msgs) == 1  # nie powtarza ostrzeżenia
+
+
+def test_stock_video_background(db, tmp_path):
+    from flightdeals import stock
+    vids = [{"id": 1, "duration": 3, "video_files": [{"file_type": "video/mp4", "width": 1080, "height": 1920, "link": "a"}]},
+            {"id": 2, "duration": 12, "video_files": [
+                {"file_type": "video/mp4", "width": 1920, "height": 1080, "link": "poziome"},
+                {"file_type": "video/mp4", "width": 720, "height": 1280, "link": "b720"},
+                {"file_type": "video/mp4", "width": 1080, "height": 1920, "link": "b1080"}]},
+            {"id": 3, "duration": 20, "video_files": [{"file_type": "video/mp4", "width": 1080, "height": 1920, "link": "c"}]}]
+    assert stock.choose(vids, set()) == (2, "b1080")  # za krótkie pomija, bierze pion najbliżej 1920
+    assert stock.choose(vids, {2}) == (3, "c")  # bez powtórek
+    assert stock.queries({"dest": "MLA", "city": "Malta"}) == ["Malta aerial", "Malta"]
+    assert stock.queries({"dest": "XXX", "city": "Poprad"}) == ["Poprad aerial", "Poprad"]
+
+    class R:
+        def __init__(self, status=200, data=None, body=b""):
+            self.status_code, self.data, self.body = status, data, body
+
+        def json(self):
+            return self.data
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, n):
+            yield self.body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class S:
+        def __init__(self):
+            self.calls = []
+
+        def get(self, url, **kw):
+            self.calls.append((url, kw))
+            if url == stock.API:
+                return R(data={"videos": vids})
+            return R(body=b"MP4DATA")
+    s = S()
+    p = {"dest": "MLA", "city": "Malta"}
+    assert stock.fetch(db, p, tmp_path / "bg.mp4", "", s) is None and not s.calls  # bez klucza nic
+    out = stock.fetch(db, p, tmp_path / "bg.mp4", "KEY", s)
+    assert out.read_bytes() == b"MP4DATA" and s.calls[0][1]["headers"] == {"Authorization": "KEY"}
+    assert s.calls[1][0] == "b1080"
+    stock.fetch(db, p, tmp_path / "bg2.mp4", "KEY", s)
+    assert s.calls[-1][0] == "c"  # następnym razem inne nagranie
+
+    class Bad(S):
+        def get(self, url, **kw):
+            return R(status=401)
+    assert stock.fetch(db, p, tmp_path / "bg3.mp4", "KEY", Bad()) is None  # błąd = zwykłe tło
