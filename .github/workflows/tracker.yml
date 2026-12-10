@@ -88,7 +88,11 @@ jobs:
           if [ "$MODE" = "reel-probka" ] || python -m flightdeals social-pending; then
             pkgs="fonts-inter fonts-noto-color-emoji"
             if [ "$MODE" = "reel-probka" ] || python -m flightdeals reels-pending; then pkgs="$pkgs ffmpeg"; fi
-            sudo apt-get update -qq && sudo apt-get install -y -qq $pkgs > /dev/null
+            # serwery pakietów Ubuntu czasem chwilowo nie odpowiadają („Unable to locate package”) - 3 próby
+            for i in 1 2 3; do
+              sudo apt-get update -qq && sudo apt-get install -y -qq $pkgs > /dev/null && break
+              [ "$i" = 3 ] && exit 1; echo "apt: próba $i nieudana, ponawiam"; sleep 15
+            done
             pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
             python -m flightdeals social-render
             if [ "$MODE" = "reel-probka" ]; then python -m flightdeals reel-sample; fi
