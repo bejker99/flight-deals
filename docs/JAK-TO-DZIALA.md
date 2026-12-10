@@ -119,7 +119,7 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
 
 - **Tło wideo:** z sekretem `PIXABAY_API_KEY` (albo `PEXELS_API_KEY`) reels ma pod spodem nagranie z miasta
   z Pixabay/Pexels (darmowa licencja, także komercyjna, bez wymogu podpisu; `flightdeals/stock.py`). Poziome
-  nagrania są przycinane do pionu. Najpierw ujęcia z lotu ptaka,
+  nagrania są przycinane do pionu. Najpierw samo miejsce, potem ujęcia z lotu ptaka,
   bez powtórek tego samego nagrania. Bez klucza albo gdy nic nie pasuje, zostaje kolorowe tło.
 
 ## 📊 Raport tygodniowy

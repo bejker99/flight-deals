@@ -57,7 +57,7 @@ def reel_html(cfg: dict, p: dict, total: float = MIN_LEN, video: bool = False) -
     video_css = ""
     if video:  # wideo prześwituje przez kolor marki; pod tekstem ciemniej; na końcu pełny kolor pod planszę
         video_css = f"""
-.bg{{opacity:.5;animation:drift {total}s linear both,cover .6s ease-in {end}s both}}
+.bg{{opacity:.4;animation:drift {total}s linear both,cover .6s ease-in {end}s both}}
 @keyframes cover{{to{{opacity:.97}}}}
 .shade{{position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,30,.45) 0%,rgba(10,8,30,.2) 30%,
  rgba(10,8,30,.35) 60%,rgba(10,8,30,.6) 100%);animation:fade-out .6s ease-in {end}s both}}

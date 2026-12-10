@@ -1362,8 +1362,8 @@ def test_stock_video_background(db, tmp_path):
             {"id": 3, "duration": 20, "video_files": [{"file_type": "video/mp4", "width": 1080, "height": 1920, "link": "c"}]}]
     assert stock.choose(vids, set()) == (2, "b1080")  # za krótkie pomija, bierze pion najbliżej 1920
     assert stock.choose(vids, {2}) == (3, "c")  # bez powtórek
-    assert stock.queries({"dest": "MLA", "city": "Malta"}) == ["Malta aerial", "Malta"]
-    assert stock.queries({"dest": "XXX", "city": "Poprad"}) == ["Poprad aerial", "Poprad"]
+    assert stock.queries({"dest": "MLA", "city": "Malta"}) == ["Malta", "Malta aerial"]
+    assert stock.queries({"dest": "XXX", "city": "Poprad"}) == ["Poprad", "Poprad aerial"]
 
     class R:
         def __init__(self, status=200, data=None, body=b""):

@@ -3,7 +3,7 @@
 Licencje obu serwisów pozwalają używać nagrań za darmo, także komercyjnie i bez podpisu. Klucz API (darmowy):
 sekret PIXABAY_API_KEY albo PEXELS_API_KEY (Pexels wstrzymał wydawanie nowych kluczy w 12.2026). Bez klucza
 albo gdy nic nie pasuje, reels ma zwykłe kolorowe tło jak dotąd. Szukamy po angielskiej nazwie miasta, najpierw
-ujęć z lotu ptaka (mniej ludzi w kadrze), i nie powtarzamy nagrania dla miasta (kv pexels_used:<kod>).
+samego miejsca, potem ujęć z lotu ptaka, i nie powtarzamy nagrania dla miasta (kv pexels_used:<kod>).
 Poziome nagrania ffmpeg przycina do pionu (środek kadru). Wyniki wyszukiwania Pixabay trzymamy 24 h
 (wymóg ich API) w kv pixabay:<zapytanie>.
 """
@@ -40,7 +40,7 @@ def queries(p: dict) -> list[str]:
     q = EN.get(p.get("dest") or "")
     if not q:  # odkrycia spoza listy: nazwa miasta (często taka sama po angielsku)
         q = p.get("city") or ""
-    return [f"{q} aerial", q] if q else []
+    return [q, f"{q} aerial"] if q else []  # najpierw samo miejsce (plaże, ulice); dron nad morzem to często sama woda
 
 
 def choose(videos: list[dict], used: set) -> tuple[int, str] | None:
