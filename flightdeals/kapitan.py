@@ -16,7 +16,7 @@ from .dashboard import CSS, JS, MONTHS_PL, THEME_EARLY, _external_new_tab, _mont
 from .db import Database
 from .deals import (classify, find_deal, from_elsewhere, is_self_transfer, no_checked_bag, thresholds, typical_price,
                     baggage_text)
-from .models import Offer, age_hours, age_text
+from .models import Offer, age_hours
 from .notify import (GOOGLE_GAP, STALE_HOURS, carrier_text, combo_text, google_gap, name, name_from, price_diff,
                      price_lines, route_lines, via_home)
 from .public import COUNTRY, _stops, flag
@@ -94,9 +94,10 @@ HOWTO = """<details class="card" style="margin-top:24px"><summary><b>Skąd te ce
 <ul class="muted" style="padding-left:18px;margin:8px 0 0">
 <li>Co pół godziny sprawdzam ceny lotów z Polski i porównuję je z typową ceną na każdej trasie.
 <b>🔥 Okazja</b> = wyraźnie taniej niż zwykle, <b>👀 Warto</b> = dobra cena.</li>
-<li>Cena to bilet w obie strony dla 1 osoby. Pochodzi z wyszukiwań w Aviasales z ostatnich dni:
-🕒 pokazuje, jak jest stara, a ✅ znaczy, że potwierdziłem ją w Google Flights. Ceny lotów szybko się zmieniają,
-więc przed zakupem sprawdź w linku.</li>
+<li>Cena to bilet w obie strony dla 1 osoby. Sprawdzam je co pół godziny, ale Aviasales podaje ceny
+z wyszukiwań innych osób: 🕒 mówi, kiedy ktoś ostatnio widział daną cenę. ✅ znaczy, że potwierdziłem ją na żywo
+w Google Flights. Ceny lotów szybko się zmieniają, więc przed zakupem sprawdź w linku - tam zobaczysz cenę
+z tej chwili.</li>
 <li><b>🎒 / 🧳</b> mówi, czy w cenie jest walizka. To typowe zasady linii, nie konkretnej taryfy.</li>
 <li><b>🧩 Bilety łączone</b> = osobne bilety na odcinki: gdy pierwszy lot się spóźni, następny przepada bez zwrotu.</li>
 <li>Linki do biletów, eSIM i atrakcji są partnerskie: jeśli coś kupisz, dostaję małą prowizję, a Ty płacisz tyle samo.
@@ -115,6 +116,15 @@ def pl_dates(d1: date, d2: date) -> str:
     if d1.month == d2.month:
         return f"{d1.day}-{d2.day} {MONTHS_PL[d2.month - 1]}"
     return f"{d1.day} {MONTHS_PL[d1.month - 1]} - {d2.day} {MONTHS_PL[d2.month - 1]}"
+
+
+def seen_text(hours: float) -> str:
+    """Aviasales zna cenę z czyjegoś wyszukiwania - piszemy, kiedy ktoś ją widział (my sprawdzamy co 30 min)."""
+    if hours < 1:
+        return "ktoś widział tę cenę niecałą godzinę temu"
+    if hours < 48:
+        return f"ktoś widział tę cenę {hours:.0f} h temu"
+    return f"ktoś widział tę cenę {hours / 24:.0f} dni temu"
 
 
 def _hours_short(o: Offer) -> str:
@@ -190,12 +200,16 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     facts.append(bag)
     confirmed = v_same is not None and v_same.price is not None and google_gap(best, v_same) is not None \
         and google_gap(best, v_same) < GOOGLE_GAP
-    if stale:
-        fresh = f'<div class="fresh warn">🕒 cena {age_text(age)} - mogła już zniknąć</div>'
-    elif confirmed:
+    # Google sprawdzał te daty i wyszło wyraźnie drożej - mówimy to wprost (uczciwiej niż samo "Google 241 zł" w linku)
+    pricier = (v_same is not None and v_same.price is not None and not confirmed
+               and (google_gap(best, v_same) or 0) >= GOOGLE_GAP)
+    g_note = f" · w Google Flights {v_same.price:.0f} zł" if pricier else ""
+    if confirmed:
         fresh = f'<div class="fresh ok">✅ potwierdzone w Google Flights ({v_same.price:.0f} zł)</div>'
+    elif stale:
+        fresh = f'<div class="fresh warn">🕒 {seen_text(age)}, mogła już zniknąć{g_note}</div>'
     elif age is not None:
-        fresh = f'<div class="fresh">🕒 cena {age_text(age)}</div>'
+        fresh = f'<div class="fresh{" warn" if pricier else ""}">🕒 {seen_text(age)}{g_note}</div>'
     else:
         fresh = ""
     top_warn = []
