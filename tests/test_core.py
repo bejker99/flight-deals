@@ -341,7 +341,7 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     # publiczna strona Kapitana Okazji: te same dane, bez prywatnych rzeczy
     from flightdeals import kapitan
     cfg["channel"] = {"username": "kapitanokazja"}
-    v = {**cfg, "groups": {"asia": cfg["groups"]["asia"]}, "_all_groups": cfg["groups"], "_page": "index.html"}
+    v = {**cfg, "groups": {"asia": cfg["groups"]["asia"]}, "_all_groups": cfg["groups"], "_page": "index.html", "site": {}}
     pub = kapitan.render(v, db, NOW)
     assert "Kapitan Okazja" in pub and "t.me/kapitanokazja" in pub and 'class="cta"' in pub
     assert "Priorytet" not in pub and "Progi:" not in pub and "szukaj.html" not in pub and "zagranica" not in pub
