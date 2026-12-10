@@ -1406,3 +1406,47 @@ def test_stock_video_background(db, tmp_path):
         def get(self, url, **kw):
             return R(status=401)
     assert stock.fetch(db, p, tmp_path / "bg3.mp4", "KEY", Bad()) is None  # błąd = zwykłe tło
+
+
+def test_stock_pixabay(db, tmp_path):
+    from flightdeals import stock
+    hits = [{"id": 5, "duration": 4, "videos": {"medium": {"url": "krotkie", "width": 1920, "height": 1080, "size": 1}}},
+            {"id": 6, "duration": 15, "videos": {"large": {"url": "4k", "width": 3840, "height": 2160, "size": 9},
+                                                 "medium": {"url": "hd", "width": 1920, "height": 1080, "size": 5},
+                                                 "small": {"url": "sd", "width": 1280, "height": 720, "size": 2}}},
+            {"id": 7, "duration": 12, "videos": {"medium": {"url": "pion", "width": 1080, "height": 1920, "size": 5}}}]
+    assert stock.choose_pixabay(hits, set()) == ("px7", "pion")  # pion ma pierwszeństwo
+    assert stock.choose_pixabay(hits, {"px7"}) == ("px6", "hd")  # poziom: najmniejszy plik >= 1080 px
+
+    class R:
+        status_code = 200
+
+        def __init__(self, data=None):
+            self.data = data
+
+        def json(self):
+            return self.data
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, n):
+            yield b"MP4"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    calls = []
+
+    class S:
+        def get(self, url, **kw):
+            calls.append(url)
+            return R({"hits": hits}) if url == stock.PIXABAY else R()
+    p = {"dest": "MLA", "city": "Malta"}
+    assert stock.fetch(db, p, tmp_path / "a.mp4", "", S(), pixabay_key="K").read_bytes() == b"MP4"
+    assert calls == [stock.PIXABAY, "pion"]
+    stock.fetch(db, p, tmp_path / "b.mp4", "", S(), pixabay_key="K")
+    assert calls[2:] == ["hd"]  # wyniki z pamięci (24 h), inne nagranie

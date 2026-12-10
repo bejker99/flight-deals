@@ -78,6 +78,7 @@ jobs:
         timeout-minutes: 15
         env:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}   # tło reelsów (wideo z miasta); bez klucza zwykłe tło
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }} # to samo z Pixabay (ma pierwszeństwo)
         run: |
           if python -m flightdeals social-pending; then
             pkgs="fonts-inter fonts-noto-color-emoji"

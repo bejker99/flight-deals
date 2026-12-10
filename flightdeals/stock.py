@@ -1,14 +1,17 @@
-"""Tło reelsów: krótkie pionowe wideo z miasta z Pexels.
+"""Tło reelsów: krótkie wideo z miasta z Pixabay albo Pexels.
 
-Licencja Pexels pozwala używać nagrań za darmo, także komercyjnie i bez podpisu. Klucz API (darmowy):
-sekret PEXELS_API_KEY. Bez klucza albo gdy nic nie pasuje, reels ma zwykłe kolorowe tło jak dotąd.
-Szukamy po angielskiej nazwie miasta, najpierw ujęć z lotu ptaka (mniej ludzi w kadrze), i nie powtarzamy
-tego samego nagrania dla miasta (kv pexels_used:<kod>).
+Licencje obu serwisów pozwalają używać nagrań za darmo, także komercyjnie i bez podpisu. Klucz API (darmowy):
+sekret PIXABAY_API_KEY albo PEXELS_API_KEY (Pexels wstrzymał wydawanie nowych kluczy w 12.2026). Bez klucza
+albo gdy nic nie pasuje, reels ma zwykłe kolorowe tło jak dotąd. Szukamy po angielskiej nazwie miasta, najpierw
+ujęć z lotu ptaka (mniej ludzi w kadrze), i nie powtarzamy nagrania dla miasta (kv pexels_used:<kod>).
+Poziome nagrania ffmpeg przycina do pionu (środek kadru). Wyniki wyszukiwania Pixabay trzymamy 24 h
+(wymóg ich API) w kv pixabay:<zapytanie>.
 """
 from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -18,6 +21,7 @@ from .db import Database
 log = logging.getLogger(__name__)
 
 API = "https://api.pexels.com/videos/search"
+PIXABAY = "https://pixabay.com/api/videos/"
 MAX_BYTES = 80 * 1024 * 1024
 # kod miasta (IATA) → zapytanie po angielsku
 EN = {
@@ -52,20 +56,55 @@ def choose(videos: list[dict], used: set) -> tuple[int, str] | None:
     return None
 
 
-def fetch(db: Database, p: dict, dest: Path, key: str, session=None) -> Path | None:
+def choose_pixabay(hits: list[dict], used: set) -> tuple[str, str] | None:
+    """Pixabay: najpierw pion, potem poziom (przytniemy) - plik o wysokości >= 1080, możliwie mały."""
+    best = None
+    for v in hits:
+        vid = f"px{v.get('id')}"
+        if vid in used or not 6 <= (v.get("duration") or 0) <= 60:
+            continue
+        files = [f for f in (v.get("videos") or {}).values() if isinstance(f, dict) and f.get("url")
+                 and (f.get("height") or 0) >= 1080 and (f.get("size") or 0) <= MAX_BYTES]
+        portrait = [f for f in files if f["height"] > f["width"]]
+        pick = min(portrait or files, key=lambda f: f["height"], default=None)
+        if pick is None:
+            continue
+        if portrait:
+            return vid, pick["url"]
+        best = best or (vid, pick["url"])
+    return best
+
+
+def _pixabay(db: Database, s, key: str, q: str) -> list[dict]:
+    ck = f"pixabay:{q}"
+    cached = json.loads(db.get(ck) or "null")
+    if cached and cached.get("at", "") > (datetime.now() - timedelta(hours=24)).isoformat():
+        return cached["hits"]
+    r = s.get(PIXABAY, timeout=30, params={"key": key, "q": q, "per_page": 30, "safesearch": "true"})
+    if r.status_code != 200:
+        raise ValueError(f"Pixabay HTTP {r.status_code}")
+    hits = r.json().get("hits") or []
+    db.set(ck, json.dumps({"at": datetime.now().isoformat(), "hits": hits})[:200000])
+    return hits
+
+
+def fetch(db: Database, p: dict, dest: Path, key: str = "", session=None, pixabay_key: str = "") -> Path | None:
     """Pobierz tło do `dest` (plik .mp4); None, gdy się nie da - wtedy reels ma zwykłe tło."""
-    if not key:
+    if not key and not pixabay_key:
         return None
     s = session or requests
     ukey = f"pexels_used:{p.get('dest') or p.get('city')}"
     used = set(json.loads(db.get(ukey) or "[]"))
     try:
         for q in queries(p):
-            r = s.get(API, headers={"Authorization": key}, timeout=30,
-                      params={"query": q, "orientation": "portrait", "size": "medium", "per_page": 20})
-            if r.status_code != 200:
-                raise ValueError(f"Pexels HTTP {r.status_code}")
-            hit = choose(r.json().get("videos") or [], used)
+            if pixabay_key:
+                hit = choose_pixabay(_pixabay(db, s, pixabay_key, q), used)
+            else:
+                r = s.get(API, headers={"Authorization": key}, timeout=30,
+                          params={"query": q, "orientation": "portrait", "size": "medium", "per_page": 20})
+                if r.status_code != 200:
+                    raise ValueError(f"Pexels HTTP {r.status_code}")
+                hit = choose(r.json().get("videos") or [], used)
             if hit is None:
                 continue
             vid, link = hit
@@ -79,9 +118,9 @@ def fetch(db: Database, p: dict, dest: Path, key: str, session=None) -> Path | N
                             raise ValueError("za duży plik")
                         f.write(chunk)
             db.set(ukey, json.dumps(([*used, vid])[-12:]))
-            log.info("Pexels: tło %s dla %s (%s)", vid, p.get("city"), q)
+            log.info("Tło wideo %s dla %s (%s)", vid, p.get("city"), q)
             return dest
     except Exception as exc:  # noqa: BLE001 - tło to dodatek
-        log.warning("Pexels: %s", exc)
+        log.warning("Tło wideo: %s", exc)
         dest.unlink(missing_ok=True)
     return None

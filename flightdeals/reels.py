@@ -93,17 +93,17 @@ def pending(db: Database) -> int:
     return db.conn.execute("SELECT COUNT(*) FROM reels WHERE status = 'new'").fetchone()[0]
 
 
-def render_pending(cfg: dict, db: Database, out: Path, pexels_key: str = "") -> int:
+def render_pending(cfg: dict, db: Database, out: Path, pexels_key: str = "", pixabay_key: str = "") -> int:
     from . import reel, stock
     _table(db)
     out.mkdir(parents=True, exist_ok=True)
     done = 0
-    use_bg = cfg.get("reels", {}).get("video_bg", True) and pexels_key
+    use_bg = cfg.get("reels", {}).get("video_bg", True) and (pexels_key or pixabay_key)
     for rid, payload in db.conn.execute("SELECT id, payload FROM reels WHERE status = 'new'").fetchall():
         try:
             p = json.loads(payload)
             (out / rid).mkdir(parents=True, exist_ok=True)
-            bg = stock.fetch(db, p, out / rid / "bg.mp4", pexels_key) if use_bg else None
+            bg = stock.fetch(db, p, out / rid / "bg.mp4", pexels_key, pixabay_key=pixabay_key) if use_bg else None
             try:
                 reel.render(cfg, p, out / f"{rid}.mp4", background=bg)
             except Exception as exc:  # noqa: BLE001 - z tłem nie wyszło: jeszcze raz na zwykłym tle

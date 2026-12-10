@@ -479,7 +479,7 @@ avoid_days = 3
 max_age_hours = 20
 threads = true
 telegram = true
-video_bg = true                      # tło: pionowe wideo z miasta z Pexels (sekret PEXELS_API_KEY); bez klucza zwykłe tło
+video_bg = true                      # tło: wideo z miasta z Pixabay/Pexels (sekret PIXABAY_API_KEY albo PEXELS_API_KEY); bez klucza zwykłe tło
 
 # Dodatki pod okazją na kanale i na Threads: 📶 eSIM (Yesim) do krajów spoza roamingu UE
 # i 🎟️ atrakcje (Klook) w Azji i dalekich kierunkach. Linki partnerskie z API Travelpayouts
