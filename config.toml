@@ -359,14 +359,15 @@ alternatives_per_deal = 2   # ile innych terminów dopisać do jednej oferty
 
 [verify]
 # Potwierdzanie w Google Flights przez SerpApi (wymaga sekretu SERPAPI_KEY; darmowy plan = 250 zapytań/mies.).
-# Sprawdzamy tylko okazje przed wysłaniem + raz dziennie najlepszą ofertę dla kierunków z `priority`.
+# Sprawdzamy tylko okazje przed wysłaniem + co `priority_every_days` dni najlepszą ofertę dla kierunków z `priority`.
 # Jedno sprawdzenie = 2 zapytania (szczegóły lotu tam + powrotu; cena zawsze za oba).
 enabled = true
 max_calls_per_day = 8     # = 4 sprawdzenia dziennie
 max_calls_per_month = 150   # reszta darmowych 250 zostaje dla wyszukiwarki
 cache_hours = 20          # ten sam lot nie jest sprawdzany ponownie przez tyle godzin
 priority_daily = true     # codziennie sprawdzaj najlepszą ofertę do Tokio (i innych z priority)
-priority_daily_cabins = ["economy", "business"]   # Tokio eko + biznes: 4 zapytania dziennie (~120/mies.)
+priority_every_days = 2   # co ile dni (2 = co drugi dzień; zwolnione zapytania idą na sprawdzanie okazji)
+priority_daily_cabins = ["economy", "business"]   # Tokio eko + biznes: 4 zapytania na sprawdzenie (~60/mies.)
 sms_requires_verification = true   # SMS o STEAL tylko, gdy Google potwierdzi cenę (jeśli SerpApi skonfigurowane)
 
 [search]

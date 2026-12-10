@@ -185,7 +185,7 @@ Dotknij miesiąca, żeby otworzyć Google Flights z tymi datami.</li>
 <li>{chart}<b>Typowo</b> = mediana najniższych cen z 60 dni (pojawi się po tygodniu zbierania danych).</li>
 </ul></details>"""
 
-GOOGLE_HOWTO = """<li><b>🔎 Google Flights</b>: okazje (i codziennie najlepsza oferta do Tokio) sprawdzam na żywo - aktualna cena,
+GOOGLE_HOWTO = """<li><b>🔎 Google Flights</b>: okazje (i co 2 dni najlepszą ofertę do Tokio) sprawdzam na żywo - aktualna cena,
 wszystkie linie, czas każdej przesiadki (🌙 nocna, ⚠️ ponad 8h) i ocena Google (niska/typowa/wysoka).</li>
 """
 

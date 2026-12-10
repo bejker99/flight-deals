@@ -5,7 +5,7 @@ import copy
 from concurrent.futures import ThreadPoolExecutor
 import html
 import logging
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import dashboard, discover, kapitan, extras, links, public, reels, report, rss, social, threads
@@ -278,12 +278,14 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
 
 
 def verify_priority(cfg: dict, db: Database, verifier: Verifier, now: datetime) -> None:
-    """Raz dziennie: sprawdź w Google Flights najlepszą ofertę dla kierunków priorytetowych (np. Tokio).
+    """Raz na priority_every_days dni: sprawdź w Google Flights najlepszą ofertę dla kierunków priorytetowych (np. Tokio).
     Uruchamiane PRZED okazjami, żeby limit zapytań nie zjadły zwykłe "warte uwagi"."""
     if not verifier.enabled or not cfg.get("verify", {}).get("priority_daily", True):
         return
-    if db.get("priority_verify_day") == now.date().isoformat():
-        return
+    every = int(cfg.get("verify", {}).get("priority_every_days", 1))
+    last = db.get("priority_verify_day")
+    if last and (now.date() - date.fromisoformat(last)).days < every:
+        return  # sprawdzone dziś (albo, przy co 2 dni, wczoraj)
     done = True
     for dest in cfg.get("priority", []):
         for cabin in cfg.get("verify", {}).get("priority_daily_cabins", ["economy"]):

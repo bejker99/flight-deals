@@ -334,6 +334,11 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     app.verify_priority(cfg, db, verifier, NOW)
     app.verify_priority(cfg, db, verifier, NOW + timedelta(hours=3))
     assert session.calls == 2
+    cfg["verify"]["priority_every_days"] = 2  # Tokio co 2 dni: jutro nic, pojutrze znowu
+    app.verify_priority(cfg, db, verifier, NOW + timedelta(days=1))
+    assert session.calls == 2
+    app.verify_priority(cfg, db, verifier, NOW + timedelta(days=2))
+    assert session.calls > 2
     page = dashboard.render(cfg, db, NOW)
     assert "Google Flights" in page and "w PEK" in page
     assert "noindex" in page and "Dołącz" not in page  # prywatny widok: bez indeksowania i bez reklamy kanału
