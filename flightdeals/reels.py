@@ -101,7 +101,7 @@ def render_pending(cfg: dict, db: Database, out: Path, pexels_key: str = "", pix
     use_bg = cfg.get("reels", {}).get("video_bg", True) and (pexels_key or pixabay_key)
     for rid, payload in db.conn.execute("SELECT id, payload FROM reels WHERE status = 'new'").fetchall():
         try:
-            p = json.loads(payload)
+            p = with_dest(cfg, json.loads(payload))
             (out / rid).mkdir(parents=True, exist_ok=True)
             bg = stock.fetch(db, p, out / rid / "bg.mp4", pexels_key, pixabay_key=pixabay_key) if use_bg else None
             try:
@@ -288,3 +288,46 @@ def index_html(db: Database) -> str:
     if not items:
         return ""
     return '<h2>🎬 Reels</h2><div class="g">' + "".join(items) + "</div><h2>📸 Karty</h2>"
+
+
+def with_dest(cfg: dict, p: dict) -> dict:
+    """Starsze wpisy nie mają kodu miasta - odczytaj go z polskiej nazwy (potrzebny do szukania tła)."""
+    if p.get("dest"):
+        return p
+    rev = {v: k for k, v in cfg.get("names", {}).items()}
+    return {**p, "dest": rev.get(p.get("city", ""), "")}
+
+
+def sample(cfg: dict, db: Database, env: dict, now: datetime, out: Path, session=None) -> str:
+    """Próbka na życzenie: losowa aktualna okazja → reels (z tłem wideo, jeśli jest klucz) → MP4 na prywatny
+    Telegram (i ig/probka.mp4 do podglądu). Nic nie publikuje."""
+    import random
+    import shutil
+    from . import reel, stock
+    cands = _candidates(cfg, db, now)
+    cands = [c for c in cands if not c.get("warn")] or cands
+    if not cands:
+        return "brak aktualnych okazji"
+    p = with_dest(cfg, random.choice(cands))
+    work = out / "probka-reels"
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        bg = stock.fetch(db, p, work / "bg.mp4", env.get("PEXELS_API_KEY", ""), session,
+                         pixabay_key=env.get("PIXABAY_API_KEY", ""))
+        video = reel.render(cfg, p, work / "probka.mp4", background=bg)
+        (out / "ig").mkdir(parents=True, exist_ok=True)
+        shutil.copy(video, out / "ig" / "probka.mp4")  # ostatnia próbka do podglądu (nadpisywana)
+        token = env.get("TELEGRAM_BOT_TOKEN", "")
+        chat = env.get("TELEGRAM_CHAT_ID") or db.get("telegram_chat_id")
+        if not token or not chat:
+            return "brak Telegrama"
+        caption = (f"🎬 Próbka reelsa (nic nie opublikowano): {p['city']} za {p['price']:.0f} zł\n"
+                   f"Tło: {'wideo z ' + ('Pixabay' if env.get('PIXABAY_API_KEY') else 'Pexels') if bg else 'zwykłe (brak pasującego nagrania)'}")
+        with open(video, "rb") as f:
+            r = (session or requests).post(f"https://api.telegram.org/bot{token}/sendVideo", timeout=120,
+                                           data={"chat_id": chat, "caption": caption, "supports_streaming": "true"},
+                                           files={"video": ("probka.mp4", f, "video/mp4")})
+        ok = r.status_code == 200 and r.json().get("ok")
+        return f"{p['city']}: {'wysłano' if ok else 'Telegram: ' + r.text[:200]} (tło: {'wideo' if bg else 'zwykłe'})"
+    finally:
+        shutil.rmtree(work, ignore_errors=True)

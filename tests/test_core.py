@@ -1450,3 +1450,32 @@ def test_stock_pixabay(db, tmp_path):
     assert calls == [stock.PIXABAY, "pion"]
     stock.fetch(db, p, tmp_path / "b.mp4", "", S(), pixabay_key="K")
     assert calls[2:] == ["hd"]  # wyniki z pamięci (24 h), inne nagranie
+
+
+def test_reel_sample_sends_to_private_telegram(cfg, db, tmp_path, monkeypatch):
+    from flightdeals import reel, reels, stock
+    p = {"kind": "steal", "city": "Malta", "price": 150, "country": "MT", "pills": [], "warn": ""}
+    monkeypatch.setattr(reels, "_candidates", lambda c, d, n: [p])
+    got = {}
+    monkeypatch.setattr(stock, "fetch", lambda db, p, dest, key, s, pixabay_key="": got.update(p=p) or None)
+
+    def fake_render(cfg, p, out, background=None):
+        out.write_bytes(b"MP4")
+        return out
+    monkeypatch.setattr(reel, "render", fake_render)
+
+    class S:
+        def post(self, url, **kw):
+            got.update(url=url, data=kw["data"])
+
+            class R:
+                status_code = 200
+
+                def json(self):
+                    return {"ok": True}
+            return R()
+    env = {"TELEGRAM_BOT_TOKEN": "T", "TELEGRAM_CHAT_ID": "1", "PIXABAY_API_KEY": "K"}
+    res = reels.sample(cfg, db, env, NOW, tmp_path, S())
+    assert res.startswith("Malta: wysłano") and got["url"].endswith("/sendVideo")
+    assert got["p"]["dest"] == "MLA"  # kod miasta odczytany z nazwy
+    assert "nic nie opublikowano" in got["data"]["caption"] and not (tmp_path / "probka-reels").exists()

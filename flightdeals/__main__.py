@@ -104,6 +104,10 @@ def main(argv: list[str]) -> int:
         if cmd == "reels-pending":  # kod 0 = jest reels do zrobienia (workflow doinstalowuje wtedy ffmpeg)
             from . import reels
             return 0 if reels.pending(db) else 1
+        if cmd == "reel-sample":  # ręcznie (tryb reel-probka): losowy reels na prywatny Telegram, bez publikacji
+            from . import reels
+            print("Próbka reelsa:", reels.sample(cfg, db, env, now, data_dir))
+            return 0
         if cmd == "social-render":
             from . import social
             from . import reels

@@ -8,7 +8,7 @@ on:
       mode:
         description: "run = zwykłe uruchomienie, scan = wymuś skan cen, test = wiadomość testowa, sms-przyklad = SMS jak przy prawdziwej okazji"
         type: choice
-        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe, ig-check, ig-seed, ig-publish, threads-auth, threads-publish]
+        options: [run, scan, test, sms-przyklad, api-probe, price-probe, discover-probe, ig-check, ig-seed, ig-publish, threads-auth, threads-publish, reel-probka]
         default: run
       code:
         description: "Tylko dla threads-auth: kod z paska adresu po autoryzacji (to, co jest po code=)"
@@ -69,7 +69,7 @@ jobs:
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           THREADS_APP_SECRET: ${{ secrets.THREADS_APP_SECRET }}
           THREADS_CODE: ${{ inputs.code }}
-        run: python -m flightdeals "${{ inputs.mode || 'run' }}"
+        run: python -m flightdeals "${{ inputs.mode == 'reel-probka' && 'run' || inputs.mode || 'run' }}"
 
       # Karty i reelsy na Instagram: przeglądarka (i ffmpeg do reelsów) instaluje się tylko, gdy jest co rysować.
       - name: Karty na Instagram
@@ -79,13 +79,17 @@ jobs:
         env:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}   # tło reelsów (wideo z miasta); bez klucza zwykłe tło
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }} # to samo z Pixabay (ma pierwszeństwo)
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}   # tylko do próbki reelsa (tryb reel-probka)
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MODE: ${{ inputs.mode }}
         run: |
-          if python -m flightdeals social-pending; then
+          if [ "$MODE" = "reel-probka" ] || python -m flightdeals social-pending; then
             pkgs="fonts-inter fonts-noto-color-emoji"
-            if python -m flightdeals reels-pending; then pkgs="$pkgs ffmpeg"; fi
+            if [ "$MODE" = "reel-probka" ] || python -m flightdeals reels-pending; then pkgs="$pkgs ffmpeg"; fi
             sudo apt-get update -qq && sudo apt-get install -y -qq $pkgs > /dev/null
             pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
             python -m flightdeals social-render
+            if [ "$MODE" = "reel-probka" ]; then python -m flightdeals reel-sample; fi
           fi
 
       - name: Zapisz dane
