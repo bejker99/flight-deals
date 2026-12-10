@@ -178,6 +178,49 @@ def publish_one(token: str, uid: str, image_url: str, body: str, wait: float = 5
     return _req("POST", f"v1.0/{uid}/threads_publish", token, creation_id=cid)["id"]
 
 
+def publish_text(token: str, uid: str, body: str, link: str = "", wait: float = 3) -> str:
+    """Post bez obrazka (np. powitalny); link_attachment = podgląd linku pod tekstem."""
+    extra = {"link_attachment": link} if link else {}
+    cid = _req("POST", f"v1.0/{uid}/threads", token, media_type="TEXT", text=body, **extra)["id"]
+    time.sleep(wait)
+    return _req("POST", f"v1.0/{uid}/threads_publish", token, creation_id=cid)["id"]
+
+
+def intro(cfg: dict, db: Database, env: dict, now: datetime, tg=None, post=publish_text) -> str | None:
+    """Raz: post powitalny z [threads] intro (do przypięcia na profilu). Link do niego idzie na prywatny Telegram,
+    bo przypiąć trzeba ręcznie (API Threads tego nie umie). Zwraca id posta, gdy właśnie wyszedł."""
+    tc = cfg.get("threads", {})
+    body = (tc.get("intro") or "").strip()
+    secret = env.get("THREADS_APP_SECRET", "")
+    if not tc.get("enabled") or not body or not secret or db.get("threads_intro"):
+        return None
+    tries = int(db.get("threads_intro_tries") or 0)
+    start, end = tc.get("hours", [8, 23])
+    if tries >= 3 or not (start <= now.hour < end):
+        return None
+    token = load_token(db, secret)
+    if not token:
+        return None
+    uid = db.get("threads_user_id") or ""
+    try:
+        media = post(token, uid, body, tc.get("intro_link", ""))
+    except ThreadsError as exc:
+        db.set("threads_intro_tries", str(tries + 1))
+        db.set("threads_intro_err", str(exc)[:300])
+        log.warning("Threads: post powitalny - %s", exc)
+        return None
+    db.set("threads_intro", media)
+    try:
+        link = _req("GET", f"v1.0/{media}", token, fields="permalink").get("permalink", "")
+    except ThreadsError:
+        link = ""
+    log.info("Threads: post powitalny %s %s", media, link)
+    if tg is not None:
+        tg.send("📌 Post powitalny jest na Threads" + (f": {link}" if link else "")
+                + "\nPrzypnij go: ⋯ przy poście → Przypnij do profilu.", silent=True)
+    return media
+
+
 def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.image_ready, post=publish_one,
             shorten=links.short_affiliate) -> int:
     """Karty już narysowane (te same co na Instagram) → Threads. Zwraca liczbę postów."""

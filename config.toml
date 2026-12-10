@@ -439,6 +439,21 @@ max_per_day = 5
 max_per_run = 1
 max_age_hours = 12
 hours = [8, 23]
+# Post powitalny: wychodzi raz (potem id w bazie, kv threads_intro), link przychodzi na prywatny Telegram -
+# przypinasz go ręcznie. Żeby wysłać nowy, zmień tekst i usuń z bazy threads_intro.
+intro_link = "https://t.me/kapitanokazja"
+intro = """
+Hej, tu Kapitan Okazja 🧑‍✈️
+
+Co pół godziny sprawdzam ceny lotów z Polski do Azji, Europy i w egzotykę. Gdy coś jest wyraźnie tańsze niż zwykle, wrzucam to tutaj.
+
+🔥 Okazja = dużo taniej niż typowo
+👀 Warto = dobra cena
+
+Pełne linki do biletów i alerty od razu na Telegramie: https://t.me/kapitanokazja
+
+Obserwuj, żeby nie przegapić następnej ✈️
+"""
 
 # Codzienny reels (pionowe wideo 10 s): od `hour` wybieramy okazję dnia (🔥 > 🎯 > 👀, największy rabat,
 # bez powtórki miasta z `avoid_days` dni), wideo rysuje krok „Karty na Instagram”, publikuje kolejny przebieg

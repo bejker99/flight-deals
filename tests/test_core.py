@@ -1285,3 +1285,31 @@ def test_weekly_report(cfg, db):
     assert "—" not in t
     assert report.text(report.ours(db, date(2026, 12, 7), date(2026, 12, 14)), None, date(2026, 12, 7),
                        date(2026, 12, 14)).count("brak danych") == 1
+
+
+def test_threads_intro_once(cfg, db, monkeypatch):
+    from flightdeals import threads
+    threads.save_token(db, "sekret", "TOKEN123", 5184000, NOW)
+    db.set("threads_user_id", "42")
+    cfg["threads"].update(enabled=True, intro="Hej, tu Kapitan Okazja", intro_link="https://t.me/kapitanokazja")
+    monkeypatch.setattr(threads, "_req", lambda *a, **k: {"permalink": "https://www.threads.com/@kapitanokazja/post/X"})
+    sent, msgs = [], []
+
+    class TG:
+        def send(self, text, silent=False):
+            msgs.append(text)
+    env = {"THREADS_APP_SECRET": "sekret"}
+    noon = NOW.replace(hour=12)
+    post = lambda token, uid, body, link: sent.append((token, uid, body, link)) or "P1"  # noqa: E731
+    assert threads.intro(cfg, db, env, noon.replace(hour=3), TG(), post) is None  # w nocy nie
+    assert threads.intro(cfg, db, env, noon, TG(), post) == "P1"
+    assert sent == [("TOKEN123", "42", "Hej, tu Kapitan Okazja", "https://t.me/kapitanokazja")]
+    assert "threads.com/@kapitanokazja/post/X" in msgs[0] and "Przypnij" in msgs[0]
+    assert threads.intro(cfg, db, env, noon, TG(), post) is None and len(sent) == 1  # tylko raz
+
+    def bad(*a):
+        raise threads.ThreadsError("HTTP 500")
+    db.set("threads_intro", "")
+    for _ in range(4):
+        threads.intro(cfg, db, env, noon, TG(), bad)
+    assert db.get("threads_intro_tries") == "3"  # po 3 próbach przestaje

@@ -638,6 +638,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu
             log.exception("Instagram: błąd")
         try:
+            threads.intro(cfg, db, env, now, tg)  # raz: post powitalny do przypięcia
             threads.publish(cfg, db, env, now)
         except Exception as exc:  # noqa: BLE001
             log.exception("Threads: błąd")
