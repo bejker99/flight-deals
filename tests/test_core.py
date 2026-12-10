@@ -1238,6 +1238,7 @@ def test_reels_pick_publish_and_extras(cfg, db):
 
 def test_weekly_report(cfg, db):
     from flightdeals import report
+    assert report.DATE_FIELDS[0] == "date"  # API wymaga filtra właśnie po "date"
     assert report._names({"fields": [{"name": "booked_at", "type": "date", "available_filters": ["eq"]},
                                      {"name": "sub_id"}]}) == ["booked_at", "sub_id"]
     assert report._names({"booked_at": "date", "profit": "float"}) == ["booked_at", "profit"]

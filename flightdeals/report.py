@@ -19,9 +19,10 @@ from .db import Database
 log = logging.getLogger(__name__)
 
 STATS = "https://api.travelpayouts.com/statistics/v1"
-# pola sprawdzone w get_fields_list (10.12.2026): created_at_day, paid_profit_eur, processing_profit_eur,
-# price_eur, campaign_name_en, state (paid/processing/cancelled), sub_id, type (action = rezerwacja), is_bot
-DATE_FIELDS = ("created_at_day", "date", "booked_at", "created_at")
+# pola sprawdzone w get_fields_list (10.12.2026): date, created_at_day, paid_profit_eur, processing_profit_eur,
+# price_eur, campaign_name_en, state (paid/processing/cancelled), sub_id, type (action = rezerwacja), is_bot.
+# execute_query wymaga filtra po polu "date" (inaczej HTTP 400 "filter by date is absent").
+DATE_FIELDS = ("date", "created_at_day", "booked_at", "created_at")
 PROFIT_FIELDS = ("paid_profit_eur", "paid_profit_usd", "paid_profit", "profit")
 PENDING_FIELDS = ("processing_profit_eur", "processing_profit_usd")
 PRICE_FIELDS = ("price_eur", "price_usd", "price")
@@ -173,10 +174,10 @@ def probe(db: Database, env: dict) -> None:
     """Raz: lista pól API statystyk i próbne zapytanie o sprzedaż z 30 dni (wynik w kv), bez wysyłania czegokolwiek."""
     if not env.get("TRAVELPAYOUTS_TOKEN"):
         return
-    if not db.get("tp_stats_query_test"):
+    if not db.get("tp_stats_query_test:2"):  # :2 = po poprawce filtra daty
         today = date.today()
         s = sales(db, env["TRAVELPAYOUTS_TOKEN"], today - timedelta(days=30), today + timedelta(days=1))
-        db.set("tp_stats_query_test", "błąd (tp_stats_err)" if s is None else f"ok, rezerwacji: {len(s)}")
+        db.set("tp_stats_query_test:2", "błąd (tp_stats_err)" if s is None else f"ok, rezerwacji: {len(s)}")
     if db.get("tp_stats_probe"):
         return
     try:
