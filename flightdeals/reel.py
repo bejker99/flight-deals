@@ -34,6 +34,8 @@ def duration(voice_seconds: float = 0) -> float:
 def reel_html(cfg: dict, p: dict, total: float = MIN_LEN, video: bool = False) -> str:
     """video=True: przezroczyste tło (pod spodem wideo z miasta) z barwnym, przyciemnionym filtrem."""
     bg, accent, badge = THEMES[p["kind"]]
+    if p.get("error"):
+        badge = "⚡ BŁĄD CENOWY"
     e = html.escape
     city = p["city"]
     size = 215 if len(city) <= 8 else 170 if len(city) <= 11 else 136 if len(city) <= 14 else 108

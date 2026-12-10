@@ -23,7 +23,7 @@ import requests
 from . import links
 from .airlines import airline_name
 from .db import Database
-from .deals import from_elsewhere, is_self_transfer, no_checked_bag
+from .deals import from_elsewhere, is_error_fare, is_self_transfer, no_checked_bag
 from .models import Deal, Offer
 from .notify import name, name_from
 from .public import COUNTRY, _hours, _stops, flag
@@ -97,7 +97,8 @@ def deal_payload(cfg: dict, deal: Deal, country: str | None = None) -> dict:
     usual = deal.typical or deal.baseline
     if not usual or usual < o.price * 1.15:
         usual = None
-    return {"kind": deal.level, "city": city, "country": country or COUNTRY.get(o.destination, ""),
+    return {"kind": deal.level, "error": is_error_fare(cfg, deal), "city": city,
+            "country": country or COUNTRY.get(o.destination, ""),
             "price": round(o.price), "from": frm, "stops": _stops(o), "pills": pills, "usual": usual and round(usual),
             "warn": warn, "depart": o.depart.isoformat(), "ret": o.ret.isoformat(), "stay": o.stay_days,
             "hashtag": _tag(name(cfg, o.destination)), "url": links.raw_aviasales(o),
@@ -140,6 +141,8 @@ def enqueue(cfg: dict, db: Database, payload: dict, now: datetime) -> None:
 def caption(cfg: dict, p: dict) -> str:
     ch = cfg.get("channel", {}).get("username", "")
     head = {"steal": "🔥 OKAZJA", "good": "👀 Warto zerknąć", "discover": "🎯 Odkrycie"}[p["kind"]]
+    if p.get("error"):
+        head = "⚡ BŁĄD CENOWY?"
     d1, d2 = date.fromisoformat(p["depart"]), date.fromisoformat(p["ret"])
     lines = [f"{head}: {p['city']} {flag(p['country'])} za {_price(p['price'])} zł w obie strony!", ""]
     lines.append(f"🗓️ {d1:%d.%m}-{d2:%d.%m.%Y} ({_days(p['stay'])})")
@@ -176,6 +179,8 @@ def _logo() -> str:
 
 def card_html(cfg: dict, p: dict) -> str:
     bg, accent, badge = THEMES[p["kind"]]
+    if p.get("error"):
+        badge = "⚡ BŁĄD CENOWY"
     e = html.escape
     city = p["city"]
     size = 176 if len(city) <= 8 else 150 if len(city) <= 11 else 124 if len(city) <= 14 else 100

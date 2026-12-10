@@ -187,7 +187,7 @@ def test_run_end_to_end(cfg, db, tmp_path, monkeypatch):
                         lambda self, t, silent=False: (public if self.chat_id == cfg["channel"]["chat"] else sent).append(t) or True)
     monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app.SmsApi, "enabled", property(lambda self: True))
-    monkeypatch.setattr(app.SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(app.SmsApi, "send", lambda self, t, silent=False: sms_sent.append(t))
     monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
     fake = FakeClient({("WAW", "TYO", "economy"): 1700, ("WAW", "BKK", "business"): 6800,
                        ("WAW", "BCN", "economy"): 600})
@@ -288,10 +288,10 @@ def test_verification_gates_sms_and_caches(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     from flightdeals.verify import Verifier
     sent, sms_sent = [], []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: sms_sent.append(t))
     session = FakeSession(SERP)  # Google: 3150 zł -> to już nie STEAL (próg 2200)
     verifier = Verifier("key", cfg, db, session)
     cfg["_verifier_enabled"] = True
@@ -316,10 +316,10 @@ def test_confirmed_steal_sends_sms_and_priority_daily(cfg, db, tmp_path, monkeyp
     from flightdeals.notify import SmsApi, Telegram
     from flightdeals.verify import Verifier
     sms_sent = []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: sms_sent.append(t))
     cheap = copy.deepcopy(SERP)
     cheap["best_flights"][0]["price"] = 1750
     session = FakeSession(cheap)
@@ -420,7 +420,7 @@ def test_overview_and_summary(cfg, db):
 
 def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(app.Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(app.Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
     monkeypatch.setattr(app.Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(app, "check_rss", lambda *a, **k: (0, []))
     # Tokio: z Polski 3100 (brak okazji), z Berlina 2000 → okazja, taniej o 1100.
@@ -431,12 +431,12 @@ def test_abroad_separate_tab_and_alerts(cfg, db, tmp_path, monkeypatch):
     adb = Database(tmp_path / "abroad.db")
     app.run(cfg, db, {"TRAVELPAYOUTS_TOKEN": "x", "TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "1"}, NOW, tmp_path / "STATUS.md",
             abroad_db=adb)
-    abroad_msgs = [m for m in sent if "🌍" in m]
+    abroad_msgs = [m for m in sent if "🌍" in m and "opisu kanału" not in m]
     assert len(abroad_msgs) == 1
     m = abroad_msgs[0]
     assert "Tokio" in m and "Seul" not in m and "z Berlina" in m
     assert "Wylot z Berlina</b> (za granicą" in m and "taniej o 1100 zł" in m
-    pl_msgs = [x for x in sent if "🌍" not in x and "Seul" in x]
+    pl_msgs = [x for x in sent if "🌍" not in x and "Seul" in x and "opisu kanału" not in x]
     assert pl_msgs and "Tokio" not in pl_msgs[0]  # z Polski: tylko Seul; Tokio z Berlina nie miesza się
     assert db.conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 1
     page = (tmp_path / "zagranica.html").read_text()
@@ -492,7 +492,7 @@ def test_route_from_link(cfg):
 def test_failed_telegram_send_does_not_lose_deals_or_rss(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
-    monkeypatch.setattr(Telegram, "send", lambda self, t: False)       # Telegram nie odpowiada
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: False)       # Telegram nie odpowiada
     good = find_deal(cfg, "asia", "SEL", "economy", [offer(2350, dest="SEL")], None)
     assert good.level == "good"
     app.dispatch(cfg, db, [good], Telegram("t", "1", db), SmsApi(None, None), NOW)
@@ -622,7 +622,7 @@ def test_messages_grouped_and_signed_diffs(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram, visible_len, _chunks
     sent = []
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
     bcn = find_deal(cfg, "europe", "BCN", "economy", [offer(170, dest="BCN", group="europe")], None)
     bkk = find_deal(cfg, "asia", "BKK", "business", [offer(6800, dest="BKK", cabin="business")], None)
     sel = find_deal(cfg, "asia", "SEL", "economy", [offer(2390, dest="SEL")], None)
@@ -725,9 +725,9 @@ def test_sms_only_for_asia(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     sms_sent = []
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
-    monkeypatch.setattr(Telegram, "send", lambda self, t: True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: True)
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: sms_sent.append(t))
     bcn = find_deal(cfg, "europe", "BCN", "economy", [offer(120, dest="BCN", group="europe")], None)
     tyo = find_deal(cfg, "asia", "TYO", "economy", [offer(2000)], None)
     assert bcn.level == tyo.level == "steal"
@@ -774,10 +774,10 @@ def test_old_unconfirmed_steal_is_not_steal(cfg, db, monkeypatch):
     from dataclasses import replace
     from flightdeals.notify import SmsApi, Telegram
     sent, sms_sent = [], []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: True))
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: sms_sent.append(t))
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: sms_sent.append(t))
     old = replace(offer(1700), found_at="2026-12-03T10:00:00Z")      # 5 dni temu, Google niedostępny
     deal = find_deal(cfg, "asia", "TYO", "economy", [old], None)
     assert deal.level == "steal"
@@ -809,7 +809,7 @@ def test_google_blind_to_airline_does_not_downgrade(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram, carrier_text
     from flightdeals.verify import Verifier, parse, summary_lines
     sent = []
-    monkeypatch.setattr(Telegram, "send", lambda self, t: sent.append(t) or True)
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append(t) or True)
     monkeypatch.setattr(Telegram, "enabled", property(lambda self: True))
     monkeypatch.setattr(SmsApi, "enabled", property(lambda self: False))
     others = copy.deepcopy(SERP)                       # w wynikach Google tylko Air China i LOT, a oferta to Qatar
@@ -894,7 +894,7 @@ def test_public_channel_levels_and_summary(cfg, db, monkeypatch):
     from flightdeals.notify import SmsApi, Telegram
     sent = []
     monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append((self.chat_id, t, silent)) or True)
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: None)
     assert cfg["channel"]["levels"] == {"asia": ["steal", "good"], "europe": ["steal"], "world": ["steal", "good"]}
     cfg["channel"]["chat"] = "@kanal"
     chan = Telegram("t", "@kanal", db)
@@ -1508,7 +1508,7 @@ def test_one_call_verify_and_return_only_when_published(cfg, db, monkeypatch):
     # potwierdzona okazja, która idzie na kanał: 1 + 1 zapytanie, a we wpisie godzina sprawdzenia i oznaczenie reklamy
     sent = []
     monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append((self.chat_id, t)) or True)
-    monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
+    monkeypatch.setattr(SmsApi, "send", lambda self, t, silent=False: None)
     cfg["channel"]["chat"] = "@kanal"
     s2 = TwoStep()
     verifier = Verifier("key", cfg, db, s2)
@@ -1621,3 +1621,71 @@ def test_personal_alerts_by_airport_and_budget(cfg, db):
     # przycisk na stronie tylko z nazwą bota
     assert kapitan.bot_banner(cfg) == ""
     assert "t.me/KapitanOkazjaBot?start=www" in kapitan.bot_banner({**cfg, "personal": {"bot": "KapitanOkazjaBot"}})
+
+
+def test_error_fare_loud_budget_share_and_poll(cfg, db):
+    from dataclasses import replace
+    from flightdeals import extras, links, posts, public, social
+    from flightdeals.deals import is_error_fare
+    fresh = "2026-12-08T08:00:00Z"
+    # Bangkok zwykle ~3000 zł, teraz 1200 → błąd cenowy; Rzym 60 zamiast 150 → zwykła promocja (za mała kwota)
+    err = find_deal(cfg, "asia", "BKK", "economy", [replace(offer(1200, dest="BKK"), found_at=fresh)], 3000, 3000)
+    cheap_eu = find_deal(cfg, "europe", "ROM", "economy",
+                         [replace(offer(60, dest="ROM", group="europe"), found_at=fresh)], 150, 150)
+    nohist = find_deal(cfg, "asia", "BKK", "economy", [replace(offer(1200, dest="BKK"), found_at=fresh)], None)
+    assert is_error_fare(cfg, err) and not is_error_fare(cfg, cheap_eu) and not is_error_fare(cfg, nohist)
+    post = public.deal_post(cfg, err, NOW)
+    assert post.startswith("⚡ BŁĄD CENOWY? 🇹🇭 <b>Bangkok za 1200 zł</b>") and "hotel i urlop rezerwuj dopiero" in post
+    assert social.caption(cfg, social.deal_payload(cfg, err)).startswith("⚡ BŁĄD CENOWY?: Bangkok")
+    assert "—" not in post and "–" not in post
+
+    # dźwięk: 2 wpisy dziennie, błąd cenowy zawsze, w nocy nigdy
+    assert posts.loud(cfg, db, NOW) and posts.loud(cfg, db, NOW) and not posts.loud(cfg, db, NOW)
+    assert posts.loud(cfg, db, NOW, error_fare=True)
+    assert not posts.loud(cfg, db, NOW.replace(hour=23), error_fare=True)
+
+    class Chan:
+        enabled, chat_id = True, "@k"
+
+        def __init__(self):
+            self.calls = []
+
+        def _api(self, method, **p):
+            self.calls.append((method, p))
+            if method == "stopPoll":
+                return {"result": {"total_voter_count": 3, "options": [{"text": "🌏 Azja", "voter_count": 2},
+                                                                       {"text": "🗽 USA", "voter_count": 1}]}}
+            return {"result": {"message_id": 555}}
+
+    ch = Chan()
+    assert posts.share_button(cfg, ch, 77, "Bangkok za 1200 zł ✈️")
+    url = ch.calls[0][1]["reply_markup"]["inline_keyboard"][0][0]["url"]
+    assert url.startswith("https://t.me/share/url?url=https%3A%2F%2Ft.me%2Fkapitanokazja%2F77&text=Bangkok")
+    assert not posts.share_button(cfg, ch, None, "x")
+
+    # ankieta: tylko w niedzielę po 12, raz w tygodniu; poprzednia zamknięta, wyniki do Ciebie
+    sunday = datetime(2026, 12, 13, 12, 30, tzinfo=TZ)
+
+    class Priv:
+        enabled = True
+        got = []
+
+        def send(self, t, silent=False):
+            self.got.append(t)
+            return True
+
+    assert not posts.weekly_poll(cfg, db, ch, Priv(), NOW)                    # wtorek
+    assert posts.weekly_poll(cfg, db, ch, Priv(), sunday)
+    poll = [p for m, p in ch.calls if m == "sendPoll"][0]
+    assert "wiosną" not in poll["question"] and "zimą" in poll["question"] and poll["is_anonymous"]
+    assert not posts.weekly_poll(cfg, db, ch, Priv(), sunday.replace(hour=13))  # już w tym tygodniu
+    assert posts.weekly_poll(cfg, db, ch, Priv(), sunday + timedelta(days=7))
+    assert any(m == "stopPoll" for m, _ in ch.calls) and "🌏 Azja: 2" in Priv.got[0]
+
+    # auto na miejscu tylko tam, gdzie ma sens
+    links.set_partner(lambda url, sub: url + "#p")
+    try:
+        assert "auto na miejscu" in extras.channel_line("ES", "TCI") and "auto" not in extras.channel_line("JP", "TYO")
+        assert extras.airhelp() == "https://www.airhelp.com/pl/#p"
+    finally:
+        links.set_partner(None)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from . import dashboard, discover, kapitan, extras, links, personal, posts, public, reels, report, rss, social, threads
 from .db import Database
-from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
+from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_error_fare, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
 from .models import Deal, Offer, age_hours, age_text
 from .notify import (CABIN_PL, FRESHNESS_NOTE, GOOGLE_GAP, STALE_HOURS, SmsApi, google_gap, is_stale, Telegram, ascii_text,
@@ -209,10 +209,15 @@ def channel_batch(cfg: dict, deals: list[Deal], now: datetime) -> str:
 
 def _track(db: Database, channel, text: str, deals: list[Deal], cfg: dict, now: datetime) -> None:
     """Zapamiętaj wpis na kanale (do oznaczania „nieaktualne” i statystyk) - dodatek, nie może zatrzymać wysyłki."""
+    msg_id = getattr(channel, "last_id", None)
     try:
-        posts.track(db, getattr(channel, "last_id", None), text, [(d, public.title(cfg, d)) for d in deals], now)
+        posts.track(db, msg_id, text, [(d, public.title(cfg, d)) for d in deals], now)
     except Exception as exc:  # noqa: BLE001
         log.warning("Zapis wpisu z kanału: %s", exc)
+    d = deals[0]
+    hint = (f"{name(cfg, d.offer.destination)} za {d.offer.price:.0f} zł w obie strony ✈️" if len(deals) == 1
+            else "Tanie loty z Polski ✈️ " + ", ".join(f"{name(cfg, x.offer.destination)} {x.offer.price:.0f} zł" for x in deals[:3]))
+    posts.share_button(cfg, channel, msg_id, hint)
 
 
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
@@ -221,7 +226,8 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     sent = []
     prio = cfg.get("priority", [])
     group_order = list(cfg.get("_all_groups", cfg["groups"]))
-    deals = sorted(deals, key=lambda d: (d.offer.destination not in prio, -LEVEL_ORDER[d.level],
+    # ⚡ błąd cenowy pierwszy - dostaje limit Google Flights i kanał, zanim zjedzą je zwykłe okazje
+    deals = sorted(deals, key=lambda d: (not is_error_fare(cfg, d), d.offer.destination not in prio, -LEVEL_ORDER[d.level],
                                          group_order.index(d.offer.group) if d.offer.group in group_order else 9,
                                          d.effective_price))
     if not tg.enabled:
@@ -268,7 +274,8 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             record(deal)
             if channel is not None and channel.enabled and channel_wants(cfg, deal, now):
                 text = channel_post(cfg, deal, now)
-                if channel.send(text):  # błąd kanału nie blokuje Twoich alertów
+                quiet = not posts.loud(cfg, db, now, is_error_fare(cfg, deal))
+                if channel.send(text, silent=quiet):  # błąd kanału nie blokuje Twoich alertów
                     _track(db, channel, text, [deal], cfg, now)
                     social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
             if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
@@ -291,7 +298,7 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
                 record(deal)
             public = [d for d in batch if channel is not None and channel.enabled and channel_wants(cfg, d, now)]
             text = channel_batch(cfg, public, now) if public else ""
-            if public and channel.send(text):
+            if public and channel.send(text, silent=True):  # 👀 zawsze bez dźwięku
                 _track(db, channel, text, public, cfg, now)
                 for deal in public:
                     social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
@@ -536,6 +543,11 @@ def channel_summary(cfg: dict, db: Database, now: datetime) -> str:
     url = cfg.get("site", {}).get("public_url") or cfg["notify"].get("dashboard_url")  # publiczny kanał → publiczna strona
     if url:
         lines.append(f'<a href="{html.escape(url)}">📈 Wszystkie ceny i historia</a>')
+    if today.weekday() == 0:  # raz w tygodniu: odszkodowania za opóźnione loty (przydatne + partner)
+        ah = extras.airhelp("kanal")
+        if ah:
+            lines.append(f'\n✈️ Lot opóźniony o 3+ h albo odwołany? Należy Ci się do 600 € odszkodowania: '
+                         f'<a href="{html.escape(ah)}">sprawdź w AirHelp</a>')
     lines.append(public.AD_NOTE)
     return "\n".join(lines)
 
@@ -684,6 +696,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         text = channel_summary(cfg, db, now)
         if text and channel.send(text, silent=True):  # bez dźwięku - to nie jest pilna okazja
             db.set("channel_summary_day", today)
+    try:  # niedzielna ankieta na kanale (zaangażowanie + wiemy, czego ludzie szukają)
+        posts.weekly_poll(cfg, db, channel, tg, now)
+    except Exception:  # noqa: BLE001
+        log.exception("Ankieta na kanale")
 
     # 4) Instagram: publikacja kart narysowanych w poprzednim przebiegu (już są na stronie)
     if cfg.get("instagram", {}).get("enabled"):

@@ -222,3 +222,16 @@ def abroad_saving_ok(cfg: dict, eff: float, poland: float | None) -> bool:
     ab = cfg.get("abroad", {})
     need = max(ab.get("min_saving_pln", 0), ab.get("min_saving_pct", 0) * poland)
     return poland - eff >= max(need, 1)
+
+
+def is_error_fare(cfg: dict, deal) -> bool:
+    """⚡ Prawdopodobny błąd cenowy: STEAL o połowę (domyślnie) taniej niż zwykle i z dużą oszczędnością w złotówkach.
+    Zwykłe promocje tanich linii w Europie (40 zł zamiast 150 zł) tu nie wpadają - za mała kwota."""
+    ec = cfg.get("error_fare", {})
+    if not ec.get("enabled", True) or deal is None or deal.level != "steal":
+        return False
+    usual = deal.typical or deal.baseline
+    if not usual:  # bez historii cen nie wiemy, co jest „zwykle” - nie ogłaszamy błędu na wyrost
+        return False
+    eff = deal.effective_price
+    return eff <= usual * (1 - ec.get("drop", 0.5)) and usual - eff >= ec.get("min_saving_pln", 800)

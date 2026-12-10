@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 import logging
 from datetime import datetime, timedelta
+from urllib.parse import quote
 
 from .db import Database
 from .models import Deal
@@ -118,3 +119,77 @@ def stats(db: Database) -> dict:
         "SELECT price, usual FROM channel_posts WHERE usual IS NOT NULL AND usual > price")]
     return {"count": n or 0, "since": first or "", "avg_drop": sum(drops) / len(drops) if drops else None,
             "gone": db.conn.execute("SELECT COUNT(*) FROM channel_posts WHERE status = 'gone'").fetchone()[0]}
+
+
+def loud(cfg: dict, db: Database, now: datetime, error_fare: bool = False) -> bool:
+    """Czy wpis ma dzwonić. Najwyżej `loud_per_day` (2) dźwiękowe wpisy dziennie i tylko w dzień - reszta cicho
+    (badania kanałów: przy częstszych powiadomieniach ludzie wyciszają kanał). Błąd cenowy dzwoni zawsze (w dzień)."""
+    ch = cfg.get("channel", {})
+    start, end = ch.get("loud_hours", [8, 22])
+    if not start <= now.hour < end:
+        return False
+    key = f"loud:{now.date().isoformat()}"
+    n = int(db.get(key) or 0)
+    if not error_fare and n >= ch.get("loud_per_day", 2):
+        return False
+    db.set(key, str(n + 1))
+    return True
+
+
+def share_button(cfg: dict, channel, msg_id: int | None, hint: str) -> bool:
+    """Pod wpisem przycisk „📤 Wyślij znajomemu” - otwiera wybór czatu z linkiem do tego wpisu."""
+    user = cfg.get("channel", {}).get("username", "")
+    if not msg_id or not user or not getattr(channel, "enabled", False):
+        return False
+    url = (f"https://t.me/share/url?url={quote(f'https://t.me/{user}/{msg_id}', safe='')}"
+           f"&text={quote(hint, safe='')}")
+    try:
+        channel._api("editMessageReplyMarkup", chat_id=channel.chat_id, message_id=int(msg_id),
+                     reply_markup={"inline_keyboard": [[{"text": "📤 Wyślij znajomemu", "url": url}]]})
+        return True
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Przycisk udostępniania: %s", exc)
+        return False
+
+
+POLL_OPTIONS = ["🌏 Azja (Japonia, Tajlandia, Wietnam)", "☀️ Ciepła Europa (Hiszpania, Włochy, Grecja)",
+                "🏝️ Wyspy (Kanary, Malta, Cypr)", "🌴 Egzotyka (Bali, Malediwy, Meksyk)", "🗽 Nowy Jork i Dubaj",
+                "🏙️ City break na weekend"]
+SEASON = {12: "zimą", 1: "zimą", 2: "zimą", 3: "wiosną", 4: "wiosną", 5: "wiosną", 6: "latem", 7: "latem",
+          8: "latem", 9: "jesienią", 10: "jesienią", 11: "jesienią"}
+
+
+def weekly_poll(cfg: dict, db: Database, channel, tg, now: datetime) -> bool:
+    """Raz w tygodniu (niedziela po 12:00) ankieta na kanale, bez dźwięku. Poprzednią zamykamy, a wyniki idą
+    do Ciebie prywatnie - wiadomo, czego ludzie szukają."""
+    pc = cfg.get("channel", {}).get("poll", {})
+    if not pc.get("enabled", True) or channel is None or not getattr(channel, "enabled", False):
+        return False
+    if now.weekday() != pc.get("weekday", 6) or now.hour < pc.get("hour", 12):
+        return False
+    week = f"{now.isocalendar()[0]}-{now.isocalendar()[1]}"
+    if db.get("poll_week") == week:
+        return False
+    old = db.get("poll_msg")
+    if old:
+        try:
+            res = channel._api("stopPoll", chat_id=channel.chat_id, message_id=int(old))["result"]
+            total = res.get("total_voter_count", 0)
+            lines = [f"{o['text']}: {o['voter_count']}" for o in sorted(res.get("options", []), key=lambda o: -o["voter_count"])]
+            if tg is not None and getattr(tg, "enabled", False):
+                tg.send(f"🗳️ Wyniki ankiety z kanału ({total} głosów):\n" + "\n".join(html.escape(x) for x in lines),
+                        silent=True)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Zamknięcie ankiety: %s", exc)
+    q = f"✈️ Dokąd najchętniej polecisz {SEASON[(now.month % 12) + 1]}? Zaznacz wszystko, co Cię kusi."
+    try:
+        r = channel._api("sendPoll", chat_id=channel.chat_id, question=q[:300],
+                         options=[{"text": o} for o in pc.get("options", POLL_OPTIONS)], is_anonymous=True,
+                         allows_multiple_answers=True, disable_notification=True)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Ankieta na kanale: %s", exc)
+        db.set("poll_week", week)  # nie próbujemy co pół godziny
+        return False
+    db.set("poll_week", week)
+    db.set("poll_msg", str(r["result"]["message_id"]))
+    return True

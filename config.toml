@@ -320,6 +320,21 @@ summary_hour = 18                    # codzienne zestawienie najtańszych cen (b
 summary_top = 6                      # ile kierunków z każdej grupy w zestawieniu
 expire = true                        # po skanie: wpis z okazją, której już nie ma, dostaje „❌ Nieaktualne” (edycja, bez dźwięku)
 expire_days = 10                     # jak długo pilnujemy wpisów
+loud_per_day = 2                     # tyle wpisów dziennie dzwoni (najlepsze 🔥); reszta bez dźwięku, ⚡ błąd cenowy zawsze
+loud_hours = [8, 22]                 # poza tymi godzinami wszystko bez dźwięku
+
+[channel.poll]
+# niedzielna ankieta na kanale „dokąd najchętniej polecisz?” (bez dźwięku); wyniki poprzedniej idą do Ciebie
+enabled = true
+weekday = 6                          # 6 = niedziela
+hour = 12
+
+[error_fare]
+# ⚡ BŁĄD CENOWY?: STEAL co najmniej o `drop` taniej niż zwykle (z historii cen) i oszczędność >= min_saving_pln.
+# Idzie pierwszy (limit Google), dzwoni na kanale zawsze i ma instrukcję, jak bezpiecznie kupić.
+enabled = true
+drop = 0.5
+min_saving_pln = 800
 # Opis kanału (max 255 znaków). Bot ustawia go sam po każdej zmianie tekstu (potrzebne prawo admina
 # "Zmiana informacji o kanale").
 description = """

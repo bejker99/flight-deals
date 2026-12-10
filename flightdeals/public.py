@@ -10,7 +10,7 @@ from datetime import datetime
 
 from . import extras, links
 from .airlines import airline_name
-from .deals import airport_change, from_elsewhere, is_self_transfer, no_checked_bag
+from .deals import airport_change, from_elsewhere, is_error_fare, is_self_transfer, no_checked_bag
 from .models import Deal, Offer, age_hours, age_text
 from .notify import GOOGLE_GAP, google_gap, name, name_from
 from .route import total_minutes
@@ -67,6 +67,8 @@ def _stops(o: Offer) -> str:
 def title(cfg: dict, deal: Deal, country: str | None = None) -> str:
     o = deal.offer
     icon = "🔥" if deal.level == "steal" else "👀"
+    if is_error_fare(cfg, deal):
+        icon = "⚡ BŁĄD CENOWY? "
     biz = " biznes" if o.cabin == "business" else ""
     where = html.escape(name(cfg, o.destination))
     return (f"{icon}{flag(country or COUNTRY.get(o.destination))} <b>{where}{biz} za {o.price:.0f} zł</b> "
@@ -93,6 +95,10 @@ def facts(cfg: dict, deal: Deal, now: datetime) -> list[str]:
     usual = deal.typical or deal.baseline
     if usual and usual > o.price * 1.05:
         lines.append(f"📉 zwykle ~{usual:.0f} zł - taniej o {1 - o.price / usual:.0%}")
+    if is_error_fare(cfg, deal):
+        lines.append("⚡ To wygląda na błąd w cenie. Takie bilety znikają w kilkanaście minut, a linia może je anulować "
+                     "(wtedy oddaje pieniądze). Kupuj od razu, ale hotel i urlop rezerwuj dopiero, gdy bilet jest "
+                     "potwierdzony (1-2 dni). Nie dzwoń do linii z pytaniem o cenę.")
     if is_self_transfer(cfg, o):
         change = airport_change(o)
         lines.append("⚠️ bilety łączone" + (f" ze zmianą lotniska ({html.escape(change)})" if change and change != "po drodze"

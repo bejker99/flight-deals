@@ -172,7 +172,9 @@ def run_discover(cfg: dict, db: Database, client, channel, now: datetime) -> int
             break
         if not should_post(db, f, now, dc.get("repeat_days", 14)):
             continue
-        if channel.send(post(cfg, f, now)):
+        if channel.send(post(cfg, f, now), silent=True):  # odkrycia bez dźwięku - dzwonią tylko najlepsze okazje
+            posts.share_button(cfg, channel, getattr(channel, "last_id", None),
+                               f"{f.name} za {f.offer.price:.0f} zł w obie strony ✈️")
             db.record_alert(f"discover|{f.offer.destination}", "discover", f.offer.price, now)
             try:  # do statystyk strony (odkryć nie oznaczamy jako nieaktualne - nie skanujemy tych kierunków)
                 posts.track(db, None, "", [(Deal("discover", f.offer, f.offer.price, None, "", typical=f.usual), "")], now,

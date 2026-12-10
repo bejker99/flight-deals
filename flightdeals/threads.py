@@ -120,7 +120,7 @@ def length(text: str) -> int:
 def text(cfg: dict, p: dict, link: str, extra: list | tuple = ()) -> str:
     """Tekst posta. `extra` = [(emoji, opis, link)] - eSIM/atrakcje; wypadają pierwsze, gdy brak miejsca."""
     ch = cfg.get("channel", {}).get("username", "")
-    head = {"steal": "🔥", "good": "👀", "discover": "🎯"}[p["kind"]]
+    head = "⚡ BŁĄD CENOWY?" if p.get("error") else {"steal": "🔥", "good": "👀", "discover": "🎯"}[p["kind"]]
     d1, d2 = date.fromisoformat(p["depart"]), date.fromisoformat(p["ret"])
     lines = [f"{head} {p['city']} {flag(p['country'])} za {social._price(p['price'])} zł w obie strony!",
              f"🗓️ {d1:%d.%m}-{d2:%d.%m.%Y} ({social._days(p['stay'])}) · {p['from']}"]

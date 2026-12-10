@@ -1,4 +1,6 @@
-"""Dodatki pod okazją: 📶 eSIM (Yesim) do krajów spoza roamingu UE i 🎟️ atrakcje (Klook) w Azji i dalej.
+"""Dodatki pod okazją: 📶 eSIM (Yesim) do krajów spoza roamingu UE, 🎟️ atrakcje (Klook) w Azji i dalej,
+🚗 wynajem auta (DiscoverCars) tam, gdzie bez auta trudno (wyspy, Sycylia, Algarve, Gruzja...).
+Do tego ✈️ odszkodowania za opóźniony lot (AirHelp) - na stronie i raz w tygodniu w zestawieniu na kanale.
 
 Linki partnerskie robi API Travelpayouts (links/v1/create) - raz na adres i SubID, potem są w bazie
 (kv „partner:<sub>:<adres>”). Gdy API odmówi (np. program nieaktywny), zapisujemy powód
@@ -35,6 +37,22 @@ KLOOK_CITY = {
 }
 
 
+# Wynajem auta ma sens: wyspy i regiony, gdzie komunikacja publiczna słabo dociera do plaż i atrakcji.
+CAR_DEST = {"TCI", "LPA", "PMI", "CTA", "PMO", "FAO", "AGP", "ALC", "HER", "RHO", "LCA", "PFO", "MLA", "KUT", "TBS",
+            "AGA", "DPS", "CMB", "CUN", "OPO", "LIS", "BRI", "NAP"}
+CAR_URL = "https://www.discovercars.com/"
+AIRHELP_URL = "https://www.airhelp.com/pl/"
+
+
+def car_url(iata: str | None) -> str | None:
+    return CAR_URL if (iata or "").upper() in CAR_DEST else None
+
+
+def airhelp(sub: str = "www") -> str | None:
+    """Link partnerski AirHelp (odszkodowanie do 600 € za opóźniony lub odwołany lot) albo None."""
+    return links.partner(AIRHELP_URL, sub)
+
+
 def esim_url(country: str | None) -> str | None:
     c = (country or "").upper()
     if len(c) != 2 or c in EU_ROAMING:
@@ -52,7 +70,8 @@ def links_for(country: str | None, iata: str | None, sub: str) -> list[tuple[str
     """[(emoji, opis, link partnerski)] - tylko te, dla których jest gotowy link partnerski."""
     out = []
     for emoji, label, url in (("📶", "internet (eSIM)", esim_url(country)),
-                              ("🎟️", "atrakcje i wycieczki", klook_url(iata))):
+                              ("🎟️", "atrakcje i wycieczki", klook_url(iata)),
+                              ("🚗", "auto na miejscu", car_url(iata))):
         link = links.partner(url, sub) if url else None
         if link:
             out.append((emoji, label, link))
@@ -73,6 +92,7 @@ def warm(cfg: dict, db, now: datetime, sub: str = "kanal") -> int:
     from .public import COUNTRY
     dests = {d for g in cfg.get("groups", {}).values() for d in g.get("destinations", [])}
     n = sum(len(links_for(COUNTRY.get(d), d, sub)) for d in sorted(dests))
+    n += sum(1 for s in (sub, "www") if airhelp(s))
     db.set(key, str(n))
     return n
 

@@ -175,3 +175,18 @@ Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i kli
 - **Uruchomienie:** bot z BotFathera → sekret `KAPITAN_BOT_TOKEN` w GitHubie → ręcznie workflow „Wyszukiwarka
   (serwer)” (podłącza webhook, komendy i opis bota) → nazwa bota w `[personal] bot` (przycisk na stronie).
 - Linki do biletów mają SubID `osobisty` (w raporcie tygodniowym: „bot Kapitana (osobiste alerty)”).
+
+## ⚡ Błąd cenowy, dźwięk na kanale, ankieta, dodatki
+
+- **⚡ BŁĄD CENOWY?** (`[error_fare]`, `deals.is_error_fare`): STEAL co najmniej 50% taniej niż zwykle (z historii)
+  i taniej o co najmniej 800 zł. Bez historii cen nigdy (nie wiemy, co jest „zwykle”). Taka okazja idzie pierwsza
+  (dostaje limit Google), na kanale zawsze z dźwiękiem, z instrukcją: kup od razu, hotel dopiero po potwierdzeniu
+  biletu. Oznaczenie też na karcie IG, w reelsie, na Threads, w Twoim alercie i SMS-ie („BLAD CENOWY?”).
+- **Dźwięk na kanale** (`[channel] loud_per_day`, `loud_hours`): najwyżej 2 wpisy dziennie z dźwiękiem (🔥),
+  8:00-22:00; 👀, odkrycia, zestawienie i ankieta zawsze cicho. Przy częstych powiadomieniach ludzie wyciszają kanał.
+- **📤 Wyślij znajomemu**: pod każdym wpisem z okazją przycisk, który otwiera wybór czatu z linkiem do wpisu.
+- **Ankieta** (`[channel.poll]`): w niedzielę po 12:00 „Dokąd najchętniej polecisz (pora roku)?”, wielokrotny wybór.
+  Tydzień później bot ją zamyka, a wyniki dostajesz prywatnie.
+- **Dodatki:** 🚗 auto na miejscu (DiscoverCars) przy wyspach i regionach, gdzie bez auta trudno (`extras.CAR_DEST`);
+  ✈️ AirHelp (odszkodowanie 250-600 € za opóźniony lub odwołany lot) na stronie i w poniedziałkowym zestawieniu.
+  Działają, gdy programy DiscoverCars i AirHelp są dołączone w Travelpayouts (inaczej po prostu ich nie ma).

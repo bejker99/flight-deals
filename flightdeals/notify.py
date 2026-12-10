@@ -12,7 +12,7 @@ import requests
 
 from . import links
 from .airlines import airline_name
-from .deals import airport_change, baggage_status, baggage_text, from_elsewhere, is_combo, is_self_transfer, no_checked_bag
+from .deals import airport_change, baggage_status, baggage_text, from_elsewhere, is_combo, is_error_fare, is_self_transfer, no_checked_bag
 from .db import Database
 from .models import Deal, Offer, age_hours, age_text
 from .route import day, leg_text, parse_route, total_minutes
@@ -323,7 +323,8 @@ def _alt_text(cfg: dict, label: str, alt: Offer, best: Offer) -> str:
 def format_deal(cfg: dict, deal: Deal, now: datetime | None = None) -> str:
     o = deal.offer
     lines = [
-        ("🌍 " if cfg.get("_abroad") else "") + headline(cfg, deal),
+        ("⚡ <b>MOŻLIWY BŁĄD CENOWY</b> - zwykle dużo drożej, może zniknąć w minuty\n" if is_error_fare(cfg, deal) else "")
+        + ("🌍 " if cfg.get("_abroad") else "") + headline(cfg, deal),
         f"📅 {day(o.depart)} - {day(o.ret)}.{o.ret:%Y} ({o.stay_days} dni) · bilet w obie strony, "
         f"{html.escape(o.origin_airport)} → {html.escape(o.destination_airport)}",
         f"✈️ {html.escape(carrier_text(cfg, o, deal.verification))}",
@@ -443,6 +444,6 @@ def format_sms(cfg: dict, deal: Deal) -> str:
     o = deal.offer
     cabin = "BIZNES " if o.cabin == "business" else ""
     return ascii_text(
-        f"STEAL {cabin}{name(cfg, o.origin)}-{name(cfg, o.destination)} "
+        f"{'BLAD CENOWY?' if is_error_fare(cfg, deal) else 'STEAL'} {cabin}{name(cfg, o.origin)}-{name(cfg, o.destination)} "
         f"{o.price:.0f} zl {o.depart:%d.%m}-{o.ret:%d.%m}. Szczegoly na Telegramie."
     )[:160]

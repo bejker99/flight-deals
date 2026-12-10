@@ -316,6 +316,17 @@ def join_banner(cfg: dict) -> str:
             f'<em>Dołącz</em></a>') + bot_banner(cfg)
 
 
+def helpful_box() -> str:
+    """Przydatne po zakupie: odszkodowanie za opóźniony lot (AirHelp, link partnerski)."""
+    ah = extras.airhelp(SUB)
+    if not ah:
+        return ""
+    return (f'<details class="card" style="margin-top:12px"><summary><b>Lot opóźniony albo odwołany?</b></summary>'
+            f'<p class="muted" style="margin:8px 0 0">Gdy lot z UE albo do UE (linią z UE) przyleci 3 h lub więcej po czasie '
+            f'albo zostanie odwołany krótko przed wylotem, możesz dostać 250-600 € odszkodowania, niezależnie od ceny '
+            f'biletu. <a href="{html.escape(ah)}">Sprawdź swój lot w AirHelp</a> (link partnerski).</p></details>')
+
+
 def bot_banner(cfg: dict) -> str:
     """Przycisk do bota z osobistymi alertami (gdy w configu jest jego nazwa)."""
     bot = cfg.get("personal", {}).get("bot", "")
@@ -433,6 +444,7 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
             label = f"✈️ {group['name']}: pozostałe kierunki" if hits else f"✈️ {group['name']}"
             out.append(f'<h2>{html.escape(label)}</h2><div class="grid">{cards_for(pairs)}</div>')
     out.append(HOWTO)
+    out.append(helpful_box())
     out.append(f'<p class="muted" style="margin-top:16px;font-size:12px">Ceny: Aviasales (Travelpayouts), '
                f'część potwierdzona w Google Flights. Aktualizacja {now:%d.%m.%Y %H:%M}. '
                f'Reklama: linki do biletów, eSIM i atrakcji są afiliacyjne (dostaję prowizję, cena dla Ciebie ta sama). '
