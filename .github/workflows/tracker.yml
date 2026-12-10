@@ -132,6 +132,7 @@ jobs:
           cp web/* site/ 2>/dev/null || true   # ikony, manifest i service worker (aplikacja na telefon)
           if [ -f data/kapitan/index.html ]; then   # podgląd publicznej strony Kapitana Okazji: /kapitan/
             mkdir -p site/kapitan && cp data/kapitan/*.html site/kapitan/
+            if [ -f data/kapitan/loty/index.html ]; then mkdir -p site/kapitan/loty && cp data/kapitan/loty/*.html site/kapitan/loty/; fi
             cp web/logo.svg web/kapitan-180.png web/kapitan-512.png site/kapitan/
           fi
 
@@ -147,6 +148,7 @@ jobs:
         run: |
           if [ -z "$TOKEN" ] || [ ! -f data/kapitan/index.html ]; then echo "Pomijam: brak tokenu albo strony"; exit 0; fi
           rm -rf pub && mkdir pub && cp data/kapitan/*.html pub/
+          if [ -f data/kapitan/loty/index.html ]; then mkdir -p pub/loty && cp data/kapitan/loty/*.html pub/loty/; fi   # kierunki i lotniska
           cp data/kapitan/sitemap.xml data/kapitan/robots.txt pub/ 2>/dev/null || true   # dla Google
           cp web/logo.svg web/kapitan-180.png web/kapitan-512.png pub/
           echo "$DOMAIN" > pub/CNAME && touch pub/.nojekyll

@@ -7,6 +7,7 @@ tabel z alertami, progów, wyszukiwarki z PIN-em i strony "z zagranicy".
 from __future__ import annotations
 
 import html
+import logging
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ from .notify import (GOOGLE_GAP, STALE_HOURS, carrier_text, combo_text, google_g
 from .public import COUNTRY, _stops, flag
 from .route import day, total_minutes
 from .verify import Verification, summary_lines
+
+log = logging.getLogger(__name__)
 
 DIR = "kapitan"  # podkatalog obok stron dashboardu (data/kapitan/); stąd strona idzie na kapitanokazja.pl
 SUB = "www"      # SubID linków partnerskich z tej strony (osobno w statystykach)
@@ -294,6 +297,10 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
     extra = extras.channel_line(country, dest, SUB)
     if extra:
         rows.append(f'<div class="kv">{extra}</div>')
+    loty = cfg.get("_loty") or {}
+    if dest in loty:  # strona kierunku: ceny ze wszystkich lotnisk, historia, miesiące
+        rows.append(f'<div class="kv"><a class="live" href="{e(loty[dest])}">📈 {e(name(cfg, dest))}: '
+                    f'ceny ze wszystkich lotnisk i historia</a></div>')
     rows.append(_months(db.month_min(dest, cabin),
                         lambda eff, lg: classify(cfg, gkey, dest, cabin, eff, base, typical, lg)[0],
                         best.destination_airport, cabin))
@@ -305,13 +312,14 @@ def _card(cfg: dict, db: Database, gkey: str, dest: str, cabin: str, alert_by_ke
             '</div></div>')
 
 
-def join_banner(cfg: dict) -> str:
-    """Przycisk do publicznego kanału (tam są linki do biletów) - na każdej zakładce, pod nagłówkiem."""
+def join_banner(cfg: dict, root: str = "") -> str:
+    """Przycisk do publicznego kanału (tam są linki do biletów) - na każdej zakładce, pod nagłówkiem.
+    `root` = droga do katalogu strony (np. "../" dla stron w loty/)."""
     ch = cfg.get("channel", {}).get("username", "")
     if not ch:
         return ""
     return (f'<a class="join" href="https://t.me/{html.escape(ch)}" target="_blank" rel="noopener">'
-            f'<img src="logo.svg" alt=""><span><b>Okazje na bieżąco na Telegramie</b>'
+            f'<img src="{root}logo.svg" alt=""><span><b>Okazje na bieżąco na Telegramie</b>'
             f'<small>Kanał Kapitana Okazji: nowe tanie loty od razu, gdy się pojawią</small></span>'
             f'<em>Dołącz</em></a>') + bot_banner(cfg)
 
@@ -327,27 +335,37 @@ def bot_banner(cfg: dict) -> str:
             f'<em>Ustaw</em></a>')
 
 
-def _nav(cfg: dict, current: str) -> str:
+LOTY = "loty/"  # strony z kierunkami i lotniskami (seo.py), w podkatalogu
+
+
+def _nav(cfg: dict, current: str, root: str = "") -> str:
     groups = cfg.get("_all_groups", cfg["groups"])
-    tabs = [f'<a href="{f}"{" class=\"on\"" if f == current else ""}>{label}</a>'
+    tabs = [f'<a href="{root}{f}"{" class=\"on\"" if f == current else ""}>{label}</a>'
             for f, label, g in PAGES if g in groups]
+    if cfg.get("_loty") is not None:  # wszystkie kierunki i lotniska (strony w loty/)
+        on = " class=\"on\"" if current == LOTY else ""
+        tabs.append(f'<a href="{root}{LOTY}"{on}>✈️ Wszystkie kierunki</a>')
     return f'<nav class="tabs">{"".join(tabs)}</nav>' if len(tabs) > 1 else ""
 
 
-def _head(cfg: dict, title: str, desc: str, page: str) -> str:
+def _head(cfg: dict, title: str, desc: str, page: str, root: str = "", noindex: bool = False) -> str:
+    """Meta, ikony i adres kanoniczny. `page` względem katalogu strony (np. "loty/bangkok.html"),
+    `root` = droga do tego katalogu, `noindex` = strona za uboga w dane, żeby ją pokazywać w Google."""
     base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
     e = html.escape
     meta = [f'<title>{e(title)}</title>', f'<meta name="description" content="{e(desc)}">',
             f'<meta property="og:title" content="{e(title)}">', f'<meta property="og:description" content="{e(desc)}">',
             '<meta property="og:type" content="website">', '<meta property="og:locale" content="pl_PL">',
-            '<link rel="icon" type="image/svg+xml" href="logo.svg">',
-            '<link rel="apple-touch-icon" href="kapitan-180.png">',
+            f'<link rel="icon" type="image/svg+xml" href="{root}logo.svg">',
+            f'<link rel="apple-touch-icon" href="{root}kapitan-180.png">',
             '<meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">',
             '<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">']
     if base:
-        url = f"{base}/" + ("" if page == "index.html" else page)
+        url = f"{base}/" + page.removesuffix("index.html")  # katalog zamiast .../index.html
         meta += [f'<link rel="canonical" href="{e(url)}">', f'<meta property="og:url" content="{e(url)}">',
                  f'<meta property="og:image" content="{e(base)}/kapitan-512.png">']
+        if noindex:
+            meta.append('<meta name="robots" content="noindex">')
     else:  # podgląd pod tymczasowym adresem: jeszcze nie do wyszukiwarek
         meta.append('<meta name="robots" content="noindex,nofollow">')
     return "".join(meta)
@@ -436,25 +454,40 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
     out.append(f'<p class="muted" style="margin-top:16px;font-size:12px">Ceny: Aviasales (Travelpayouts), '
                f'część potwierdzona w Google Flights. Aktualizacja {now:%d.%m.%Y %H:%M}. '
                f'Reklama: linki do biletów, eSIM i atrakcji są afiliacyjne (dostaję prowizję, cena dla Ciebie ta sama). '
-               f'Kanał: <a href="https://t.me/{html.escape(cfg.get("channel", {}).get("username", ""))}">Telegram</a>.</p>')
+               f'Kanał: <a href="https://t.me/{html.escape(cfg.get("channel", {}).get("username", ""))}">Telegram</a>.'
+               + (f' <a href="{LOTY}">Wszystkie kierunki i lotniska</a>.' if cfg.get("_loty") is not None else "")
+               + '</p>')
     out.append(f'<script>{PUBLIC_JS}</script></div></body></html>')
     return _external_new_tab("".join(out))
 
 
 def write_all(cfg: dict, db: Database, out_dir: Path, now: datetime) -> list[str]:
-    """Wszystkie zakładki do out_dir (np. data/kapitan/); linki partnerskie z SubID "www"."""
+    """Wszystkie zakładki do out_dir (np. data/kapitan/); linki partnerskie z SubID "www".
+    Do tego strony kierunków i lotnisk w loty/ (seo.py) - ich błąd nie psuje zakładek."""
     out_dir.mkdir(parents=True, exist_ok=True)
     done = []
+    seo_pages: list[tuple[str, bool]] = []  # (ścieżka względem out_dir, do Google?)
+    loty = None                              # kierunek → adres jego strony (link z kafelka)
     with links.subid(SUB):
+        try:
+            from . import seo
+            seo_pages, slugs = seo.write_all(cfg, db, out_dir / "loty", now)
+            loty = {d: f"loty/{f}" for d, f in slugs.items()}
+        except Exception:  # noqa: BLE001
+            log.exception("Strony kierunków (loty/): błąd")
         for f, _, g in PAGES:
             if g in cfg["groups"]:
-                v = {**cfg, "groups": {g: cfg["groups"][g]}, "_all_groups": cfg["groups"], "_page": f}
+                v = {**cfg, "groups": {g: cfg["groups"][g]}, "_all_groups": cfg["groups"], "_page": f, "_loty": loty}
                 (out_dir / f).write_text(render(v, db, now), encoding="utf-8")
                 done.append(f)
     base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
     if base:  # dla Google: mapa strony + robots.txt (tylko pod prawdziwym adresem)
         urls = "".join(f"<url><loc>{html.escape(base)}/{'' if f == 'index.html' else f}</loc>"
                        f"<lastmod>{now:%Y-%m-%d}</lastmod><changefreq>hourly</changefreq></url>" for f in done)
+        # strony z kierunkami: tylko te z wystarczającą ilością danych (reszta ma noindex)
+        urls += "".join(f"<url><loc>{html.escape(base)}/{f.removesuffix('index.html')}</loc>"
+                        f"<lastmod>{now:%Y-%m-%d}</lastmod><changefreq>daily</changefreq></url>"
+                        for f, ok in seo_pages if ok)
         (out_dir / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>'
                                              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                                              f"{urls}</urlset>\n", encoding="utf-8")

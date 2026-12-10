@@ -1621,3 +1621,98 @@ def test_personal_alerts_by_airport_and_budget(cfg, db):
     # przycisk na stronie tylko z nazwą bota
     assert kapitan.bot_banner(cfg) == ""
     assert "t.me/KapitanOkazjaBot?start=www" in kapitan.bot_banner({**cfg, "personal": {"bot": "KapitanOkazjaBot"}})
+
+
+def test_seo_slug_and_genitive(cfg):
+    from flightdeals import seo
+    assert seo.slug("Gdańsk") == "gdansk" and seo.slug("Wrocławia") == "wroclawia"
+    assert seo.slug("Ho Chi Minh") == "ho-chi-minh" and seo.slug("Cancún") == "cancun"
+    assert seo.slug("Łódź Żółć ĄĘŚ") == "lodz-zolc-aes" and seo.slug("  Nowy  Jork! ") == "nowy-jork"
+    assert seo.slug(seo.slug("Gran Canaria")) == "gran-canaria"  # stała postać
+    dests = {d for g in cfg["groups"].values() for d in g["destinations"]}
+    missing = [cfg["names"].get(d, d) for d in dests if cfg["names"].get(d, d) not in seo.DEST_GEN]
+    assert missing == []  # każdy kierunek z configu ma dopełniacz
+    slugs = [seo.slug(cfg["names"][d]) for d in dests]
+    assert len(set(slugs)) == len(slugs) and all(s.isascii() for s in slugs)
+    assert seo.to_dest(cfg, "BKK") == "do Bangkoku" and seo.to_dest(cfg, "TYO") == "do Tokio"
+    assert seo.to_dest(cfg, "ATH") == "do Aten" and seo.to_dest(cfg, "NYC") == "do Nowego Jorku"
+    assert seo.to_dest(cfg, "PMI") == "na Majorkę" and seo.to_dest(cfg, "MLE") == "na Malediwy"
+    assert seo.dest_gen(cfg, "XXX") == "XXX"  # brak nazwy: bez zmian
+    assert seo.origin_file(cfg, "KRK") == "z-krakowa.html" and seo.origin_file(cfg, "KTW") == "z-katowic.html"
+
+
+def _seo_data(db, days=10):
+    """Bangkok z 3 lotnisk + tydzień historii; Tokio tylko z Warszawy, bez historii."""
+    items = [(offer(3100, dest="BKK", origin="KRK"), 3100), (offer(2900, dest="BKK", origin="WAW"), 2900),
+             (offer(3300, dest="BKK", origin="GDN"), 3300), (offer(3050, dest="BKK", origin="WAW", d0=date(2027, 3, 1)), 3050),
+             (offer(3800, dest="TYO"), 3800), (offer(7900, dest="BKK", cabin="business"), 7900),
+             (offer(150, dest="ROM", origin="KRK", group="europe"), 150), (offer(180, dest="ROM", group="europe"), 180)]
+    db.add_observations(NOW, items)
+    for i in range(days):
+        db.update_daily_min((NOW - timedelta(days=i + 1)).date(), "BKK", "economy", 3600 + i * 10)
+    db.set_month_min("BKK", "economy", NOW, [
+        ("2027-02", 2900, 2900, "2027-02-01", "2027-02-11", "WAW", 0, 0),
+        ("2027-03", 3050, 3050, "2027-03-01", "2027-03-11", "WAW", 0, 0),
+        ("2027-04", 3900, 3900, "2027-04-01", "2027-04-11", "WAW", 0, 0)])
+    db.set("last_scan", NOW.isoformat(timespec="seconds"))
+
+
+def test_seo_pages(cfg, db, tmp_path):
+    from flightdeals import kapitan, links
+    links.set_affiliate(cfg["affiliate"]["aviasales"], "strona")
+    cfg["site"] = {"public_url": "https://kapitanokazja.pl/"}
+    _seo_data(db)
+    kapitan.write_all(cfg, db, tmp_path, NOW)
+    loty = tmp_path / "loty"
+    pages = {p.name: p.read_text() for p in loty.glob("*.html")}
+    n_dest = len({d for g in cfg["groups"].values() for d in g["destinations"]})
+    assert len(pages) == n_dest + 6 + 1  # kierunki + lotniska + spis
+    for f, t in pages.items():  # tylko krótkie myślniki
+        assert "—" not in t and "–" not in t, f
+    bkk = pages["bangkok.html"]
+    assert "<title>Tanie loty do Bangkoku z Polski - aktualne ceny i historia | Kapitan Okazja</title>" in bkk
+    assert "<h1" in bkk and "2900 zł</b> z Warszawy" in bkk and "z Krakowa" in bkk and "Gdańsk" in bkk
+    assert "Poznań" in bkk and "brak biletu" in bkk                # lotnisko bez oferty też widać
+    assert "marker=818828.www" in bkk                              # link partnerski z SubID strony
+    assert '"@type": "FAQPage"' in bkk and "Ile kosztuje lot do Bangkoku?" in bkk and "Kiedy najtaniej" in bkk
+    assert "Z jakiego lotniska najtaniej?" in bkk and "w lutym (od 2900 zł)" in bkk
+    assert "<svg" in bkk and "Typowo" in bkk and "Klasa biznes" in bkk and "7900 zł" in bkk
+    assert 'href="../"' in bkk and "t.me/kapitanokazja" in bkk and "Reklama: linki" in bkk
+    assert "Ostatnia aktualizacja" in bkk or "ostatnia aktualizacja" in bkk
+    assert 'href="tokio.html"' in bkk                             # podobne kierunki
+    assert 'rel="canonical" href="https://kapitanokazja.pl/loty/bangkok.html"' in bkk and "noindex" not in bkk
+    tyo = pages["tokio.html"]  # bez historii i miesięcy: za mało danych dla Google
+    assert 'content="noindex"' in tyo and "Klasa biznes" not in tyo
+    krk = pages["z-krakowa.html"]
+    assert "Tanie loty z Krakowa" in krk and 'href="bangkok.html"' in krk and 'href="rzym.html"' in krk
+    assert "3100 zł" in krk and "150 zł" in krk and "2900 zł" not in krk  # tylko ceny z Krakowa
+    assert "noindex" in krk  # tylko 2 kierunki z cenami
+    assert "Daleko" not in pages["z-katowic.html"].split("<h1")[1]  # dalekie tylko z WAW i KRK
+    idx = pages["index.html"]
+    assert "Loty do Bangkoku" in idx and "Loty na Majorkę" in idx and 'href="z-gdanska.html"' in idx
+    assert 'rel="canonical" href="https://kapitanokazja.pl/loty/"' in idx
+    sm = (tmp_path / "sitemap.xml").read_text()
+    assert "https://kapitanokazja.pl/loty/bangkok.html" in sm and "https://kapitanokazja.pl/loty/</loc>" in sm
+    assert "loty/tokio.html" not in sm and "z-krakowa" not in sm
+    main = (tmp_path / "index.html").read_text()
+    assert 'href="loty/"' in main and 'href="loty/bangkok.html"' in main  # Google dojdzie z zakładek
+    # kierunek zniknął z configu: jego strona też
+    (loty / "stary.html").write_text("x")
+    kapitan.write_all(cfg, db, tmp_path, NOW)
+    assert not (loty / "stary.html").exists()
+
+
+def test_seo_preview_noindex_and_failure_safe(cfg, db, tmp_path, monkeypatch):
+    from flightdeals import kapitan, seo
+    cfg["site"] = {}
+    _seo_data(db)
+    kapitan.write_all(cfg, db, tmp_path, NOW)
+    assert "noindex" in (tmp_path / "loty" / "bangkok.html").read_text()  # podgląd: nic do Google
+    assert not (tmp_path / "sitemap.xml").exists()
+
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(seo, "write_all", boom)
+    out = tmp_path / "b"
+    assert kapitan.write_all(cfg, db, out, NOW) == ["index.html", "europa.html", "daleko.html"]
+    assert 'href="loty/"' not in (out / "index.html").read_text()  # bez stron kierunków bez linku do nich

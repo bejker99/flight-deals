@@ -160,6 +160,27 @@ Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i kli
   `KAPITAN_PAGES_TOKEN` (token z zapisem tylko do tego repo) i `public_url` w `[site]` w config.toml.
   Od tej chwili posty na kanale linkują do kapitanokazja.pl.
 
+## 🔍 Strony kierunków i lotnisk (Google)
+
+- **Co to jest:** `flightdeals/seo.py`, wywoływane z `kapitan.write_all`. Do `data/kapitan/loty/` trafia strona
+  każdego kierunku (np. `loty/bangkok.html`), każdego polskiego lotniska (np. `loty/z-krakowa.html`) i spis
+  `loty/` z linkami do wszystkich. Na zakładkach jest przycisk „✈️ Wszystkie kierunki”, link w stopce i link
+  z każdego kafelka (w szczegółach), więc Google do nich trafi.
+- **Strona kierunku:** najtańszy bilet teraz i typowa cena, tabela z najtańszą ofertą z każdego lotniska
+  (z linkiem partnerskim, SubID `www`), wykres najniższej ceny dnia, najniższa cena w historii, najtańsze miesiące
+  wylotu, klasa biznes (gdy grupa ją ma i są dane), krótkie pytania i odpowiedzi z danych (z FAQPage dla Google),
+  podobne kierunki i data aktualizacji.
+- **Strona lotniska:** najtańsza oferta z tego lotniska do każdego kierunku (Europa, Azja, Daleko), od najtańszej,
+  z oznaczeniem 🔥 / 👀 (te same oceny co na kanale) albo „taniej niż zwykle o N%”, i porównanie z Warszawą.
+- **Bez pustych stron:** strona kierunku idzie do Google (mapa strony, bez `noindex`) dopiero, gdy ma aktualną
+  ofertę i co najmniej tydzień historii albo ceny w 3 miesiącach wylotu; strona lotniska, gdy ma ceny do co
+  najmniej 5 kierunków (`MIN_HISTORY_DAYS`, `MIN_MONTHS`, `MIN_ORIGIN_ROWS` w `seo.py`). Reszta ma `noindex`.
+  Bez `public_url` w `[site]` (podgląd) wszystkie mają `noindex`.
+- **Adresy:** z polskiej nazwy kierunku bez ogonków (`seo.slug`). Odmiana: `DEST_GEN` (dopełniacz: „do Aten”)
+  i `DEST_NA` (wyspy: „na Majorkę”). Nowy kierunek w configu = dopisz go do `DEST_GEN` (pilnuje tego test).
+- **Błąd w tych stronach nie psuje zakładek:** zakładki powstają dalej, tylko bez linków do `loty/`.
+  Workflow kopiuje `loty/` na kapitanokazja.pl i do podglądu (bejkerlata.pl/kapitan/loty/).
+
 ## 🎯 Bot Kapitana: alerty z Twojego lotniska
 
 - **Co robi:** każdy w bocie wybiera lotniska (Warszawa, Kraków, Katowice, Gdańsk, Wrocław, Poznań), kierunki
