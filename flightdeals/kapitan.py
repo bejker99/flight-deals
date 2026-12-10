@@ -49,6 +49,7 @@ box-shadow:0 2px 4px rgba(0,0,0,.05),0 10px 24px rgba(0,0,0,.09)}}
 .card.steal .ch{background:linear-gradient(115deg,#ffb04c 0%,#ff6a4d 45%,#e2457a 100%);color:#fff;border:0}
 .card.good .ch{background:linear-gradient(115deg,#47b8ff 0%,#2f6be0 100%);color:#fff;border:0}
 .ch .fl{font-size:30px;line-height:1;flex:none}.noflags .ch .fl{display:none}
+.join img{width:34px;height:34px;border-radius:50%;flex:none}
 .ch .t{min-width:0}.ch .dest{font-size:18px;font-weight:750;letter-spacing:-.01em;line-height:1.15}
 .ch .sub{font-size:12.5px;opacity:.85;line-height:1.3}
 .card.plain .ch .sub{color:var(--text-secondary);opacity:1}
@@ -77,7 +78,15 @@ border-radius:11px;text-decoration:none;margin-top:2px}.cta:hover{filter:brightn
 """
 
 # bez aplikacji na telefon (to zostaje w prywatnym widoku) i bez wzmianki o automacie
-PUBLIC_JS = (JS.replace("if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});", "")
+# flagi-emoji: Windows (poza Firefoksem) pokazuje zamiast nich litery "VN", "KR" - wtedy chowamy flagi
+NOFLAGS_EARLY = ("try{var u=navigator.userAgent;if(/Windows/.test(u)&&!/Firefox/.test(u))"
+                 "document.documentElement.classList.add('noflags')}catch(e){}")
+FLAG_CHECK = """try{const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d');
+x.font='18px sans-serif';x.fillText('🇵🇱',0,20);const d=x.getImageData(0,0,24,24).data;let red=false;
+for(let i=0;i<d.length;i+=4){if(d[i]>150&&d[i+1]<90&&d[i+2]<90&&d[i+3]>100){red=true;break}}
+if(!red)document.documentElement.classList.add('noflags')}catch(e){}
+"""
+PUBLIC_JS = FLAG_CHECK + (JS.replace("if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});", "")
              .replace("' h - automat na GitHubie mógł stanąć. Ceny poniżej mogą być nieaktualne.'",
                       "' h. Ceny poniżej mogą być nieaktualne.'"))
 
@@ -287,7 +296,7 @@ def join_banner(cfg: dict) -> str:
     if not ch:
         return ""
     return (f'<a class="join" href="https://t.me/{html.escape(ch)}" target="_blank" rel="noopener">'
-            f'<span>🧑‍✈️</span><span><b>Okazje na bieżąco na Telegramie</b>'
+            f'<img src="logo.svg" alt=""><span><b>Okazje na bieżąco na Telegramie</b>'
             f'<small>Kanał Kapitana Okazji: nowe tanie loty od razu, gdy się pojawią</small></span>'
             f'<em>Dołącz</em></a>')
 
@@ -332,7 +341,7 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
             "terminy i linki do biletów.")
     out = [f'<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">'
            f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-           f'{_head(cfg, title, desc, page)}<style>{PUBLIC_CSS}</style><script>{THEME_EARLY}</script></head>'
+           f'{_head(cfg, title, desc, page)}<style>{PUBLIC_CSS}</style><script>{THEME_EARLY}{NOFLAGS_EARLY}</script></head>'
            f'<body data-generated="{now.isoformat()}"><div class="viz-root"><div class="tip"></div>{_nav(cfg, page)}'
            f'<div class="head"><div class="brand"><img src="logo.svg" alt=""><h1>Kapitan Okazja'
            f'<small>Tanie loty z Polski · {html.escape(group_label)}</small></h1></div>'
