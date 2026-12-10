@@ -1,0 +1,280 @@
+"""Codzienny reels Kapitana Okazji: wybór okazji dnia → wideo (reel.py, krok workflow z przeglądarką) →
+Instagram Reels, Threads (wideo) i MP4 na Twój prywatny Telegram (do ręcznego wrzucenia na TikToka).
+
+Raz dziennie od [reels] hour wybieramy najlepszą okazję z aktualną ceną: 🔥 przed 🎯 i 👀, potem największy
+rabat względem zwykłej ceny. Nie powtarzamy miasta z ostatnich `avoid_days` dni. Gdy dziś nic nowego nie
+wpadło, bierzemy najlepszą wciąż aktualną cenę z ostatnich 3 dni - reels idzie codziennie.
+Publikacja jak przy kartach: wideo musi być już na stronie (bejkerlata.pl/ig/<id>.mp4), więc rysuje je jeden
+przebieg, a publikuje następny. Instagram przetwarza wideo chwilę - kontener sprawdzamy w kolejnych przebiegach.
+"""
+from __future__ import annotations
+
+import html
+import json
+import logging
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import requests
+
+from . import extras, links, social, threads
+from .db import Database
+from .public import flag
+
+log = logging.getLogger(__name__)
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS reels (
+    id TEXT PRIMARY KEY, day TEXT, ts TEXT, payload TEXT, status TEXT, video TEXT, container TEXT,
+    tries INTEGER DEFAULT 0, media_id TEXT, info TEXT, th_status TEXT, th_info TEXT, tg_status TEXT)"""
+THUMB_MS = 5700  # okładka: klatka z pełną kartą (bez samolotu na treści)
+SLEEP = time.sleep  # testy podmieniają
+
+
+def _table(db: Database) -> None:
+    db.conn.execute(SCHEMA)
+
+
+def _discount(p: dict) -> float:
+    return 1 - p["price"] / p["usual"] if p.get("usual") else 0.0
+
+
+# --- wybór -----------------------------------------------------------------------------------
+
+def pick(cfg: dict, db: Database, now: datetime, cands=None) -> dict | None:
+    """Okazja na dzisiejszy reels albo None (już jest / za wcześnie / nic aktualnego)."""
+    rc = cfg.get("reels", {})
+    if not rc.get("enabled") or now.hour < rc.get("hour", 18):
+        return None
+    _table(db)
+    day = now.date().isoformat()
+    if db.conn.execute("SELECT 1 FROM reels WHERE day = ?", (day,)).fetchone():
+        return None
+    since = (now.date() - timedelta(days=rc.get("avoid_days", 3))).isoformat()
+    recent = {json.loads(p)["city"] for (p,) in db.conn.execute("SELECT payload FROM reels WHERE day >= ?", (since,))}
+    if cands is None:
+        cands = _candidates(cfg, db, now)
+    pool = [p for p in cands if p["city"] not in recent and not p.get("warn")]
+    if not pool:
+        return None
+    pool.sort(key=lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"]))
+    return pool[0]
+
+
+def _candidates(cfg: dict, db: Database, now: datetime) -> list[dict]:
+    """Okazje z kanału z dziś (aktualna cena), odkrycia z dziś; gdy pusto - z ostatnich 3 dni."""
+    out = list(social.candidates(cfg, db, now, hours=24))
+    social._table(db)
+    since = (now - timedelta(hours=24)).isoformat(timespec="seconds")
+    for (payload,) in db.conn.execute("SELECT payload FROM social WHERE kind = 'discover' AND ts >= ? "
+                                      "AND status != 'failed'", (since,)):
+        out.append(json.loads(payload))
+    if not out:
+        out = list(social.candidates(cfg, db, now, hours=72))
+    return out
+
+
+def enqueue(cfg: dict, db: Database, now: datetime, cands=None) -> str | None:
+    p = pick(cfg, db, now, cands)
+    if not p:
+        return None
+    rid = f"{now:%Y%m%d}-reel-{social._tag(p['city'])}-{p['price']}"
+    db.conn.execute("INSERT OR IGNORE INTO reels (id, day, ts, payload, status) VALUES (?, ?, ?, ?, 'new')",
+                    (rid, now.date().isoformat(), now.isoformat(timespec="seconds"), json.dumps(p, ensure_ascii=False)))
+    db.conn.commit()
+    log.info("Reels: na dziś %s za %s zł", p["city"], p["price"])
+    return p["city"]
+
+
+# --- wideo (krok workflow z przeglądarką i ffmpeg) -------------------------------------------
+
+def pending(db: Database) -> int:
+    _table(db)
+    return db.conn.execute("SELECT COUNT(*) FROM reels WHERE status = 'new'").fetchone()[0]
+
+
+def render_pending(cfg: dict, db: Database, out: Path) -> int:
+    from . import reel
+    _table(db)
+    out.mkdir(parents=True, exist_ok=True)
+    done = 0
+    for rid, payload in db.conn.execute("SELECT id, payload FROM reels WHERE status = 'new'").fetchall():
+        try:
+            reel.render(cfg, json.loads(payload), out / f"{rid}.mp4")
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Reels %s: %s", rid, exc)
+            db.conn.execute("UPDATE reels SET status = 'failed', info = ? WHERE id = ?", (str(exc)[:300], rid))
+            continue
+        finally:
+            import shutil
+            shutil.rmtree(out / rid, ignore_errors=True)  # klatki robocze
+        db.conn.execute("UPDATE reels SET status = 'rendered', video = ? WHERE id = ?", (f"{rid}.mp4", rid))
+        done += 1
+    db.conn.commit()
+    return done
+
+
+# --- publikacja ------------------------------------------------------------------------------
+
+def video_ready(url: str) -> bool:
+    try:
+        r = requests.head(url, timeout=20, allow_redirects=True)
+        return r.status_code == 200 and r.headers.get("content-type", "").startswith("video/")
+    except requests.RequestException:
+        return False
+
+
+def ig_create(token: str, acc: str, url: str, text: str) -> str:
+    return social._call("POST", f"{acc}/media", token, media_type="REELS", video_url=url, caption=text,
+                        share_to_feed="true", thumb_offset=str(THUMB_MS))["id"]
+
+
+def ig_status(token: str, cid: str) -> str:
+    return social._call("GET", cid, token, fields="status_code").get("status_code") or ""
+
+
+def ig_publish(token: str, acc: str, cid: str) -> str:
+    return social._call("POST", f"{acc}/media_publish", token, creation_id=cid)["id"]
+
+
+def tiktok_text(cfg: dict, p: dict) -> str:
+    """Opis do wklejenia na TikToku (i podpis wideo na Telegramie)."""
+    ch = cfg.get("channel", {}).get("username", "")
+    d1, d2 = date.fromisoformat(p["depart"]), date.fromisoformat(p["ret"])
+    head = {"steal": "🔥", "good": "👀", "discover": "🎯"}.get(p["kind"], "✈️")
+    tags = " ".join(f"#{t}" for t in dict.fromkeys(["tanieloty", "podróże", "wakacje", p.get("hashtag") or "", "fyp"]) if t)
+    return (f"{head} {p['city']} {flag(p['country'])} za {social._price(p['price'])} zł w obie strony! "
+            f"{social.pl_dates(d1, d2)}, {p['from']}." + (f" Link do biletów: t.me/{ch} ✈️" if ch else "") + f"\n{tags}")
+
+
+def publish(cfg: dict, db: Database, env: dict, now: datetime, tg=None, ready=video_ready, ig=None, th=None) -> dict:
+    """Jeden krok publikacji gotowych reelsów. Zwraca, co się stało (do logu i testów)."""
+    rc = cfg.get("reels", {})
+    done = {"ig": 0, "threads": 0, "telegram": 0}
+    if not rc.get("enabled"):
+        return done
+    _table(db)
+    ig = ig or {"create": ig_create, "status": ig_status, "publish": ig_publish}
+    limit = (now - timedelta(hours=rc.get("max_age_hours", 20))).isoformat(timespec="seconds")
+    db.conn.execute("UPDATE reels SET status = 'expired' WHERE status IN ('new', 'rendered', 'container') AND ts < ?",
+                    (limit,))
+    db.conn.commit()
+    base = cfg.get("instagram", {}).get("image_base", "").rstrip("/") + "/"
+    start, end = rc.get("hours", [17, 23])
+    in_hours = start <= now.hour < end
+    rows = db.conn.execute("SELECT id, payload, status, video, container, tries, th_status, tg_status FROM reels "
+                           "WHERE video IS NOT NULL AND ts >= ? ORDER BY ts", (limit,)).fetchall()
+    for rid, payload, status, video, cid, tries, th_status, tg_status in rows:
+        p, url = json.loads(payload), base + video
+        if not ready(url):
+            continue
+        # Instagram Reels
+        token = env.get("INSTAGRAM_TOKEN", "")
+        if rc.get("publish") and token and in_hours and status in ("rendered", "container"):
+            try:
+                acc = social.account_id(cfg, db, token)
+                if status == "rendered":
+                    cid = ig["create"](token, acc, url, social.caption(cfg, p))
+                    db.conn.execute("UPDATE reels SET status = 'container', container = ? WHERE id = ?", (cid, rid))
+                    db.conn.commit()
+                st = ""
+                for _ in range(rc.get("polls", 8)):
+                    st = ig["status"](token, cid)
+                    if st in ("FINISHED", "ERROR", "EXPIRED"):
+                        break
+                    SLEEP(6)
+                if st == "FINISHED":
+                    media = ig["publish"](token, acc, cid)
+                    db.conn.execute("UPDATE reels SET status = 'posted', media_id = ?, info = ? WHERE id = ?",
+                                    (media, now.isoformat(timespec="seconds"), rid))
+                    done["ig"] += 1
+                    log.info("Reels: opublikowano %s", rid)
+                elif st in ("ERROR", "EXPIRED"):
+                    raise social.InstagramError(f"Instagram nie przyjął wideo ({st})")
+                # IN_PROGRESS: sprawdzimy w następnym przebiegu
+            except social.InstagramError as exc:
+                log.warning("Reels %s: %s", rid, exc)
+                db.conn.execute("UPDATE reels SET tries = tries + 1, info = ?, container = NULL, status = "
+                                "CASE WHEN tries + 1 >= 3 THEN 'failed' ELSE 'rendered' END WHERE id = ?",
+                                (str(exc)[:300], rid))
+            db.conn.commit()
+        # Threads (wideo) - tylko gdy tej okazji nie było tam dziś jako karty
+        if rc.get("threads", True) and th_status is None and in_hours:
+            done["threads"] += _threads(cfg, db, env, now, rid, p, url, th)
+        # Prywatny Telegram: MP4 + gotowy opis do TikToka
+        if rc.get("telegram", True) and tg_status is None and tg is not None and getattr(tg, "enabled", False):
+            try:
+                tg._api("sendVideo", chat_id=tg.chat_id, video=url, supports_streaming=True,
+                        caption="🎬 Reels na dziś - do wrzucenia na TikToka. Opis:\n\n" + tiktok_text(cfg, p))
+                db.conn.execute("UPDATE reels SET tg_status = 'sent' WHERE id = ?", (rid,))
+                done["telegram"] += 1
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Reels %s: Telegram: %s", rid, exc)
+            db.conn.commit()
+    return done
+
+
+def _threads(cfg: dict, db: Database, env: dict, now: datetime, rid: str, p: dict, url: str, post=None) -> int:
+    secret = env.get("THREADS_APP_SECRET", "")
+    if not cfg.get("threads", {}).get("enabled") or not secret:
+        return 0
+    social._table(db)
+    since = (now - timedelta(hours=24)).isoformat(timespec="seconds")
+    for (pl,) in db.conn.execute("SELECT payload FROM social WHERE th_status = 'posted' AND ts >= ?", (since,)):
+        q = json.loads(pl)
+        if (q["city"], q["price"]) == (p["city"], p["price"]):
+            db.conn.execute("UPDATE reels SET th_status = 'skipped', th_info = 'ta okazja była dziś na Threads' "
+                            "WHERE id = ?", (rid,))
+            db.conn.commit()
+            return 0
+    token = threads.load_token(db, secret)
+    if not token:
+        return 0
+    link = ""
+    if p.get("url"):
+        link = links.short_affiliate(p["url"], env.get("TRAVELPAYOUTS_TOKEN", ""), "threads") or ""
+    extra = extras.links_for(p.get("country"), p.get("dest"), "threads") if link else []
+    try:
+        media = (post or threads.publish_video)(token, db.get("threads_user_id") or "", url,
+                                                threads.text(cfg, p, link, extra))
+    except threads.ThreadsError as exc:
+        log.warning("Reels %s: Threads: %s", rid, exc)
+        db.conn.execute("UPDATE reels SET th_status = 'failed', th_info = ? WHERE id = ?", (str(exc)[:300], rid))
+        db.conn.commit()
+        return 0
+    db.conn.execute("UPDATE reels SET th_status = 'posted', th_info = ? WHERE id = ?", (media, rid))
+    db.conn.commit()
+    return 1
+
+
+# --- porządki i podgląd ----------------------------------------------------------------------
+
+def prune(db: Database, out: Path, now: datetime, keep_days: int = 7) -> None:
+    _table(db)
+    cutoff = (now - timedelta(days=keep_days)).isoformat(timespec="seconds")
+    for (video,) in db.conn.execute("SELECT video FROM reels WHERE ts < ? AND video IS NOT NULL", (cutoff,)).fetchall():
+        (out / video).unlink(missing_ok=True)
+    db.conn.execute("DELETE FROM reels WHERE ts < ?", (cutoff,))
+    db.conn.commit()
+
+
+STATUS_PL = {"new": "czeka na wideo", "rendered": "gotowy, czeka na publikację", "container": "Instagram przetwarza",
+             "posted": "✅ opublikowany", "expired": "przeterminowany", "failed": "❌ błąd"}
+
+
+def index_html(db: Database) -> str:
+    """Sekcja na bejkerlata.pl/ig/ - ostatnie reelsy z podglądem."""
+    _table(db)
+    items = []
+    for rid, ts, payload, status, video, info, th, tg in db.conn.execute(
+            "SELECT id, ts, payload, status, video, info, th_status, tg_status FROM reels ORDER BY ts DESC LIMIT 7"):
+        p = json.loads(payload)
+        vid = (f'<video src="{html.escape(video)}" controls muted playsinline preload="none" '
+               f'poster=""></video>' if video else '<div class="ph">wideo w drodze…</div>')
+        err = f"<br><small>{html.escape(info or '')}</small>" if status == "failed" else ""
+        items.append(f'<div class="it">{vid}<p><b>{html.escape(p["city"])} {p["price"]} zł</b> · Instagram: '
+                     f'<b>{html.escape(STATUS_PL.get(status, status))}</b> · Threads: <b>{html.escape(th or "-")}</b> · '
+                     f'Telegram: <b>{"✅" if tg else "-"}</b> · {html.escape(ts[:16].replace("T", " "))}{err}</p></div>')
+    if not items:
+        return ""
+    return '<h2>🎬 Reels</h2><div class="g">' + "".join(items) + "</div><h2>📸 Karty</h2>"

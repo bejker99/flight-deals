@@ -161,16 +161,20 @@ def search_url(url: str) -> str:
 
 # --- publikacja -------------------------------------------------------------------------------
 
-def publish_one(token: str, uid: str, image_url: str, body: str, wait: float = 5) -> str:
-    cid = _req("POST", f"v1.0/{uid}/threads", token, media_type="IMAGE", image_url=image_url, text=body,
-               topic_tag="tanieloty")["id"]
-    for _ in range(12):  # Threads zaleca ~30 s na przetworzenie obrazka
+def publish_video(token: str, uid: str, video_url: str, body: str, wait: float = 5) -> str:
+    return publish_one(token, uid, video_url, body, wait, video=True)
+
+
+def publish_one(token: str, uid: str, image_url: str, body: str, wait: float = 5, video: bool = False) -> str:
+    media = dict(media_type="VIDEO", video_url=image_url) if video else dict(media_type="IMAGE", image_url=image_url)
+    cid = _req("POST", f"v1.0/{uid}/threads", token, text=body, topic_tag="tanieloty", **media)["id"]
+    for _ in range(24 if video else 12):  # Threads zaleca ~30 s na przetworzenie (wideo bywa dłużej)
         time.sleep(wait)
         st = _req("GET", f"v1.0/{cid}", token, fields="status,error_message")
         if st.get("status") == "FINISHED":
             break
         if st.get("status") in ("ERROR", "EXPIRED"):
-            raise ThreadsError(f"Threads nie przyjął obrazka ({st.get('status')}: {st.get('error_message', '')})")
+            raise ThreadsError(f"Threads nie przyjął {'wideo' if video else 'obrazka'} ({st.get('status')}: {st.get('error_message', '')})")
     return _req("POST", f"v1.0/{uid}/threads_publish", token, creation_id=cid)["id"]
 
 

@@ -97,15 +97,20 @@ def main(argv: list[str]) -> int:
                 print("----\n" + discover.post(cfg, f, now))
             return 0
         if cmd == "social-pending":  # kod 0 = są karty do narysowania (workflow instaluje wtedy przeglądarkę)
-            from . import social
-            n = social.pending(db)
-            print(f"Karty do narysowania: {n}")
-            return 0 if n else 1
+            from . import reels, social
+            n, r = social.pending(db), reels.pending(db)
+            print(f"Karty do narysowania: {n}, reelsy: {r}")
+            return 0 if n or r else 1
+        if cmd == "reels-pending":  # kod 0 = jest reels do zrobienia (workflow doinstalowuje wtedy ffmpeg)
+            from . import reels
+            return 0 if reels.pending(db) else 1
         if cmd == "social-render":
             from . import social
+            from . import reels
             n = social.render_pending(cfg, db, data_dir / "ig")
+            r = reels.render_pending(cfg, db, data_dir / "ig")
             social.write_index(cfg, db, data_dir / "ig", now)
-            print(f"Narysowano kart: {n}")
+            print(f"Narysowano kart: {n}, reelsów: {r}")
             return 0
         if cmd == "ig-seed":  # ręcznie: karta z najświeższej okazji z kanału (opublikuje ją kolejny przebieg)
             from . import social

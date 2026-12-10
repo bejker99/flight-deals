@@ -434,6 +434,20 @@ max_per_run = 1
 max_age_hours = 12
 hours = [8, 23]
 
+# Codzienny reels (pionowe wideo 10 s): od `hour` wybieramy okazję dnia (🔥 > 🎯 > 👀, największy rabat,
+# bez powtórki miasta z `avoid_days` dni), wideo rysuje krok „Karty na Instagram”, publikuje kolejny przebieg
+# w godzinach `hours`. Ten sam film idzie na Threads (gdy tej okazji nie było tam dziś jako karty)
+# i na Twój prywatny Telegram z gotowym opisem do TikToka.
+[reels]
+enabled = true
+publish = true
+hour = 18
+hours = [17, 23]
+avoid_days = 3
+max_age_hours = 20
+threads = true
+telegram = true
+
 # Dodatki pod okazją na kanale i na Threads: 📶 eSIM (Yesim) do krajów spoza roamingu UE
 # i 🎟️ atrakcje (Klook) w Azji i dalekich kierunkach. Linki partnerskie z API Travelpayouts
 # (SubID kanal / threads), robione raz i trzymane w bazie. false = bez dodatków.

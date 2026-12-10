@@ -1,0 +1,169 @@
+"""Cotygodniowy raport na Twój prywatny Telegram (poniedziałek rano): co poszło w świat i co zarobiło.
+
+Nasze liczby (okazje, posty na Instagramie/Threads, reelsy) są w bazie. Sprzedaż bierzemy z API statystyk
+Travelpayouts (statistics/v1). Jego pola sprawdzamy raz (get_fields_list) i zapisujemy w bazie (kv
+tp_stats_fields), a zapytanie składamy z pól, które naprawdę są. Gdy API odmówi, raport idzie bez sprzedaży,
+a powód zostaje w kv tp_stats_err.
+"""
+from __future__ import annotations
+
+import json
+import logging
+from collections import Counter
+from datetime import date, datetime, timedelta
+
+import requests
+
+from .db import Database
+
+log = logging.getLogger(__name__)
+
+STATS = "https://api.travelpayouts.com/statistics/v1"
+DATE_FIELDS = ("booked_at", "action_date", "created_at", "date", "updated_at")
+PROFIT_FIELDS = ("paid_profit", "profit", "profit_usd", "paid_profit_usd", "profit_eur", "profit_rub")
+PRICE_FIELDS = ("price", "price_usd", "price_eur", "price_rub")
+NAME_FIELDS = ("campaign_name", "campaign_id", "program_name", "program_id")
+STATE_FIELDS = ("action_state", "state", "status")
+
+
+META = {"name", "type", "description", "title", "format"}
+
+
+def _names(raw) -> list[str]:
+    """Nazwy pól z odpowiedzi get_fields_list (format nieznany: lista nazw, {pole: typ} albo [{name, type}])."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            if isinstance(x.get("name"), str):
+                out.append(x["name"])
+            for k, v in x.items():
+                if k in META:
+                    continue
+                if isinstance(v, str) or (isinstance(v, dict) and "type" in v and "name" not in v):
+                    out.append(k)
+                if isinstance(v, (dict, list)):
+                    walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                out.append(v) if isinstance(v, str) else walk(v)
+    walk(raw)
+    return list(dict.fromkeys(out))
+
+
+def fields(db: Database, token: str, session=None) -> list[str]:
+    cached = db.get("tp_stats_fields")
+    if cached:
+        return _names(json.loads(cached))
+    r = (session or requests).get(f"{STATS}/get_fields_list", headers={"X-Access-Token": token}, timeout=30)
+    if r.status_code != 200:
+        raise ValueError(f"get_fields_list: HTTP {r.status_code} {r.text[:200]}")
+    data = r.json()
+    db.set("tp_stats_fields", json.dumps(data, ensure_ascii=False)[:20000])
+    return _names(data)
+
+
+def sales(db: Database, token: str, since: date, until: date, session=None) -> list[dict] | None:
+    """Akcje (rezerwacje) z okresu albo None, gdy się nie da."""
+    try:
+        have = fields(db, token, session)
+        pick = lambda opts: next((f for f in opts if f in have), None)  # noqa: E731
+        when, profit, price, name, state = (pick(DATE_FIELDS), pick(PROFIT_FIELDS), pick(PRICE_FIELDS),
+                                            pick(NAME_FIELDS), pick(STATE_FIELDS))
+        if not when:
+            raise ValueError(f"brak pola daty wśród: {have[:40]}")
+        want = [f for f in (when, profit, price, name, state, "sub_id" if "sub_id" in have else None) if f]
+        body = {"fields": want,
+                "filters": [{"field": when, "op": "ge", "value": since.isoformat()},
+                            {"field": when, "op": "lt", "value": until.isoformat()}],
+                "sort": [{"field": when, "order": "desc"}], "offset": 0, "limit": 1000}
+        r = (session or requests).post(f"{STATS}/execute_query", headers={"X-Access-Token": token}, json=body, timeout=30)
+        if r.status_code != 200:
+            raise ValueError(f"execute_query: HTTP {r.status_code} {r.text[:300]}")
+        data = r.json()
+        rows = data.get("results") if isinstance(data, dict) else data
+        if rows is None and isinstance(data, dict):
+            rows = next((v for v in data.values() if isinstance(v, list)), None)
+        if not isinstance(rows, list):
+            raise ValueError(f"nieznana odpowiedź: {str(data)[:300]}")
+        db.set("tp_stats_err", "")
+        return [{"profit": float(x.get(profit) or 0) if profit else 0.0, "price": float(x.get(price) or 0) if price else 0.0,
+                 "name": str(x.get(name) or "?"), "sub": str(x.get("sub_id") or "-"), "state": str(x.get(state) or "")}
+                for x in rows if isinstance(x, dict)]
+    except Exception as exc:  # noqa: BLE001 - raport idzie i bez sprzedaży
+        db.set("tp_stats_err", f"{datetime.now():%Y-%m-%d %H:%M} {exc}"[:500])
+        log.warning("Statystyki Travelpayouts: %s", exc)
+        return None
+
+
+def ours(db: Database, since: date, until: date) -> dict:
+    """Nasze liczby z bazy za okres [since, until)."""
+    days = [(since + timedelta(d)).isoformat() for d in range((until - since).days)]
+    kv = lambda k: sum(int(db.get(f"{k}:{d}") or 0) for d in days)  # noqa: E731
+    lv = Counter(level for (level,) in db.conn.execute(
+        "SELECT level FROM alerts WHERE ts >= ? AND ts < ?", (since.isoformat(), until.isoformat())))
+    reels = 0
+    try:
+        reels = db.conn.execute("SELECT COUNT(*) FROM reels WHERE status = 'posted' AND day >= ? AND day < ?",
+                                (since.isoformat(), until.isoformat())).fetchone()[0]
+    except Exception:  # noqa: BLE001 - tabela powstaje przy pierwszym reelsie
+        pass
+    return {"steal": lv["steal"], "good": lv["good"], "discover": lv["discover"], "ig": kv("ig_posts"),
+            "threads": kv("threads_posts"), "reels": reels}
+
+
+SUB_PL = {"kanal": "kanał", "threads": "Threads", "strona": "strona", "alert": "Twoje alerty", "bot": "bot",
+          "szukaj": "wyszukiwarka", "-": "bez SubID"}
+
+
+def text(o: dict, s: list[dict] | None, since: date, until: date) -> str:
+    end = until - timedelta(days=1)
+    lines = [f"📊 <b>Tydzień {since:%d.%m}-{end:%d.%m}</b>", "",
+             f"✈️ Okazje: 🔥 {o['steal']} · 👀 {o['good']} · 🎯 {o['discover']}",
+             f"📸 Instagram: {o['ig']} kart, {o['reels']} reelsów · 🧵 Threads: {o['threads']}"]
+    if s is None:
+        lines += ["", "💰 Sprzedaż: brak danych z Travelpayouts (sprawdź panel)."]
+    elif not s:
+        lines += ["", "💰 Sprzedaż: 0 rezerwacji w tym tygodniu."]
+    else:
+        total = sum(x["profit"] for x in s)
+        lines += ["", f"💰 Rezerwacje: {len(s)} · prowizja razem: {total:.2f}"]
+        by = Counter()
+        for x in s:
+            by[(x["name"], SUB_PL.get(x["sub"].split(".")[-1], x["sub"]))] += x["profit"]
+        for (name, sub), p in by.most_common(8):
+            lines.append(f"• {name} · {sub}: {p:.2f}")
+    lines += ["", "Szczegóły i kliknięcia: panel Travelpayouts → Statystyki."]
+    return "\n".join(lines)
+
+
+def weekly(cfg: dict, db: Database, env: dict, now: datetime, tg, session=None) -> bool:
+    """W poniedziałek od 9:00 raport za poprzedni tydzień (pon-niedz), raz. Zwraca, czy wysłano."""
+    rc = cfg.get("report", {})
+    if not rc.get("enabled", True) or tg is None or not getattr(tg, "enabled", False):
+        return False
+    if now.weekday() != 0 or now.hour < rc.get("hour", 9):
+        return False
+    key = f"report_week:{now:%G-%V}"
+    if db.get(key):
+        return False
+    until = now.date()
+    since = until - timedelta(days=7)
+    token = env.get("TRAVELPAYOUTS_TOKEN", "")
+    s = sales(db, token, since, until, session) if token else None
+    if tg.send(text(ours(db, since, until), s, since, until), silent=True):
+        db.set(key, now.isoformat(timespec="seconds"))
+        return True
+    return False
+
+
+def probe(db: Database, env: dict) -> None:
+    """Raz: pobierz listę pól API statystyk (do sprawdzenia formatu), bez wysyłania czegokolwiek."""
+    if db.get("tp_stats_probe") or not env.get("TRAVELPAYOUTS_TOKEN"):
+        return
+    try:
+        have = fields(db, env["TRAVELPAYOUTS_TOKEN"])
+        log.info("Statystyki Travelpayouts: pola %s", have[:30])
+    except Exception as exc:  # noqa: BLE001
+        db.set("tp_stats_err", f"pola: {exc}"[:500])
+    db.set("tp_stats_probe", "1")

@@ -154,9 +154,9 @@ def caption(cfg: dict, p: dict) -> str:
     lines += ["", "⏱️ Takie ceny potrafią zniknąć w kilka godzin, więc sprawdź, póki są.",
               "👉 Link do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)",
               "", "Zapisz 🔖 albo wyślij komuś, z kim chcesz polecieć ✈️", ""]
-    tags = ["tanieloty", "tanielatanie", "okazje", "podróże", "wakacje", "urlop", "lotnisko", "samolot",
-            p.get("hashtag", "")]
-    lines.append(" ".join(f"#{t}" for t in dict.fromkeys(t for t in tags if t)))
+    # Instagram pozwala na najwyżej 5 hashtagów (od 12.2025) - nazwa miejsca + 4 ogólne
+    tags = [p.get("hashtag", ""), "tanieloty", "tanielatanie", "podróże", "wakacje"]
+    lines.append(" ".join(f"#{t}" for t in list(dict.fromkeys(t for t in tags if t))[:5]))
     return "\n".join(lines)
 
 
@@ -404,6 +404,8 @@ def write_index(cfg: dict, db: Database, out: Path, now: datetime) -> None:
                            "ORDER BY ts DESC LIMIT 30").fetchall()
     out.mkdir(parents=True, exist_ok=True)
     pub = "włączona" if cfg.get("instagram", {}).get("publish") else "WYŁĄCZONA (tylko podgląd)"
+    from . import reels  # tu, nie na górze: reels importuje social
+    reels_html = reels.index_html(db)
     items = []
     for pid, ts, payload, status, image, info, th in rows:
         img = f'<img src="{html.escape(image)}" loading="lazy">' if image else '<div class="ph">karta w drodze…</div>'
@@ -414,15 +416,16 @@ def write_index(cfg: dict, db: Database, out: Path, now: datetime) -> None:
                      f'<pre>{html.escape(caption(cfg, json.loads(payload)))}</pre></div>')
     (out / "index.html").write_text(f"""<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>Kapitan Okazja - karty na Instagram</title><style>
+<title>Kapitan Okazja - karty i reelsy</title><style>
 body{{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f4f2ef;color:#222}}
 .g{{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}}
 .it{{background:#fff;border-radius:14px;padding:10px;box-shadow:0 2px 8px rgba(0,0,0,.08)}}
+video{{width:100%;aspect-ratio:9/16;border-radius:8px;background:#222}}
 img,.ph{{width:100%;aspect-ratio:4/5;border-radius:8px;object-fit:cover;background:#ddd;display:flex;align-items:center;justify-content:center}}
 pre{{white-space:pre-wrap;font:13px/1.4 system-ui,sans-serif;background:#f7f7f7;padding:8px;border-radius:8px}}
 </style></head><body><h1>📸 Karty na Instagram</h1>
 <p>Publikacja: <b>{pub}</b> · stan z {now:%d.%m %H:%M}</p>
-<div class="g">{"".join(items) or "<p>Jeszcze nic - karty powstają, gdy okazja trafia na kanał.</p>"}</div></body></html>""")
+{reels_html}<div class="g">{"".join(items) or "<p>Jeszcze nic - karty powstają, gdy okazja trafia na kanał.</p>"}</div></body></html>""")
 
 
 def candidates(cfg: dict, db: Database, now: datetime, hours: int = 24):

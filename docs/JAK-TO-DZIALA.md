@@ -103,6 +103,27 @@ Każda okazja, która trafia na kanał Telegram, dostaje też kartę na Instagra
 Ustawienia: `[instagram]` w config.toml. `publish = false` oznacza tylko podgląd, bez publikacji.
 Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Tracker lotów → Run workflow → `ig-check`.
 
+## 🎬 Reels (codziennie)
+
+- `[reels]` w `config.toml`, kod: `flightdeals/reels.py` (wybór i publikacja), `flightdeals/reel.py` (wideo).
+- Od 18:00 przebieg wybiera okazję dnia z aktualną ceną: 🔥 przed 🎯 i 👀, potem największy rabat; bez
+  powtórki miasta z 3 dni. Gdy dziś nic nie wpadło - najlepsza wciąż aktualna cena z 3 dni.
+- Wideo 1080×1920, 10 s: miasto widać od 1. klatki, cena wpada po pół sekundy, na końcu plansza z linkiem
+  do kanału i prośbą o wysłanie znajomemu (udostępnienia najmocniej zwiększają zasięg). Podkład i efekty są
+  generowane w kodzie (zero praw autorskich). Okładka: klatka z 5,7 s.
+- Rysuje je krok „Karty na Instagram” (doinstalowuje ffmpeg tylko wtedy), plik trafia na bejkerlata.pl/ig/,
+  kolejny przebieg publikuje: Instagram Reels (kontener przetwarza się chwilę - sprawdzany w kolejnych
+  przebiegach), Threads jako wideo (gdy tej okazji nie było tam dziś jako karty) i MP4 na Twój prywatny
+  Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
+- Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
+
+## 📊 Raport tygodniowy
+
+- W poniedziałek od 9:00 na Twój prywatny Telegram: okazje, posty, reelsy i sprzedaż z API statystyk
+  Travelpayouts (prowizja wg programu i SubID). Pola API sprawdzane raz i zapisane w bazie
+  (`tp_stats_fields`); gdy API odmówi, powód jest w `tp_stats_err`, a raport idzie bez sprzedaży.
+- Na każdej zakładce strony jest przycisk „Dołącz” do kanału na Telegramie.
+
 ## 🧵 Threads
 
 Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i klikalnym linkiem do biletów oznaczonym „(link partnerski)”, SubID `threads`. Najpierw próbujemy krótkiego linku z API Travelpayouts. Jeśli się nie uda, idzie link partnerski do wyszukiwania Aviasales na te same daty.

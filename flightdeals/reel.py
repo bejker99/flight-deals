@@ -22,14 +22,16 @@ RATE = 48000
 LOUD = "loudnorm=I=-14:TP=-1.5:LRA=11"  # głośność jak w social media
 
 # Oś czasu (sekundy) - wspólna dla obrazu i efektów dźwiękowych.
-T_CITY, T_PRICE, T_STICKER, T_PILLS, T_END = 0.15, 1.35, 2.4, 3.1, 8.0
+# Haczyk w pierwszej sekundzie: miasto widać już w 1. klatce (ujemne opóźnienie), cena wpada po pół sekundy.
+T_CITY, T_PRICE, T_STICKER, T_PILLS, T_END = -0.25, 0.55, 1.3, 1.95, 7.0
+MIN_LEN = 10.0
 
 
 def duration(voice_seconds: float = 0) -> float:
-    return max(11.0, voice_seconds + 1.6)
+    return max(MIN_LEN, voice_seconds + 1.6)
 
 
-def reel_html(cfg: dict, p: dict, total: float = 11.0) -> str:
+def reel_html(cfg: dict, p: dict, total: float = MIN_LEN) -> str:
     bg, accent, badge = THEMES[p["kind"]]
     e = html.escape
     city = p["city"]
@@ -38,7 +40,7 @@ def reel_html(cfg: dict, p: dict, total: float = 11.0) -> str:
     psize = 290 if len(price) <= 3 else 205 if len(price) <= 5 else 175
     stk = 240 if len(price) <= 3 else 215
     ch = cfg.get("channel", {}).get("username", "kapitanokazja")
-    end = T_END if total <= 11.0 else total - 3.0
+    end = T_END if total <= MIN_LEN else total - 3.0
     sticker = ""
     if p.get("usual"):
         pct = round((1 - p["price"] / p["usual"]) * 100)
@@ -50,7 +52,7 @@ def reel_html(cfg: dict, p: dict, total: float = 11.0) -> str:
                   f'<i>⚠️</i>{e(p["warn"])}</div>')
     sub = e(p["from"]) + (f' <span class="dot">•</span> {e(p["stops"])}' if p.get("stops") else "")
     icon, word = badge.split(" ", 1)
-    route = "M -80 1780 C 300 1700, 640 1560, 1180 1080"
+    route = "M -80 1800 C 320 1730, 700 1640, 1180 1420"
     return f"""<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><style>
 *{{margin:0;padding:0;box-sizing:border-box}}
 html,body{{width:{W}px;height:{H}px}}
@@ -61,17 +63,17 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
 .route{{position:absolute;inset:0}}
 .route path{{fill:none;stroke:rgba(255,255,255,.22);stroke-width:8;stroke-dasharray:2 28;stroke-linecap:round}}
 .plane{{position:absolute;left:0;top:0;font-size:84px;offset-path:path("{route}");offset-rotate:auto 45deg;
- animation:fly 6.5s cubic-bezier(.45,.05,.55,.95) .2s both;filter:drop-shadow(0 8px 14px rgba(0,0,0,.25))}}
+ animation:fly 6.2s cubic-bezier(.45,.05,.55,.95) 0s both;filter:drop-shadow(0 8px 14px rgba(0,0,0,.25))}}
 @keyframes fly{{from{{offset-distance:0%}}to{{offset-distance:100%}}}}
-.main{{position:absolute;left:80px;right:80px;top:250px;animation:out .55s ease-in {end}s both}}
+.main{{position:absolute;z-index:2;left:80px;right:80px;top:250px;animation:out .55s ease-in {end}s both}}
 @keyframes out{{to{{opacity:0;transform:translateY(-60px) scale(.94)}}}}
-.top{{display:flex;align-items:center;gap:22px;animation:down .6s cubic-bezier(.2,.9,.3,1.2) 0s both}}
+.top{{display:flex;align-items:center;gap:22px;animation:down .6s cubic-bezier(.2,.9,.3,1.2) -.3s both}}
 @keyframes down{{from{{opacity:0;transform:translateY(-70px)}}}}
 .top img{{width:120px;height:120px;border-radius:50%;border:6px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,.2)}}
 .brand{{font-weight:900;font-size:42px;line-height:1.05;letter-spacing:-.5px}}
 .brand small{{display:block;font-weight:600;font-size:29px;opacity:.9;letter-spacing:0;margin-top:4px}}
 .badge{{margin-left:auto;background:#fff;color:{accent};font-weight:900;font-size:36px;padding:16px 28px;border-radius:999px;
- box-shadow:0 6px 18px rgba(0,0,0,.15);white-space:nowrap;animation:pop .5s cubic-bezier(.3,1.6,.5,1) .3s both}}
+ box-shadow:0 6px 18px rgba(0,0,0,.15);white-space:nowrap;animation:pop .5s cubic-bezier(.3,1.6,.5,1) .1s both}}
 @keyframes pop{{from{{opacity:0;transform:scale(.3)}}}}
 .dest{{margin-top:84px}}
 .flag{{font-size:104px;line-height:1;animation:pop .5s cubic-bezier(.3,1.6,.5,1) {T_CITY}s both;transform-origin:left center}}
@@ -103,7 +105,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
 @keyframes slide{{from{{opacity:0;transform:translateX(-120%)}}}}
 .pill i{{font-size:40px}}
 .pill.warn{{background:rgba(255,225,77,.22);border-color:rgba(255,225,77,.6)}}
-.endcard{{position:absolute;left:70px;right:70px;top:380px;display:flex;flex-direction:column;align-items:center;text-align:center}}
+.endcard{{position:absolute;left:70px;right:70px;top:360px;display:flex;flex-direction:column;align-items:center;text-align:center}}
 .endcard img{{width:380px;height:380px;border-radius:50%;border:10px solid #fff;box-shadow:0 14px 40px rgba(0,0,0,.25);
  animation:pop .6s cubic-bezier(.3,1.6,.5,1) {end + .35:.2f}s both}}
 .endcard h2{{font-family:"Inter Display","Inter";font-weight:900;font-size:104px;letter-spacing:-.02em;margin-top:50px;
@@ -113,7 +115,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
  box-shadow:0 12px 34px rgba(0,0,0,.2);animation:rise .5s cubic-bezier(.2,.9,.3,1.15) {end + .75:.2f}s both}}
 .endcard .box div{{font-size:46px;font-weight:650;line-height:1.3}}
 .endcard .box b{{display:block;font-size:66px;font-weight:900;color:{accent};margin-top:6px}}
-.endcard p{{font-size:50px;font-weight:800;margin-top:56px;animation:fade .5s ease-out {end + 1.1:.2f}s both}}
+.endcard p{{font-size:52px;font-weight:800;margin-top:56px;animation:fade .5s ease-out {end + 1.1:.2f}s both}}
 </style></head><body>
 <div class="bg"></div>
 <svg class="route" viewBox="0 0 {W} {H}"><path d="{route}"/></svg>
@@ -130,7 +132,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
 <div class="endcard"><img src="{_logo()}"><h2>Lecisz? <i>✈️</i></h2>
  <div class="deal">{e(city)} <i>{flag(p["country"])}</i> za {price} zł</div>
  <div class="box"><div>Linki do biletów na Telegramie</div><b>t.me/{e(ch)}</b></div>
- <p>Obserwuj, żeby nie przegapić <i>🔔</i></p></div>
+ <p><i>📤</i> Wyślij temu, z kim lecisz</p></div>
 </body></html>"""
 
 
@@ -180,8 +182,8 @@ def soundtrack(total: float, music: float = 0.5, seed: int = 7) -> array.array:
     def pop(t0: float, gain: float = .4):
         add(t0, .12, lambda t: math.sin(2 * math.pi * (900 - 5000 * t) * t) * math.exp(-t * 35), gain)
 
-    end = T_END if total <= 11.0 else total - 3.0
-    whoosh(T_CITY - .1)
+    end = T_END if total <= MIN_LEN else total - 3.0
+    whoosh(0)
     ding(T_PRICE)
     ding(T_PRICE + .09, 1975.5, .16)
     pop(T_STICKER + .05)
@@ -241,6 +243,6 @@ def render(cfg: dict, p: dict, out: Path, voice: Path | None = None, voice_secon
     else:
         cmd += ["-af", LOUD]
     cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-profile:v", "high",
-            "-c:a", "aac", "-b:a", "160k", "-ar", str(RATE), "-ac", "2", "-shortest", "-movflags", "+faststart", str(out)]
+            "-c:a", "aac", "-b:a", "128k", "-ar", str(RATE), "-ac", "2", "-shortest", "-movflags", "+faststart", str(out)]
     subprocess.run(cmd, check=True)
     return out

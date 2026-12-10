@@ -65,6 +65,11 @@ font-variant-numeric:tabular-nums;color:var(--text-secondary)}
 color:var(--text-primary);text-decoration:none;font-size:14px;background:var(--surface-1)}
 .tabs a.on{border-color:var(--series-1);color:var(--series-1);font-weight:600}
 .price.old{opacity:.5}
+.join{display:flex;align-items:center;gap:10px;margin:4px 0 12px;padding:10px 12px;border-radius:12px;text-decoration:none;
+color:var(--text-primary);background:var(--surface-1);border:1px solid var(--series-1)}
+.join>span:first-child{font-size:26px}.join b{display:block;font-size:14px}.join small{display:block;font-size:12px;
+color:var(--text-secondary)}.join em{margin-left:auto;font-style:normal;font-weight:700;color:#fff;background:#229ED9;
+padding:6px 14px;border-radius:99px;white-space:nowrap}
 .stale{display:none;margin:10px 0;padding:10px 12px;border-radius:10px;border:2px solid var(--steal);color:var(--steal);
 font-weight:600}
 """
@@ -445,7 +450,18 @@ def _nav(cfg: dict, current: str) -> str:
             continue
         on = ' class="on"' if f == current else ""
         tabs.append(f'<a href="{f}"{on}>{label}</a>')
-    return f'<nav class="tabs">{"".join(tabs)}</nav>' if len(tabs) > 1 else ""
+    return (f'<nav class="tabs">{"".join(tabs)}</nav>' if len(tabs) > 1 else "") + join_banner(cfg)
+
+
+def join_banner(cfg: dict) -> str:
+    """Przycisk do publicznego kanału (tam są linki do biletów) - na każdej zakładce, pod menu."""
+    ch = cfg.get("channel", {}).get("username", "")
+    if not ch:
+        return ""
+    return (f'<a class="join" href="https://t.me/{html.escape(ch)}" target="_blank" rel="noopener">'
+            f'<span>🧑‍✈️</span><span><b>Okazje na bieżąco na Telegramie</b>'
+            f'<small>Kanał Kapitana Okazji: nowe tanie loty od razu, gdy się pojawią</small></span>'
+            f'<em>Dołącz</em></a>')
 
 
 def render(cfg: dict, db: Database, now: datetime, compare: dict | None = None) -> str:

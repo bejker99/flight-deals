@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, extras, links, public, rss, social, threads
+from . import dashboard, discover, extras, links, public, reels, report, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -643,15 +643,27 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
             log.exception("Threads: błąd")
             if isinstance(exc, threads.ThreadsError):
                 warn(db, tg, f"Threads: {exc}", now, "threads")
+        try:  # reels: wybór okazji dnia (wideo narysuje krok workflow) i publikacja gotowych
+            reels.enqueue(cfg, db, now)
+            log.info("Reels: %s", reels.publish(cfg, db, env, now, tg))
+        except Exception:  # noqa: BLE001
+            log.exception("Reels: błąd")
         left = threads.days_left(db, now)
         if cfg.get("threads", {}).get("enabled") and left is not None and left < 10:
             warn(db, tg, f"Token Threads wygasa za {left:.0f} dni i nie udało się go odnowić - "
                          "trzeba go zdobyć na nowo (tryb threads-auth).", now, "threads_token")
         try:
             social.prune(db, ig_dir, now)
+            reels.prune(db, ig_dir, now)
             social.write_index(cfg, db, ig_dir, now)
         except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu
             log.exception("Instagram: błąd")
+
+    try:  # raport tygodniowy (poniedziałek rano) + jednorazowe sprawdzenie API statystyk Travelpayouts
+        report.probe(db, env)
+        report.weekly(cfg, db, env, now, tg)
+    except Exception:  # noqa: BLE001
+        log.exception("Raport: błąd")
 
     write_status(cfg, db, status_path, now, deals)
     links.set_affiliate(cfg.get("affiliate", {}).get("aviasales", ""), "strona")

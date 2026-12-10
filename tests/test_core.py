@@ -1164,6 +1164,106 @@ def test_reel_html_and_soundtrack(cfg):
     assert "Tokio" in h and "-32%" in h and "t.me/kapitanokazja" in h and "Lecisz?" in h
     assert "—" not in h and "–" not in h
     assert "width:215px" in h  # przy cenie czterocyfrowej mniejsza naklejka, żeby nie wchodziła na „zł”
-    assert reel.duration() == 11.0 and reel.duration(12) == 13.6
+    assert reel.duration() == 10.0 and reel.duration(12) == 13.6
     s = reel.soundtrack(2.0)
     assert len(s) == 2 * reel.RATE and max(abs(x) for x in s) <= 0.91
+
+
+def test_reels_pick_publish_and_extras(cfg, db):
+    import json as _json
+    from flightdeals import reels, social, threads
+    reels.SLEEP = lambda s: None
+    ev = NOW.replace(hour=19)
+
+    def pay(city, price, kind="good", usual=None):
+        return {"kind": kind, "city": city, "country": "MT", "price": price, "from": "z Katowic", "stops": "bez przesiadek",
+                "pills": [["🗓️", "10-16 stycznia · 6 dni"]], "usual": usual, "warn": "", "depart": "2027-01-10",
+                "ret": "2027-01-16", "stay": 6, "hashtag": _json.dumps(city)[1:-1].lower(), "url": "", "dest": "MLA"}
+    cands = [pay("Rzym", 120, usual=200), pay("Malta", 150, "steal", 320), pay("Ateny", 180, "steal", 250),
+             {**pay("Lizbona", 90), "warn": "bilety łączone"}]
+    assert reels.pick(cfg, db, NOW.replace(hour=10), cands) is None  # za wcześnie
+    assert reels.pick(cfg, db, ev, cands)["city"] == "Malta"  # 🔥 przed 👀, potem największy rabat
+    assert reels.enqueue(cfg, db, ev, cands) == "Malta" and reels.enqueue(cfg, db, ev, cands) is None  # raz dziennie
+    jutro = ev + timedelta(days=1)
+    assert reels.pick(cfg, db, jutro, cands)["city"] == "Ateny"  # bez powtórki miasta
+    assert reels.pending(db) == 1
+    rid = db.conn.execute("SELECT id FROM reels").fetchone()[0]
+    db.conn.execute("UPDATE reels SET status = 'rendered', video = ? WHERE id = ?", (rid + ".mp4", rid))
+    # Instagram przetwarza: pierwszy przebieg tylko kontener, drugi publikuje
+    states = iter(["IN_PROGRESS"] * 8 + ["FINISHED"])
+    calls = []
+    ig = {"create": lambda t, a, u, c: calls.append(("create", u, c)) or "C1",
+          "status": lambda t, c: next(states), "publish": lambda t, a, c: calls.append(("pub", c)) or "M1"}
+    sent = []
+
+    class TG:
+        enabled, chat_id = True, "me"
+
+        def _api(self, method, **kw):
+            sent.append((method, kw))
+    env = {"INSTAGRAM_TOKEN": "x"}
+    r1 = reels.publish(cfg, db, env, ev, TG(), ready=lambda u: True, ig=ig)
+    assert r1 == {"ig": 0, "threads": 0, "telegram": 1}
+    assert db.conn.execute("SELECT status, container FROM reels").fetchone() == ("container", "C1")
+    assert calls[0][1].endswith(rid + ".mp4") and "#tanieloty" in calls[0][2]
+    assert calls[0][2].count("#") <= 5  # limit hashtagów Instagrama
+    assert sent[0][0] == "sendVideo" and "TikToka" in sent[0][1]["caption"] and "t.me/kapitanokazja" in sent[0][1]["caption"]
+    r2 = reels.publish(cfg, db, env, ev, TG(), ready=lambda u: True, ig=ig)
+    assert r2["ig"] == 1 and r2["telegram"] == 0 and ("pub", "C1") in calls
+    assert db.conn.execute("SELECT status, media_id FROM reels").fetchone() == ("posted", "M1")
+    # Threads: ta sama okazja była dziś kartą → bez duplikatu
+    social._table(db)
+    db.conn.execute("INSERT INTO social (id, ts, kind, payload, status, th_status) VALUES ('x', ?, 'steal', ?, 'posted', 'posted')",
+                    (ev.isoformat(), _json.dumps(pay("Malta", 150, "steal", 320))))
+    threads.save_token(db, "s", "TOK", 5184000, ev)
+    p = _json.loads(db.conn.execute("SELECT payload FROM reels").fetchone()[0])
+    assert reels._threads(cfg, db, {"THREADS_APP_SECRET": "s"}, ev, rid, p, "u", post=lambda *a: 1 / 0) == 0
+    assert db.conn.execute("SELECT th_status FROM reels").fetchone()[0] == "skipped"
+    h = reels.index_html(db)
+    assert "<video" in h and "opublikowany" in h
+
+
+def test_weekly_report(cfg, db):
+    from flightdeals import report
+    assert report._names({"fields": [{"name": "booked_at", "type": "date"}, {"name": "sub_id"}]}) == ["booked_at", "sub_id"]
+    assert report._names({"booked_at": "date", "profit": "float"}) == ["booked_at", "profit"]
+    assert report._names(["booked_at", "paid_profit"]) == ["booked_at", "paid_profit"]
+
+    class R:
+        def __init__(self, data, code=200):
+            self.data, self.status_code, self.text = data, code, str(data)
+
+        def json(self):
+            return self.data
+    bodies = []
+
+    class S:
+        def get(self, url, **kw):
+            return R({"fields": [{"name": "booked_at"}, {"name": "paid_profit"}, {"name": "price"},
+                                 {"name": "campaign_name"}, {"name": "sub_id"}]})
+
+        def post(self, url, **kw):
+            bodies.append(kw["json"])
+            return R({"results": [{"booked_at": "2026-12-09", "paid_profit": 12.5, "price": 900,
+                                   "campaign_name": "Aviasales", "sub_id": "818828.kanal"}]})
+    mon = datetime(2026, 12, 14, 9, 30, tzinfo=TZ)
+    s = report.sales(db, "tok", date(2026, 12, 7), date(2026, 12, 14), S())
+    assert s == [{"profit": 12.5, "price": 900.0, "name": "Aviasales", "sub": "818828.kanal", "state": ""}]
+    assert bodies[0]["filters"][0] == {"field": "booked_at", "op": "ge", "value": "2026-12-07"}
+    sent = []
+
+    class TG:
+        enabled = True
+
+        def send(self, text, silent=False):
+            sent.append(text)
+            return True
+    db.set("ig_posts:2026-12-09", "3")
+    assert not report.weekly(cfg, db, {}, mon.replace(hour=8), TG())  # przed 9:00
+    assert report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon, TG(), S())
+    assert not report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon.replace(hour=12), TG(), S())  # raz
+    t = sent[0]
+    assert "Tydzień 07.12-13.12" in t and "Instagram: 3 kart" in t and "Aviasales · kanał: 12.50" in t
+    assert "—" not in t
+    assert report.text(report.ours(db, date(2026, 12, 7), date(2026, 12, 14)), None, date(2026, 12, 7),
+                       date(2026, 12, 14)).count("brak danych") == 1
