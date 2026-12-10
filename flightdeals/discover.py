@@ -15,9 +15,9 @@ from datetime import date, datetime, timedelta
 
 import requests
 
-from . import extras, links, public, social
+from . import extras, links, posts, public, social
 from .db import Database
-from .models import Offer, age_hours, age_text
+from .models import Deal, Offer, age_hours, age_text
 from .notify import name_from
 
 log = logging.getLogger(__name__)
@@ -145,7 +145,7 @@ def post(cfg: dict, f: Find, now: datetime) -> str:
     if extra:
         lines.append(extra)
     foot = public.footer(cfg)
-    return "\n".join(lines + ([foot] if foot else []))
+    return "\n".join(lines + ([foot] if foot else []) + [public.AD_NOTE])
 
 
 def run_discover(cfg: dict, db: Database, client, channel, now: datetime) -> int:
@@ -174,6 +174,11 @@ def run_discover(cfg: dict, db: Database, client, channel, now: datetime) -> int
             continue
         if channel.send(post(cfg, f, now)):
             db.record_alert(f"discover|{f.offer.destination}", "discover", f.offer.price, now)
+            try:  # do statystyk strony (odkryć nie oznaczamy jako nieaktualne - nie skanujemy tych kierunków)
+                posts.track(db, None, "", [(Deal("discover", f.offer, f.offer.price, None, "", typical=f.usual), "")], now,
+                            kind="discover")
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Zapis odkrycia: %s", exc)
             social.enqueue(cfg, db, social.find_payload(cfg, f), now)
             sent += 1
     if sent:

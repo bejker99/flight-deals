@@ -1098,7 +1098,7 @@ def test_threads_token_text_and_publish(cfg, db):
             "usual": 320, "warn": "", "depart": "2027-01-10", "ret": "2027-01-16", "stay": 6, "hashtag": "malta",
             "url": "https://www.aviasales.com/search/KTW1001MLA16011"}
     t = threads.text(cfg, base, "https://aviasales.tpx.lt/abc")
-    assert t.startswith("🔥 Malta 🇲🇹 za 150 zł w obie strony!") and "(link partnerski)" in t
+    assert t.startswith("🔥 Malta 🇲🇹 za 150 zł w obie strony!") and "(link afiliacyjny, reklama)" in t
     assert "t.me/kapitanokazja" in t and "—" not in t and threads.length(t) <= threads.LIMIT
     long = threads.text(cfg, base, "https://tp.media/r?" + "x" * 420)  # bardzo długi link: tniemy szczegóły
     assert threads.length(long) <= threads.LIMIT and "tp.media" not in long and "Link do biletów: t.me/kapitanokazja" in long
@@ -1479,3 +1479,85 @@ def test_reel_sample_sends_to_private_telegram(cfg, db, tmp_path, monkeypatch):
     assert res.startswith("Malta: wysłano") and got["url"].endswith("/sendVideo")
     assert got["p"]["dest"] == "MLA"  # kod miasta odczytany z nazwy
     assert "nic nie opublikowano" in got["data"]["caption"] and not (tmp_path / "probka-reels").exists()
+
+
+def test_one_call_verify_and_return_only_when_published(cfg, db, monkeypatch):
+    import copy
+    from flightdeals import public
+    from flightdeals.notify import SmsApi, Telegram
+    from flightdeals.verify import Verifier
+    out = copy.deepcopy(SERP)
+    out["best_flights"][0]["price"] = 1750
+    out["best_flights"][0]["departure_token"] = "tok"
+    ret = {"best_flights": [{"flights": [{"airline": "Air China"}], "layovers": [], "total_duration": 700, "price": 1760}]}
+
+    class TwoStep:
+        calls = 0
+
+        def get(self, url, params=None, timeout=None):
+            self.calls += 1
+            return FakeResp(ret if params.get("departure_token") else out)
+
+    # odrzucona okazja (Google drożej) = 1 zapytanie, bez powrotu
+    s = TwoStep()
+    v = Verifier("key", cfg, db, s).verify(offer(1000, d0=date(2027, 3, 1)), NOW, with_return=False)
+    assert s.calls == 1 and not v.has_return and v.ret_token == "tok"
+    from flightdeals.verify import summary_lines
+    assert "Powrót: szczegóły w linku" in "\n".join(summary_lines(v, 1700))
+
+    # potwierdzona okazja, która idzie na kanał: 1 + 1 zapytanie, a we wpisie godzina sprawdzenia i oznaczenie reklamy
+    sent = []
+    monkeypatch.setattr(Telegram, "send", lambda self, t, silent=False: sent.append((self.chat_id, t)) or True)
+    monkeypatch.setattr(SmsApi, "send", lambda self, t: None)
+    cfg["channel"]["chat"] = "@kanal"
+    s2 = TwoStep()
+    verifier = Verifier("key", cfg, db, s2)
+    deal = find_deal(cfg, "asia", "TYO", "economy", [offer(1700)], None)
+    app.dispatch(cfg, db, [deal], Telegram("t", "1", db), SmsApi(None, None), NOW, verifier, Telegram("t", "@kanal", db))
+    assert s2.calls == 2 and deal.verification.has_return
+    assert db.conn.execute("SELECT calls FROM verifications WHERE key = ?", (deal.offer.key,)).fetchone()[0] == 2
+    post = [t for c, t in sent if c == "@kanal"][0]
+    assert "✅ sprawdzone w Google Flights o 12:00: 1760 zł" in post and public.AD_NOTE in post
+    assert "—" not in post and "–" not in post
+
+
+def test_channel_post_marked_gone(cfg, db):
+    from dataclasses import replace
+    from flightdeals import kapitan, posts, public
+
+    class Chan:
+        enabled = True
+
+        def __init__(self):
+            self.edits = []
+
+        def edit(self, mid, text):
+            self.edits.append((mid, text))
+            return True
+
+    fresh = "2026-12-08T08:00:00Z"
+    o = replace(offer(1650, dest="OSA"), found_at=fresh)
+    deal = find_deal(cfg, "asia", "OSA", "economy", [o], None)
+    text = public.deal_post(cfg, deal, NOW)
+    posts.track(db, 77, text, [(deal, public.title(cfg, deal))], NOW)
+    ch = Chan()
+    # skan godzinę później: ta sama cena jest → nic
+    db.add_observations(NOW + timedelta(hours=1), [(o, o.price)])
+    assert posts.check(cfg, db, ch, NOW + timedelta(hours=1)) == 0 and ch.edits == []
+    # cena skoczyła: pierwszy skan to może być dziura w danych, dopiero drugi oznacza wpis
+    up = replace(o, price=2600)
+    db.add_observations(NOW + timedelta(hours=2), [(up, up.price)])
+    assert posts.check(cfg, db, ch, NOW + timedelta(hours=2)) == 0
+    db.add_observations(NOW + timedelta(hours=3), [(up, up.price)])
+    assert posts.check(cfg, db, ch, NOW + timedelta(hours=3)) == 1
+    mid, new = ch.edits[0]
+    assert mid == 77 and "<s>" + public.title(cfg, deal) + "</s>" in new
+    assert "❌ <b>Nieaktualne</b> od 08.12, 15:00 - w tym terminie już 2600 zł" in new
+    assert posts.check(cfg, db, ch, NOW + timedelta(hours=4)) == 0  # raz oznaczony zostaje
+    # statystyki na stronę: pokazujemy dopiero przy kilkunastu okazjach
+    st = posts.stats(db)
+    assert st["count"] == 1 and st["gone"] == 1
+    cfg["site"]["trust_min_posts"] = 1
+    db.record_run(NOW, "scan", True, "zapytań: 10, ofert: 2794, okazji: 1, błędów: 0")
+    line = kapitan.trust_line(cfg, db, NOW + timedelta(hours=1))
+    assert "W ostatniej dobie przejrzałem 2 794 cen lotów" in line and "od 8 grudnia 1 okazja na kanale" in line

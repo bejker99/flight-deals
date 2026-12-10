@@ -37,6 +37,7 @@ class Telegram:
         self.session = session or requests.Session()
         self.chat_id = chat_id or db.get("telegram_chat_id")
         self.pause = 1.0
+        self.last_id: int | None = None  # numer ostatniej wysłanej wiadomości (gdy była w jednym kawałku)
         if self.token and not self.chat_id:
             self.chat_id = self._discover_chat_id()
 
@@ -54,18 +55,30 @@ class Telegram:
             raise err
         return data
 
-    def _send_chunk(self, chunk: str, silent: bool = False) -> None:
+    def _send_chunk(self, chunk: str, silent: bool = False) -> dict:
         params = dict(chat_id=self.chat_id, text=chunk, parse_mode="HTML", disable_web_page_preview=True)
         if silent:
             params["disable_notification"] = True
         try:
-            self._api("sendMessage", **params)
+            return self._api("sendMessage", **params)
         except RuntimeError as exc:  # 429 Too Many Requests - Telegram mówi, ile odczekać
             wait = getattr(exc, "retry_after", None)
             if not wait or wait > 60:
                 raise
             time.sleep(wait + 1)
-            self._api("sendMessage", **params)
+            return self._api("sendMessage", **params)
+
+    def edit(self, message_id: int, text: str) -> bool:
+        """Zmienia treść wysłanej wiadomości (np. „nieaktualne” na kanale). Edycja nie wysyła powiadomienia."""
+        try:
+            self._api("editMessageText", chat_id=self.chat_id, message_id=int(message_id), text=text,
+                      parse_mode="HTML", disable_web_page_preview=True)
+            return True
+        except Exception as exc:  # noqa: BLE001
+            if "not modified" in str(exc):
+                return True
+            log.warning("Nie udało się zmienić wiadomości %s: %s", message_id, exc)
+            return False
 
     def _discover_chat_id(self) -> str | None:
         try:
@@ -100,11 +113,14 @@ class Telegram:
         if not self.enabled:
             log.info("[Telegram wyłączony] %s", text)
             return False
-        for i, chunk in enumerate(_chunks(text, 3900, visible_len)):
+        self.last_id, chunks = None, _chunks(text, 3900, visible_len)
+        for i, chunk in enumerate(chunks):
             if i:
                 time.sleep(self.pause)  # bez serii wiadomości naraz - Telegram ogranicza tempo
             try:
-                self._send_chunk(chunk, silent)
+                data = self._send_chunk(chunk, silent)
+                if i == 0 and len(chunks) == 1:  # numer wiadomości - do późniejszej edycji (tylko całe wpisy)
+                    self.last_id = ((data or {}).get("result") or {}).get("message_id")
             except Exception as exc:  # noqa: BLE001
                 log.error("Nie wysłano wiadomości na Telegram (część %d): %s", i + 1, exc)
                 # pierwsza część doszła = wiadomość dotarła; nie wysyłamy jej ponownie przy kolejnym przebiegu

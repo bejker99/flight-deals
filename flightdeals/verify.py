@@ -3,8 +3,9 @@
 Daje to, czego nie ma w danych z cache: aktualną cenę, wszystkie linie na trasie, czas KAŻDEJ
 przesiadki (i czy nocna), ocenę Google (cena niska/typowa/wysoka + typowy przedział).
 
-Ceny są zawsze za lot w obie strony. Google zwraca szczegóły lotu TAM w pierwszym zapytaniu, a szczegóły
-POWROTU (dla wybranego lotu tam) w drugim - dlatego jedno sprawdzenie = 2 zapytania SerpApi.
+Ceny są zawsze za lot w obie strony. Google zwraca szczegóły lotu TAM (i cenę za całość) w pierwszym zapytaniu,
+a szczegóły POWROTU (dla wybranego lotu tam) w drugim. Drugie zapytanie robimy tylko, gdy okazja naprawdę idzie
+dalej (add_return) - odrzucona okazja kosztuje 1 zapytanie zamiast 2.
 """
 from __future__ import annotations
 
@@ -49,6 +50,7 @@ class Verification:
     has_return: bool = False
     airline: str = ""                 # linia z oferty (kod IATA), jeśli źródło ją podało
     airline_seen: bool | None = None  # czy Google w ogóle ma loty tej linii w te daty (None = nie sprawdzano)
+    ret_token: str = ""               # departure_token do zapytania o powrót (add_return)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -142,7 +144,7 @@ def parse(payload: dict, airline: str = "") -> Verification | None:
         # Google przez API nie widzi części taryf (np. Air China, które w przeglądarce są w zakładce „Najtaniej”);
         # jeśli tej linii w ogóle nie ma w wynikach, Google nie może potwierdzić ani podważyć ceny ze źródła
         v.airline, v.airline_seen = airline, any(flies(o, airline) for o in options)
-    v._token = best.get("departure_token")  # type: ignore[attr-defined]  # do zapytania o powrót
+    v.ret_token = best.get("departure_token") or ""  # do zapytania o powrót
     return v
 
 
@@ -167,14 +169,14 @@ class Verifier:
     def enabled(self) -> bool:
         return bool(self.key) and self.cfg.get("enabled", True)
 
-    def _budget_ok(self, now: datetime) -> bool:
+    def _budget_ok(self, now: datetime, need: int = 2) -> bool:
         day, month = now.date().isoformat(), now.strftime("%Y-%m")
         q = "SELECT COALESCE(SUM(COALESCE(calls, 1)), 0) FROM verifications WHERE substr(ts,1,{n}) = ?"
         used_day = self.db.conn.execute(q.format(n=10), (day,)).fetchone()[0]
         used_month = self.db.conn.execute(q.format(n=7), (month,)).fetchone()[0]
-        # sprawdzenie = 2 zapytania (tam + powrót)
-        return (used_day + 2 <= self.cfg.get("max_calls_per_day", 8)
-                and used_month + 2 <= self.cfg.get("max_calls_per_month", 240))
+        # sprawdzenie = 1 zapytanie (cena + lot tam), z powrotem 2
+        return (used_day + need <= self.cfg.get("max_calls_per_day", 8)
+                and used_month + need <= self.cfg.get("max_calls_per_month", 240))
 
     def cached(self, offer: Offer, max_age_hours: float, now: datetime) -> Verification | None:
         row = self.db.conn.execute(
@@ -186,18 +188,8 @@ class Verifier:
             return None
         return Verification.from_json(row[1])
 
-    def verify(self, offer: Offer, now: datetime) -> Verification | None:
-        self.over_budget = False
-        if not self.enabled:
-            return None
-        hit = self.cached(offer, self.cfg.get("cache_hours", 20), now)
-        if hit:
-            return hit
-        if not self._budget_ok(now):
-            log.info("Limit zapytań do Google Flights wyczerpany - pomijam %s", offer.key)
-            self.over_budget = True
-            return None
-        params = {
+    def _params(self, offer: Offer) -> dict:
+        return {
             "engine": "google_flights",
             "departure_id": google_airports(offer.origin_airport),
             "arrival_id": google_airports(offer.destination_airport),
@@ -213,12 +205,47 @@ class Verifier:
             "deep_search": "true", # pełne wyniki jak w przeglądarce (ten sam koszt, wolniej)
             "api_key": self.key,
         }
+
+    def add_return(self, offer: Offer, v: Verification, now: datetime) -> bool:
+        """Drugie zapytanie: szczegóły lotu powrotnego - tylko dla okazji, która naprawdę idzie dalej."""
+        if not self.enabled or v is None or v.has_return or not v.ret_token or not v.ts:
+            return False
+        if (now - datetime.fromisoformat(v.ts)).total_seconds() > 3600:  # token z Google szybko wygasa
+            return False
+        if not self._budget_ok(now, need=1):
+            log.info("Limit zapytań - bez szczegółów powrotu dla %s", offer.key)
+            return False
+        ok = False
+        try:
+            apply_return(v, self.session.get(URL, params={**self._params(offer), "departure_token": v.ret_token},
+                                             timeout=90).json())
+            ok = v.has_return
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Google Flights (powrót) %s: %s", offer.key, exc)
+        self.db.conn.execute(
+            "UPDATE verifications SET data = ?, calls = COALESCE(calls, 1) + 1 WHERE key = ? AND ts = ?",
+            (v.to_json(), offer.key, v.ts))
+        self.db.conn.commit()
+        return ok
+
+    def verify(self, offer: Offer, now: datetime, with_return: bool = True) -> Verification | None:
+        self.over_budget = False
+        if not self.enabled:
+            return None
+        hit = self.cached(offer, self.cfg.get("cache_hours", 20), now)
+        if hit:
+            return hit
+        if not self._budget_ok(now, need=2 if with_return else 1):
+            log.info("Limit zapytań do Google Flights wyczerpany - pomijam %s", offer.key)
+            self.over_budget = True
+            return None
+        params = self._params(offer)
         calls = 0
         try:
             calls += 1
             result = parse(self.session.get(URL, params=params, timeout=90).json(), offer.airline)
-            token = getattr(result, "_token", None)
-            if token:
+            token = result.ret_token if result is not None else ""
+            if token and with_return:
                 calls += 1
                 ret_payload = self.session.get(URL, params={**params, "departure_token": token}, timeout=90).json()
                 apply_return(result, ret_payload)
@@ -299,6 +326,8 @@ def summary_lines(v: Verification, cache_price: float) -> list[str]:
     if v.has_return:
         lines.append(f"🛬 Powrót: {', '.join(v.ret_airlines) or '?'} · {_h(v.ret_total_minutes)} w podróży · "
                      f"{layover_text(v.ret_layovers)}")
+    elif v.ret_token:  # powrotu nie pobieraliśmy (oszczędzamy limit na okazje, które idą dalej)
+        lines.append("🛬 Powrót: szczegóły w linku")
     else:
         lines.append("🛬 Powrót: szczegółów nie udało się pobrać - sprawdź w linku")
     if v.notes:

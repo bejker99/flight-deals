@@ -8,7 +8,7 @@ import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, kapitan, extras, links, public, reels, report, rss, social, threads
+from . import dashboard, discover, kapitan, extras, links, posts, public, reels, report, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -202,6 +202,14 @@ def channel_batch(cfg: dict, deals: list[Deal], now: datetime) -> str:
     return public.batch_post(cfg, deals, now, dashboard.page_for_group(deals[0].offer.group))
 
 
+def _track(db: Database, channel, text: str, deals: list[Deal], cfg: dict, now: datetime) -> None:
+    """Zapamiętaj wpis na kanale (do oznaczania „nieaktualne” i statystyk) - dodatek, nie może zatrzymać wysyłki."""
+    try:
+        posts.track(db, getattr(channel, "last_id", None), text, [(d, public.title(cfg, d)) for d in deals], now)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Zapis wpisu z kanału: %s", exc)
+
+
 def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsApi, now: datetime,
              verifier: Verifier | None = None, channel: Telegram | None = None) -> list[Deal]:
     """Wysyła nowe okazje. Okazję zapisujemy jako wysłaną dopiero, gdy wiadomość faktycznie doszła."""
@@ -228,8 +236,12 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
     new = [d for d in deals if should_alert(cfg, db, d, now)]
     for deal in new:  # limit Google Flights tylko na STEAL (od SMS-a zależy, czy cena się potwierdza)
         if deal.level == "steal" and use_google and deal.verification is None:
-            deal.verification = verifier.verify(deal.offer, now)
+            # 1 zapytanie (cena + lot tam); szczegóły powrotu tylko, gdy okazja się potwierdzi i idzie na kanał
+            deal.verification = verifier.verify(deal.offer, now, with_return=False)
             apply_verification(cfg, deal)
+            if deal.level == "steal" and channel is not None and channel_wants(cfg, deal, now):
+                if verifier.add_return(deal.offer, deal.verification, now):
+                    apply_verification(cfg, deal)  # cena za dokładnie te loty mogła się minimalnie zmienić
     downgraded = False
     for deal in deals:
         was = deal.level
@@ -250,7 +262,9 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
         if tg.send(format_deal(cfg, deal, now) + "\n\n" + FRESHNESS_NOTE):
             record(deal)
             if channel is not None and channel.enabled and channel_wants(cfg, deal, now):
-                if channel.send(channel_post(cfg, deal, now)):  # błąd kanału nie blokuje Twoich alertów
+                text = channel_post(cfg, deal, now)
+                if channel.send(text):  # błąd kanału nie blokuje Twoich alertów
+                    _track(db, channel, text, [deal], cfg, now)
                     social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
             if deal.offer.group in cfg["notify"].get("sms_groups", [deal.offer.group]) and confirmed_steal(cfg, deal):
                 send_sms(cfg, db, sms, format_sms(cfg, deal), now)
@@ -271,7 +285,9 @@ def dispatch(cfg: dict, db: Database, deals: list[Deal], tg: Telegram, sms: SmsA
             for deal in batch:
                 record(deal)
             public = [d for d in batch if channel is not None and channel.enabled and channel_wants(cfg, d, now)]
-            if public and channel.send(channel_batch(cfg, public, now)):
+            text = channel_batch(cfg, public, now) if public else ""
+            if public and channel.send(text):
+                _track(db, channel, text, public, cfg, now)
                 for deal in public:
                     social.enqueue(cfg, db, social.deal_payload(cfg, deal), now)
     return sent
@@ -512,9 +528,10 @@ def channel_summary(cfg: dict, db: Database, now: datetime) -> str:
     if len(lines) == 1:
         return ""
     lines.append("\n🔥 okazja · 👀 warte uwagi · ceny z ostatnich dni - przed zakupem sprawdź w linku")
-    url = cfg["notify"].get("dashboard_url")
+    url = cfg.get("site", {}).get("public_url") or cfg["notify"].get("dashboard_url")  # publiczny kanał → publiczna strona
     if url:
         lines.append(f'<a href="{html.escape(url)}">📈 Wszystkie ceny i historia</a>')
+    lines.append(public.AD_NOTE)
     return "\n".join(lines)
 
 
@@ -635,6 +652,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
                                  + ("Przykładowy błąd: " + errors[0] if errors else ""), now, "empty_scan")
                 verify_priority(cfg, db, verifier, now)
                 dispatch(cfg, db, deals, tg, sms, now, verifier, channel)
+                try:  # okazje z kanału, których już nie ma → „❌ Nieaktualne” we wpisie
+                    posts.check(cfg, db, channel, now)
+                except Exception:  # noqa: BLE001
+                    log.exception("Kanał: oznaczanie nieaktualnych")
                 try:
                     discover.run_discover(cfg, db, client, channel, now)
                 except Exception:  # noqa: BLE001 - odkrycia to dodatek, nie mogą zatrzymać przebiegu

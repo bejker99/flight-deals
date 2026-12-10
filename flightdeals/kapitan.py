@@ -7,10 +7,11 @@ tabel z alertami, progów, wyszukiwarki z PIN-em i strony "z zagranicy".
 from __future__ import annotations
 
 import html
+import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from . import extras, links
+from . import extras, links, posts
 from .airlines import NAMES as AIRLINE_NAMES
 from .dashboard import CSS, JS, MONTHS_PL, THEME_EARLY, _external_new_tab, _months, _sparkline, card_id, overview
 from .db import Database
@@ -341,6 +342,41 @@ def _head(cfg: dict, title: str, desc: str, page: str) -> str:
     return "".join(meta)
 
 
+social_months = ["", "stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
+                 "września", "października", "listopada", "grudnia"]
+
+
+def _plural(n: int, one: str, few: str, many: str) -> str:
+    if n == 1:
+        return one
+    return few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many
+
+
+def trust_line(cfg: dict, db: Database, now: datetime) -> str:
+    """Liczby, które budują zaufanie: ile cen dziś sprawdziłem, ile okazji poszło na kanał i o ile były tańsze."""
+    since24 = (now - timedelta(hours=24)).isoformat(timespec="seconds")
+    found = 0
+    for (info,) in db.conn.execute("SELECT info FROM runs WHERE kind = 'scan' AND ok = 1 AND ts >= ?", (since24,)):
+        m = re.search(r"ofert: (\d+)", info or "")
+        found += int(m.group(1)) if m else 0
+    dests = len({d for g in cfg.get("_all_groups", cfg["groups"]).values() for d in g["destinations"]})
+    parts = []
+    if found:
+        parts.append(f"w ostatniej dobie przejrzałem {found:,} cen lotów do {dests} kierunków".replace(",", " "))
+    st = posts.stats(db)
+    if st["count"] >= cfg.get("site", {}).get("trust_min_posts", 15) and st["since"]:
+        since = datetime.fromisoformat(st["since"])
+        txt = (f"od {since.day} {social_months[since.month]} {st['count']} "
+               f"{_plural(st['count'], 'okazja', 'okazje', 'okazji')} na kanale")
+        if st["avg_drop"]:
+            txt += f", średnio {st['avg_drop']:.0%} taniej niż zwykle"
+        parts.append(txt)
+    if not parts:
+        return ""
+    text = " · ".join(parts)
+    return f'<p class="intro" style="margin-top:-6px">📊 {html.escape(text[0].upper() + text[1:])}</p>'
+
+
 def render(cfg: dict, db: Database, now: datetime) -> str:
     """Jedna zakładka (grupa kierunków) publicznej strony."""
     page = cfg.get("_page", "index.html")
@@ -361,7 +397,8 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
            f'<small>Tanie loty z Polski · {html.escape(group_label)}</small></h1></div>'
            f'<button class="theme" id="theme" type="button" aria-label="Zmień motyw: jasny / ciemny">🌙</button></div>'
            f'{join_banner(cfg)}<div class="stale"></div>'
-           f'<p class="intro">Bilety w obie strony, cena za 1 osobę · aktualizacja {scan_when}</p>']
+           f'<p class="intro">Bilety w obie strony, cena za 1 osobę · aktualizacja {scan_when}</p>'
+           f'{trust_line(cfg, db, now)}']
 
     ov = overview(cfg, db, today)
     order = {(r["dest"], r["cabin"]): i for i, r in enumerate(ov)}
@@ -387,6 +424,7 @@ def render(cfg: dict, db: Database, now: datetime) -> str:
     out.append(HOWTO)
     out.append(f'<p class="muted" style="margin-top:16px;font-size:12px">Ceny: Aviasales (Travelpayouts), '
                f'część potwierdzona w Google Flights. Aktualizacja {now:%d.%m.%Y %H:%M}. '
+               f'Reklama: linki do biletów, eSIM i atrakcji są afiliacyjne (dostaję prowizję, cena dla Ciebie ta sama). '
                f'Kanał: <a href="https://t.me/{html.escape(cfg.get("channel", {}).get("username", ""))}">Telegram</a>.</p>')
     out.append(f'<script>{PUBLIC_JS}</script></div></body></html>')
     return _external_new_tab("".join(out))

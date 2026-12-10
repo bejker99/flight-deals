@@ -27,6 +27,22 @@ COUNTRY = {
 }
 
 
+# Oznaczenie linków partnerskich (rekomendacje UOKiK: link afiliacyjny = korzyść dla autora, trzeba to jasno
+# napisać po polsku, przy samej treści, a nie tylko w regulaminie).
+AD_NOTE = "<i>ℹ️ Reklama: linki do biletów są afiliacyjne, cena dla Ciebie ta sama.</i>"
+
+
+def checked_at(ts: str, now: datetime) -> str:
+    """'o 14:20' (dziś) albo '09.12 o 14:20' - kiedy sprawdziliśmy cenę w Google Flights."""
+    try:
+        t = datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        return ""
+    if now.tzinfo is not None and t.tzinfo is not None:
+        t = t.astimezone(now.tzinfo)
+    return f"o {t:%H:%M}" if t.date() == now.date() else f"{t:%d.%m} o {t:%H:%M}"
+
+
 def flag(country: str | None) -> str:
     """'JP' → 🇯🇵 (dwie litery regionalne); nieznany kraj → ✈️."""
     if not country or len(country) != 2 or not country.isalpha():
@@ -85,7 +101,8 @@ def facts(cfg: dict, deal: Deal, now: datetime) -> list[str]:
     v = deal.verification
     gap = google_gap(o, v)
     if v is not None and getattr(v, "price", None) is not None and gap is not None and gap < GOOGLE_GAP:
-        lines.append(f"✅ potwierdzone w Google Flights ({v.price:.0f} zł)")
+        when = checked_at(getattr(v, "ts", ""), now)
+        lines.append(f"✅ sprawdzone w Google Flights{' ' + when if when else ''}: {v.price:.0f} zł")
     else:
         h = age_hours(o, now)
         if h is not None:
@@ -119,7 +136,7 @@ def deal_post(cfg: dict, deal: Deal, now: datetime, page: str = "", country: str
     if extra:
         parts.append(extra)
     f = footer(cfg, page)
-    return "\n".join(parts + ([f] if f else []))
+    return "\n".join(parts + ([f] if f else []) + [AD_NOTE])
 
 
 def batch_post(cfg: dict, deals: list[Deal], now: datetime, page: str = "") -> str:
@@ -130,4 +147,4 @@ def batch_post(cfg: dict, deals: list[Deal], now: datetime, page: str = "") -> s
         keep = [f[0]] + [x for x in f[1:] if x.startswith(("✈️", "🎒", "📉", "⚠️"))][:3]
         blocks.append("\n".join([title(cfg, d), *keep, buy(d.offer)]))
     f = footer(cfg, page)
-    return "\n\n".join(blocks + ([f] if f else []))
+    return "\n\n".join(blocks + ["\n".join(([f] if f else []) + [AD_NOTE])])

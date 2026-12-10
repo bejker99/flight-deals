@@ -136,7 +136,7 @@ def text(cfg: dict, p: dict, link: str, extra: list | tuple = ()) -> str:
     full = list(lines)
 
     def build():
-        return "\n".join(lines + [""] + ([f"👉 Bilety: {link} (link partnerski)"] if link else []) + more + foot)
+        return "\n".join(lines + [""] + ([f"👉 Bilety: {link} (link afiliacyjny, reklama)"] if link else []) + more + foot)
     out = build()
     while length(out) > LIMIT and more:  # najpierw rezygnujemy z dodatków
         more.pop()

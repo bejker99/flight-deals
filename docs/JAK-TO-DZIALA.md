@@ -23,7 +23,7 @@
 - Każdy przebieg (~5–6 min, GitHub Actions):
   1. Ceny z **Aviasales** (ceny znalezione przez innych w ostatnich dniach, do ~7 dni; zapisujemy, kiedy cenę znaleziono).
   2. Ocena tras wg progów z `config.toml` (historia cen, czas podróży — STEAL tylko do 24 h, bagaż).
-  3. **Google Flights (SerpApi)** potwierdza każdy STEAL przed alertem + co 2 dni Tokio (`priority_every_days`). Tracker zużywa maks. 150 z 250 darmowych zapytań/mies.
+  3. **Google Flights (SerpApi)** potwierdza każdy STEAL przed alertem + co 2 dni Tokio (`priority_every_days`). Tracker zużywa maks. 150 z 250 darmowych zapytań/mies. Sprawdzenie okazji = 1 zapytanie; drugie (szczegóły lotu powrotnego) tylko, gdy okazja się potwierdzi i idzie na kanał, więc za ten sam limit sprawdzamy do 2x więcej okazji. Tokio zawsze z powrotem.
   4. **Telegram** (🔥 osobno, 👀 zbiorczo, podsumowanie wieczorem), **SMS** tylko potwierdzony 🔥 do Azji (maks. 3/dzień). Bez powtórek, chyba że wyraźnie taniej.
   5. Buduje stronę i publikuje na GitHub Pages.
 - Zasady jakości: cena starsza niż 3 dni może być STEAL tylko po potwierdzeniu w Google; Google ≥ 30% drożej → „STEAL niepotwierdzony”. Google pobierany jak zakładka „Najtaniej” (sort_by=2, deep_search). Google przez API nie widzi części taryf (np. Air China): jeśli w wynikach w ogóle nie ma linii z oferty, Google nie podważa ceny (STEAL zostaje, ale SMS dopiero po potwierdzeniu); przy dużej różnicy cen nie podpisujemy oferty liniami z Google (to inny lot).
@@ -77,6 +77,17 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
 - **Co idzie na kanał** — `[channel.levels]`: Azja 🔥 i 👀 (👀 tylko ze świeżą ceną, do 72 h), Europa tylko 🔥.
   Codziennie po `summary_hour` (18:00) zestawienie najtańszych cen z każdej grupy, wysyłane bez dźwięku.
   Workflow „Kanał Telegram” (ręcznie) sprawdza uprawnienia bota i może wysłać oraz przypiąć wpis powitalny.
+- **Nieaktualne okazje** (`flightdeals/posts.py`, `[channel] expire`): każdy wpis z okazją jest zapisany (tabela
+  `channel_posts`). Po każdym skanie, przez 10 dni: jeśli w aktualnych danych nie ma już nic do 10% drożej niż we
+  wpisie (2 skany z rzędu), bot edytuje wpis: przekreślony nagłówek + „❌ Nieaktualne od 10.12, 14:20 - ...”.
+  Edycja nie dzwoni. Odkrycia „gdziekolwiek” nie są pilnowane (tych kierunków nie skanujemy), ale liczą się do statystyk.
+- **Oznaczenie reklamy** (rekomendacje UOKiK o linkach afiliacyjnych): pod każdym wpisem z linkami na kanale
+  „ℹ️ Reklama: linki do biletów są afiliacyjne, cena dla Ciebie ta sama.” (`public.AD_NOTE`), na Threads
+  „(link afiliacyjny, reklama)”, na stronie w stopce. Na Instagramie nie ma linków do biletów, więc bez oznaczenia.
+- **Godzina sprawdzenia**: potwierdzona okazja ma „✅ sprawdzone w Google Flights o 14:20: X zł”.
+- **Liczby na stronie** (`kapitan.trust_line`): „W ostatniej dobie przejrzałem N cen lotów do K kierunków” (suma ofert
+  ze skanów z 24 h) oraz, od 15 okazji na kanale (`[site] trust_min_posts`), „od X: N okazji na kanale, średnio Y%
+  taniej niż zwykle”.
 - **Nowe kierunki** (sonda cen 09.12.2026 — `python -m flightdeals price-probe`): Europa poszerzona o Portugalię,
   Grecję, Cypr, Maltę, Gruzję i Maroko; grupa **Daleko** (Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún) —
   tylko z WAW i KRK (`origins` w grupie), zakładka `daleko.html`.
