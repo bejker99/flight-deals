@@ -181,6 +181,8 @@ def card_html(cfg: dict, p: dict) -> str:
     bg, accent, badge = THEMES[p["kind"]]
     if p.get("error"):
         badge = "⚡ BŁĄD CENOWY"
+    if p.get("badge"):  # karuzela: „🏆 #1 z 5”
+        badge = p["badge"]
     e = html.escape
     city = p["city"]
     size = 176 if len(city) <= 8 else 150 if len(city) <= 11 else 124 if len(city) <= 14 else 100
@@ -409,8 +411,8 @@ def write_index(cfg: dict, db: Database, out: Path, now: datetime) -> None:
                            "ORDER BY ts DESC LIMIT 30").fetchall()
     out.mkdir(parents=True, exist_ok=True)
     pub = "włączona" if cfg.get("instagram", {}).get("publish") else "WYŁĄCZONA (tylko podgląd)"
-    from . import reels  # tu, nie na górze: reels importuje social
-    reels_html = reels.index_html(db)
+    from . import carousel, reels  # tu, nie na górze: oba importują social
+    reels_html = reels.index_html(db) + carousel.index_html(db)
     items = []
     for pid, ts, payload, status, image, info, th in rows:
         img = f'<img src="{html.escape(image)}" loading="lazy">' if image else '<div class="ph">karta w drodze…</div>'

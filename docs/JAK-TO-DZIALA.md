@@ -133,6 +133,19 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   nagrania są przycinane do pionu. Najpierw samo miejsce, potem ujęcia z lotu ptaka,
   bez powtórek tego samego nagrania. Bez klucza albo gdy nic nie pasuje, zostaje kolorowe tło.
 
+## 🎠 Karuzele (wtorek, czwartek, sobota)
+
+- `[carousel]` w `config.toml`, kod: `flightdeals/carousel.py`. Najwyżej jedna dziennie, na Instagramie i Threads.
+- Wtorek: „Gdzie polecisz za mniej niż X zł?” (Europa; X to okrągły próg tuż nad najdroższą pozycją, np. 200 zł).
+  Czwartek: „5 najtańszych dalekich lotów z Polski” (Azja, Dubaj, Ameryka, egzotyka). Sobota: „Top 5 lotów z ...”
+  (co tydzień inne lotnisko: Warszawa, Kraków, Katowice, Gdańsk, Wrocław, Poznań).
+- Tylko świeże ceny (do 72 h), bez biletów łączonych, najwyżej 2 kierunki z jednego kraju. Mniej niż 4 pozycje
+  = tego dnia karuzeli nie ma.
+- Slajdy 1080×1350: okładka z listą i cenami → karta każdego kierunku (jak zwykłe karty, z plakietką „🏆 #1 z 5”)
+  → slajd „Lecicie razem?” z prośbą o wysłanie znajomemu, linkiem do kanału i bota.
+- Od 15:00 zestawienie trafia do kolejki, slajdy rysuje krok „Karty na Instagram”, a przebieg między 18:00 a 22:00
+  publikuje (gdy slajdy są już na bejkerlata.pl/ig/). Podgląd: bejkerlata.pl/ig/ (sekcja 🎠 Karuzele).
+
 ## 📊 Raport tygodniowy
 
 - W poniedziałek od 9:00 na Twój prywatny Telegram: okazje, posty, reelsy i sprzedaż z API statystyk

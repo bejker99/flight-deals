@@ -8,7 +8,7 @@ import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from . import dashboard, discover, kapitan, extras, links, personal, posts, public, reels, report, rss, social, threads
+from . import dashboard, carousel, discover, kapitan, extras, links, personal, posts, public, reels, report, rss, social, threads
 from .db import Database
 from .deals import (LEVEL_ORDER, classify, effective_price, find_deal, is_error_fare, is_valid, no_checked_bag,
                     abroad_saving_ok, steal_blocker, too_long_for_steal, typical_price)
@@ -723,6 +723,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
             log.info("Reels: %s", reels.publish(cfg, db, env, now, tg))
         except Exception:  # noqa: BLE001
             log.exception("Reels: błąd")
+        try:  # karuzele: rano zestawienie (slajdy narysuje krok workflow), wieczorem publikacja
+            log.info("Karuzela: %s / %s", carousel.enqueue(cfg, db, now), carousel.publish(cfg, db, env, now))
+        except Exception:  # noqa: BLE001
+            log.exception("Karuzela: błąd")
         left = threads.days_left(db, now)
         if cfg.get("threads", {}).get("enabled") and left is not None and left < 10:
             warn(db, tg, f"Token Threads wygasa za {left:.0f} dni i nie udało się go odnowić - "
@@ -730,6 +734,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         try:
             social.prune(db, ig_dir, now)
             reels.prune(db, ig_dir, now)
+            carousel.prune(db, ig_dir, now)
             social.write_index(cfg, db, ig_dir, now)
         except Exception:  # noqa: BLE001 - Instagram to dodatek, nie może zatrzymać przebiegu
             log.exception("Instagram: błąd")

@@ -97,10 +97,10 @@ def main(argv: list[str]) -> int:
                 print("----\n" + discover.post(cfg, f, now))
             return 0
         if cmd == "social-pending":  # kod 0 = są karty do narysowania (workflow instaluje wtedy przeglądarkę)
-            from . import reels, social
-            n, r = social.pending(db), reels.pending(db)
-            print(f"Karty do narysowania: {n}, reelsy: {r}")
-            return 0 if n or r else 1
+            from . import carousel, reels, social
+            n, r, c = social.pending(db), reels.pending(db), carousel.pending(db)
+            print(f"Karty do narysowania: {n}, reelsy: {r}, karuzele: {c}")
+            return 0 if n or r or c else 1
         if cmd == "reels-pending":  # kod 0 = jest reels do zrobienia (workflow doinstalowuje wtedy ffmpeg)
             from . import reels
             return 0 if reels.pending(db) else 1
@@ -109,12 +109,12 @@ def main(argv: list[str]) -> int:
             print("Próbka reelsa:", reels.sample(cfg, db, env, now, data_dir))
             return 0
         if cmd == "social-render":
-            from . import social
-            from . import reels
+            from . import carousel, reels, social
             n = social.render_pending(cfg, db, data_dir / "ig")
+            c = carousel.render_pending(cfg, db, data_dir / "ig")
             r = reels.render_pending(cfg, db, data_dir / "ig", env.get("PEXELS_API_KEY", ""), env.get("PIXABAY_API_KEY", ""))
             social.write_index(cfg, db, data_dir / "ig", now)
-            print(f"Narysowano kart: {n}, reelsów: {r}")
+            print(f"Narysowano kart: {n}, karuzel: {c}, reelsów: {r}")
             return 0
         if cmd == "ig-seed":  # ręcznie: karta z najświeższej okazji z kanału (opublikuje ją kolejny przebieg)
             from . import social

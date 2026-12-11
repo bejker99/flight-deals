@@ -1689,3 +1689,61 @@ def test_error_fare_loud_budget_share_and_poll(cfg, db):
         assert extras.airhelp() == "https://www.airhelp.com/pl/#p"
     finally:
         links.set_partner(None)
+
+
+def test_carousel_pick_render_html_and_publish(cfg, db):
+    import json
+    from dataclasses import replace
+    from flightdeals import carousel
+
+    fresh = "2026-12-08T08:00:00Z"
+    obs = [replace(offer(p, dest=d, group="europe", origin=o), found_at=fresh) for p, d, o in [
+        (92, "CTA", "KTW"), (110, "VCE", "KRK"), (122, "MIL", "POZ"), (141, "PMO", "GDN"), (150, "MLA", "KTW"),
+        (167, "VLC", "POZ"), (450, "BCN", "WAW")]]
+    obs.append(replace(offer(60, dest="ROM", group="europe", origin="WAW"), found_at="2026-11-01T08:00:00Z"))  # stara
+    db.add_observations(NOW, [(o, o.price) for o in obs])
+    # wtorek = „tanio”: 5 pozycji, najwyżej 2 z Włoch, bez starej ceny i bez Barcelony za 450 zł
+    c = carousel.pick(cfg, db, "cheap", NOW)
+    dests = [p["dest"] for p in c["items"]]
+    assert dests == ["CTA", "VCE", "MLA", "VLC"]
+    assert "ROM" not in dests and "BCN" not in dests and sum(d in ("CTA", "VCE", "MIL", "PMO") for d in dests) <= 2
+    assert c["title"] == "Gdzie polecisz za mniej niż 200 zł?"
+    assert c["items"][0]["badge"].startswith("🏆 #1")
+    # za mało dalekich lotów → tego dnia nic
+    assert carousel.pick(cfg, db, "far", NOW) is None
+    # kolejka: przed prepare_hour nic, potem raz dziennie
+    assert carousel.enqueue(cfg, db, NOW.replace(hour=10)) is None
+    cid = carousel.enqueue(cfg, db, NOW.replace(hour=16))
+    assert cid == "20261208-car-cheap" and carousel.enqueue(cfg, db, NOW.replace(hour=17)) is None
+    assert carousel.pending(db) == 1
+    slides = carousel.slides_html(cfg, c)
+    assert len(slides) == len(c["items"]) + 2 and "Przesuń" in slides[0] and "Lecicie razem?" in slides[-1]
+    assert "<i>🏆</i> #1 z 4" in slides[1] and "Gdzie polecisz za mniej niż 200&nbsp;zł?" not in slides[0]
+    text = carousel.caption(cfg, c)
+    assert "1. 🇮🇹 Katania 92 zł (z Katowic, 01.02-11.02)" in text
+    assert "📤 Wyślij" in text and "t.me/kapitanokazja" in text
+    assert len(carousel.threads_text(cfg, c).encode()) <= 480
+    assert all("—" not in t and "–" not in t for t in [text, *slides])
+    # krok workflow narysował slajdy
+    names = [f"{cid}-{i}.jpg" for i in range(1, len(slides) + 1)]
+    db.conn.execute("UPDATE carousels SET status = 'rendered', images = ? WHERE id = ?", (json.dumps(names), cid))
+    calls = {"ig": [], "th": []}
+    ig = lambda tok, acc, urls, cap: calls["ig"].append((urls, cap)) or "m1"  # noqa: E731
+    th = lambda tok, uid, urls, body: calls["th"].append((urls, body)) or "t1"  # noqa: E731
+    env = {"INSTAGRAM_TOKEN": "x"}
+    db.set("ig_account_id", "acc")
+    cfg["instagram"]["account_id"] = "acc"
+    # za wcześnie na publikację
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=16), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0}
+    # slajdów jeszcze nie ma na stronie
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: False, ig, th, "tok") == {"ig": 0, "threads": 0}
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: True, ig, th, "tok") == {"ig": 1, "threads": 1}
+    assert calls["ig"][0][0][0] == "https://bejkerlata.pl/ig/20261208-car-cheap-1.jpg" and len(calls["ig"][0][0]) == len(slides)
+    # bez powtórek
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=20), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0}
+    assert "🎠 Karuzele" in carousel.index_html(db)
+    # niewyrenderowana karuzela z wczoraj przepada
+    db.conn.execute("INSERT INTO carousels (id, ts, kind, payload, status) VALUES ('old', '2026-12-07T16:00:00+01:00', "
+                    "'cheap', '{}', 'new')")
+    carousel.publish(cfg, db, env, NOW.replace(hour=9), lambda u: True, ig, th, "tok")
+    assert db.conn.execute("SELECT status FROM carousels WHERE id = 'old'").fetchone()[0] == "expired"

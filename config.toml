@@ -467,6 +467,18 @@ max_per_run = 1                       # najwyżej jeden post na przebieg (co 30 
 max_age_hours = 12                    # starszych kart nie publikujemy - cena mogła zniknąć
 hours = [8, 23]                       # publikujemy tylko w ciągu dnia
 
+[carousel]
+# Karuzele (okładka + 5 kart + slajd „wyślij znajomemu”) na Instagram i Threads, najwyżej jedna dziennie.
+# Dni (0 = poniedziałek): 1 „Gdzie polecisz za mniej niż 300 zł?”, 3 najtańsze dalekie loty, 5 Top 5 z miasta (co tydzień
+# inne lotnisko). Od prepare_hour zestawienie trafia do kolejki, slajdy rysuje krok workflow, publikacja w `hours`.
+enabled = true
+days = { "1" = "cheap", "3" = "far", "5" = "city" }
+prepare_hour = 15
+hours = [18, 22]
+items = 5
+min_items = 4                         # mniej ofert = tego dnia karuzeli nie ma
+cheap_max = 300
+
 [threads]
 # Te same karty co na Instagram + krótki tekst z klikalnym linkiem do biletów (link partnerski, SubID "threads").
 # Token: raz tryb threads-auth (kod z okna autoryzacji), potem odnawiany co tydzień. Sekret: THREADS_APP_SECRET.
