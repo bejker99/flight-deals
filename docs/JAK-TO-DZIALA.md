@@ -20,9 +20,9 @@
 
 ## 1. Tracker
 - Uruchamia go **cron-job.org co 30 min** (token GitHub wygasa **9.03.2027**). Harmonogram GitHuba to tylko zapas.
-- Każdy przebieg (~5–6 min, GitHub Actions):
+- Każdy przebieg (~5-6 min, GitHub Actions):
   1. Ceny z **Aviasales** (ceny znalezione przez innych w ostatnich dniach, do ~7 dni; zapisujemy, kiedy cenę znaleziono).
-  2. Ocena tras wg progów z `config.toml` (historia cen, czas podróży — STEAL tylko do 24 h, bagaż).
+  2. Ocena tras wg progów z `config.toml` (historia cen, czas podróży - STEAL tylko do 24 h, bagaż).
   3. **Google Flights (SerpApi)** potwierdza każdy STEAL przed alertem + co 2 dni Tokio (`priority_every_days`). Tracker zużywa maks. 150 z 250 darmowych zapytań/mies. Sprawdzenie okazji = 1 zapytanie; drugie (szczegóły lotu powrotnego) tylko, gdy okazja się potwierdzi i idzie na kanał, więc za ten sam limit sprawdzamy do 2x więcej okazji. Tokio zawsze z powrotem.
   4. **Telegram** (🔥 osobno, 👀 zbiorczo, podsumowanie wieczorem), **SMS** tylko potwierdzony 🔥 do Azji (maks. 3/dzień). Bez powtórek, chyba że wyraźnie taniej.
   5. Buduje stronę i publikuje na GitHub Pages.
@@ -42,19 +42,19 @@
 - **Elastyczne daty:** Aviasales za darmo → 5 najtańszych par dat; przy każdej „Sprawdź w Google” (1).
 - Ochrona: licznik limitu (darmowe sprawdzanie), zapas dla trackera (5/dzień do końca miesiąca), pamięć wyników 6 h, PIN z blokadą po 10 błędach, bez Google działają Aviasales i linki.
 - **Telegram `/szukaj`**: np. `/szukaj Tokio marzec biznes`, `/szukaj Seul 8.03-22.03`, `/szukaj z Krakowa do Bangkoku luty 10-14 dni QR` (wystarczy też sama wiadomość). Miesiąc → Aviasales za darmo; konkretne daty → także Google (1 z limitu). Odpowiada serwer wyszukiwarki (webhook), tylko w Twoim czacie; w odpowiedzi link do wyszukiwarki z tymi ustawieniami.
-- Aviasales i Google się różnią: tańsze oferty pośredników (Aviasales) bywają prawdziwe, ale szybko znikają — sprawdzaj w linku.
+- Aviasales i Google się różnią: tańsze oferty pośredników (Aviasales) bywają prawdziwe, ale szybko znikają - sprawdzaj w linku.
 
 ## 4. Konta, koszty, daty
 | Co | Do czego | Koszt | Pamiętaj |
 |---|---|---|---|
-| GitHub | kod, tracker, strona, sekrety | 0 zł | — |
+| GitHub | kod, tracker, strona, sekrety | 0 zł | - |
 | cron-job.org | uruchamianie co 30 min | 0 zł | token wygasa 9.03.2027 |
 | OVH | domena bejkerlata.pl | ~72 zł/rok od 12.2027 | auto-odnawianie |
 | Cloudflare | serwer wyszukiwarki | 0 zł | token bez wygasania |
-| Travelpayouts | ceny Aviasales | 0 zł | — |
+| Travelpayouts | ceny Aviasales | 0 zł | - |
 | SerpApi | Google Flights | 0 zł (250/mies.) | więcej: 25 $/mies. |
-| SMSAPI | SMS | płatne za SMS | — |
-| Telegram | powiadomienia | 0 zł | — |
+| SMSAPI | SMS | płatne za SMS | - |
+| Telegram | powiadomienia | 0 zł | - |
 
 Sekrety (repo → Settings → Secrets → Actions): TRAVELPAYOUTS_TOKEN, SERPAPI_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID,
 SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
@@ -67,14 +67,14 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
 
 ## Zarabianie: linki partnerskie i publiczny kanał
 
-- **Link partnerski Aviasales** — `config.toml` → `[affiliate] aviasales` (alerty, dashboard) oraz
+- **Link partnerski Aviasales** - `config.toml` → `[affiliate] aviasales` (alerty, dashboard) oraz
   `worker/wrangler.toml` → `AFFILIATE_AVIASALES` (bot /szukaj i strona Szukaj). Szablon z `{url}` w miejscu
   zakodowanego adresu strony Aviasales (format z generatora linków Travelpayouts). Puste = zwykłe linki.
   Kiwi, Skyscanner i Google zostają bez zmian.
-- **Publiczny kanał Telegram** — `config.toml` → `[channel] chat = "@nazwa_kanalu"`. Trafiają tam tylko 🔥 STEAL
+- **Publiczny kanał Telegram** - `config.toml` → `[channel] chat = "@nazwa_kanalu"`. Trafiają tam tylko 🔥 STEAL
   z wybranych grup/klas, potwierdzone tak samo jak do SMS-a, w momencie wysłania Twojego alertu. Ten sam bot,
   musi być administratorem kanału z prawem publikowania. Twoje prywatne alerty i SMS-y się nie zmieniają.
-- **Co idzie na kanał** — `[channel.levels]`: Azja 🔥 i 👀 (👀 tylko ze świeżą ceną, do 72 h), Europa tylko 🔥.
+- **Co idzie na kanał** - `[channel.levels]`: Azja 🔥 i 👀 (👀 tylko ze świeżą ceną, do 72 h), Europa tylko 🔥.
   Codziennie po `summary_hour` (18:00) zestawienie najtańszych cen z każdej grupy, wysyłane bez dźwięku.
   Workflow „Kanał Telegram” (ręcznie) sprawdza uprawnienia bota i może wysłać oraz przypiąć wpis powitalny.
 - **Nieaktualne okazje** (`flightdeals/posts.py`, `[channel] expire`): każdy wpis z okazją jest zapisany (tabela
@@ -88,13 +88,13 @@ SMSAPI_TOKEN, SMS_TO, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, SEARCH_PIN.
 - **Liczby na stronie** (`kapitan.trust_line`): „W ostatniej dobie przejrzałem N cen lotów do K kierunków” (suma ofert
   ze skanów z 24 h) oraz, od 15 okazji na kanale (`[site] trust_min_posts`), „od X: N okazji na kanale, średnio Y%
   taniej niż zwykle”.
-- **Nowe kierunki** (sonda cen 09.12.2026 — `python -m flightdeals price-probe`): Europa poszerzona o Portugalię,
-  Grecję, Cypr, Maltę, Gruzję i Maroko; grupa **Daleko** (Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún) —
+- **Nowe kierunki** (sonda cen 09.12.2026 - `python -m flightdeals price-probe`): Europa poszerzona o Portugalię,
+  Grecję, Cypr, Maltę, Gruzję i Maroko; grupa **Daleko** (Bali, Sri Lanka, Malediwy, Dubaj, Nowy Jork, Cancún) -
   tylko z WAW i KRK (`origins` w grupie), zakładka `daleko.html`.
 - **Odkrycia „gdziekolwiek z Polski”** (`[discover]`, `flightdeals/discover.py`): co skan jedno zapytanie na polskie
-  lotnisko bez celu. Okazja = świeża cena (do 48 h) poniżej limitu dla odległości (`bands`) albo — przy ≥ 14 dniach
-  historii — o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 6 dziennie, po 1 na raz,
-  8:00–22:00. Podgląd na sucho: tryb `discover-probe` w workflow trackera.
+  lotnisko bez celu. Okazja = świeża cena (do 48 h) poniżej limitu dla odległości (`bands`) albo - przy ≥ 14 dniach
+  historii - o 40% taniej niż zwykle; kierunki zawsze tanie są pomijane. Na kanał najwyżej 6 dziennie, po 1 na raz,
+  8:00-22:00. Podgląd na sucho: tryb `discover-probe` w workflow trackera.
 - **Dodatki pod okazją** (`[extras]`, `flightdeals/extras.py`): na kanale linia „🧳 Na miejscu: 📶 internet (eSIM)
   · 🎟️ atrakcje i wycieczki”, na Threads osobne linie, jeśli mieszczą się w limicie znaków. eSIM (Yesim, 18%,
   cookie 90 dni) tylko do krajów spoza roamingu UE; strony krajów z yesim.app/llms.txt, inne kraje → yesim.app/pl/.
