@@ -128,10 +128,11 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
 - Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
 - **Daleki lot co najmniej co 3. dzień:** jeśli przez 2 dni reels pokazywał Europę, trzeciego dnia wieczorem
-  idzie daleki lot (Azja, Daleko albo odkrycie za co najmniej 700 zł). Najpierw z okazji z kanału; gdy tam nic
+  idzie daleki lot (Azja, Daleko albo odkrycie z szeroko znanych miejsc, np. Los Angeles, Zanzibar, Mauritius;
+  mniej znane, jak Wyspy Zielonego Przylądka, się nie liczą i w ogóle nie idą do reelsów, tylko na kanał). Najpierw z okazji z kanału; gdy tam nic
   nie ma, aktualna cena z bazy: 🔥/👀 według progów, a gdy takiej nie ma, najwyżej 20% powyżej progu 👀 i podróż
   do 24 h w jedną stronę. Taki lot nie był na kanale, więc w opisie jest strona kierunku z ceną
-  (kapitanokazja.pl/loty/...). `far_every_days`, `far_min_price`, `far_near` w `[reels]`.
+  (kapitanokazja.pl/loty/...). `far_every_days`, `far_near` w `[reels]`.
   Kierunki „marzeń” (`far_dream`: Tokio, Osaka, Bangkok, Bali, Malediwy, Nowy Jork, Cancún, Phuket, Seul) przy podobnej
   cenie mają pierwszeństwo, ale tylko w tych samych granicach ceny.
 - **Drugi film na TikToka (południe):** między 10:00 a 13:00 powstaje drugi film z inną okazją niż wieczorna,

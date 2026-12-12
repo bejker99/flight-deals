@@ -521,11 +521,12 @@ max_age_hours = 20
 threads = true
 telegram = true
 video_bg = true                      # tło: wideo z miasta z Pixabay/Pexels (sekret PIXABAY_API_KEY albo PEXELS_API_KEY); bez klucza zwykłe tło
-# Daleki lot co najmniej co `far_every_days` dni (Azja, Daleko albo odkrycie za co najmniej far_min_price zł).
+# Daleki lot co najmniej co `far_every_days` dni: Azja, Daleko albo odkrycie z miejsc, które każdy kojarzy
+# (lista FAR_KNOWN w flightdeals/reels.py, np. Los Angeles, Zanzibar, Mauritius; własną można dać jako far_known).
 # Gdy na kanale nie było dalekiej okazji: aktualna cena, którą progi uznają za 🔥/👀, a gdy takiej też nie ma:
 # najwyżej `far_near` razy powyżej progu 👀 danego kierunku (i podróż do 24 h w jedną stronę).
 far_every_days = 3
-far_min_price = 700
+obscure_price = 700                  # odkrycia od tej ceny spoza listy znanych miejsc nie idą do reelsów
 far_near = 1.2
 # Kierunki „marzeń”: przy podobnej cenie mają pierwszeństwo (dream_bonus = o tyle bliżej progu je liczymy),
 # ale tylko w granicach powyżej - za drogie nie wchodzą nigdy.

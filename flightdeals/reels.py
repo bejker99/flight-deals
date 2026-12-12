@@ -69,7 +69,7 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
     recent = {json.loads(p)["city"] for (p,) in db.conn.execute("SELECT payload FROM reels WHERE day >= ?", (since,))}
     if cands is None:
         cands = _candidates(cfg, db, now, fallback=slot == "evening")
-    pool = [p for p in cands if p["city"] not in recent and not p.get("warn")]
+    pool = [p for p in cands if p["city"] not in recent and not p.get("warn") and not obscure(cfg, p)]
     if slot == "noon":
         least = rc.get("noon", {}).get("min_discount", 0.25)
         pool = [p for p in pool if p["kind"] in ("steal", "discover") or _discount(p) >= least]
@@ -87,11 +87,25 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
     return pool[0] if pool else None
 
 
+# Odkrycia (spoza naszych kierunków), które liczą się jako daleki lot: tylko miejsca, które każdy kojarzy.
+FAR_KNOWN = ["LAX", "SFO", "LAS", "MIA", "CHI", "WAS", "BOS", "YTO", "YVR", "YMQ", "MEX", "HAV", "PUJ", "RIO", "BUE",
+             "LIM", "CPT", "ZNZ", "MRU", "SEZ", "NBO", "SYD", "MEL", "AKL", "SIN", "KUL", "TPE", "MNL", "DEL", "GOI",
+             "KTM", "DOH", "AUH", "HNL", "PPT"]
+
+
 def is_far(cfg: dict, p: dict) -> bool:
-    """Daleki lot: kierunek z grup Azja/Daleko albo odkrycie za co najmniej far_min_price (np. Wyspy Zielonego Przylądka)."""
+    """Daleki lot: kierunek z grup Azja/Daleko albo szeroko znane odkrycie (far_known, np. Los Angeles, Zanzibar)."""
     rc = cfg.get("reels", {})
     far = {d for g in rc.get("far_groups", ["asia", "world"]) for d in cfg["groups"].get(g, {}).get("destinations", [])}
-    return p.get("dest") in far or p["price"] >= rc.get("far_min_price", 700)
+    return p.get("dest") in far or p.get("dest") in set(rc.get("far_known", FAR_KNOWN))
+
+
+def obscure(cfg: dict, p: dict) -> bool:
+    """Mało znane egzotyczne odkrycie (np. Wyspy Zielonego Przylądka): na kanale tak, w reelsie nie -
+    na filmie ma działać nazwa, którą każdy kojarzy. Tanie odkrycia w Europie (Poprad, Sztokholm) zostają."""
+    rc = cfg.get("reels", {})
+    return (p.get("kind") == "discover" and p["price"] >= rc.get("obscure_price", 700)
+            and p.get("dest") not in set(rc.get("far_known", FAR_KNOWN)))
 
 
 def far_due(cfg: dict, db: Database, now: datetime) -> bool:

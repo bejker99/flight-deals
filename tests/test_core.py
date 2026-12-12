@@ -1927,6 +1927,13 @@ def test_reels_far_flight_every_few_days(cfg, db):
     assert p["city"] == "Phuket" and p["price"] == 3000 and p["site"] == "kapitanokazja.pl/loty/phuket.html"
     assert "Bilet i aktualna cena: kapitanokazja.pl/loty/phuket.html" in reels.tiktok_text(cfg, p)
     assert "Bilet i aktualna cena: kapitanokazja.pl/loty/phuket.html" in social.caption(cfg, p)
+    # odkrycia: daleki lot tylko z miejsc, które każdy kojarzy
+    assert reels.is_far(cfg, pay("Los Angeles", 2371, "LAX", "discover"))
+    assert not reels.is_far(cfg, pay("Wyspa Sal", 1391, "SID", "discover"))
+    assert reels.obscure(cfg, pay("Wyspa Sal", 1391, "SID", "discover"))
+    assert not reels.obscure(cfg, pay("Poprad", 96, "TAT", "discover"))
+    assert reels.pick(cfg, db, d4.replace(day=20), [pay("Wyspa Sal", 1391, "SID", "discover"), pay("Rzym", 120, "ROM")],
+                      "noon") is None  # w południe bez rabatu Rzym nie wchodzi, a Wyspa Sal w ogóle
     # far_every_days = 0 wyłącza
     assert not reels.far_due({**cfg, "reels": {**cfg["reels"], "far_every_days": 0}}, db, d4)
     # nazwy plików bez polskich i obcych liter (Instagram nie pobierał „losángeles”)
