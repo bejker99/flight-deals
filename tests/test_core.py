@@ -1950,3 +1950,12 @@ def test_reels_far_prefers_dream_destination_only_within_price_limit(cfg, db):
     db.add_observations(ev + timedelta(minutes=30), [(replace(offer(3500, dest="TYO"), found_at=fresh), 3500),
                                                     (replace(offer(2700, dest="BKK"), found_at=fresh), 2700)])
     assert [p["city"] for p in reels.far_from_db(cfg, db, ev + timedelta(minutes=30))] == ["Bangkok"]
+
+
+def test_discover_name_fixes(cfg, db):
+    import json as _json
+    from flightdeals import discover, stock
+    db.set("place:SID", _json.dumps({"name": "Ilha Do Sal", "country": "CV"}))
+    assert discover.place(db, "SID") == ("Wyspa Sal", "CV")
+    assert discover.fix_name("WAW", "Warszawa") == "Warszawa"
+    assert stock.queries({"dest": "SID", "city": "Wyspa Sal"})[0] == "Cape Verde beach"

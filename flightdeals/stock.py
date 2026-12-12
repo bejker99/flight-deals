@@ -33,6 +33,10 @@ EN = {
     "FAO": "Algarve", "ATH": "Athens", "HER": "Crete", "RHO": "Rhodes", "LCA": "Cyprus", "PFO": "Cyprus coast",
     "MLA": "Malta", "TBS": "Tbilisi", "KUT": "Georgia mountains", "RAK": "Marrakech", "AGA": "Agadir",
     "DPS": "Bali", "CMB": "Sri Lanka", "MLE": "Maldives", "DXB": "Dubai", "NYC": "New York", "CUN": "Cancun",
+    # częste odkrycia (nazwy z autouzupełniania nic nie mówią wyszukiwarce nagrań)
+    "SID": "Cape Verde beach", "BVC": "Cape Verde", "RAI": "Cape Verde", "VXE": "Cape Verde", "ACE": "Lanzarote",
+    "FUE": "Fuerteventura", "FNC": "Madeira", "LAX": "Los Angeles", "CHI": "Chicago", "RMO": "Chisinau",
+    "STO": "Stockholm", "TAT": "Tatra mountains", "BJL": "Gambia beach",
 }
 
 

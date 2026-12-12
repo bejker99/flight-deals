@@ -45,12 +45,21 @@ def band_limit(cfg: dict, km: int) -> float:
     return 0.0
 
 
+# Nazwy z autouzupełniania, które po polsku brzmią obco albo nic nie mówią (lotnisko zamiast wyspy)
+NAME_FIX = {"SID": "Wyspa Sal", "LAX": "Los Angeles", "ACE": "Lanzarote", "VXE": "São Vicente", "FUE": "Fuerteventura",
+            "RMO": "Kiszyniów"}
+
+
+def fix_name(code: str | None, name: str) -> str:
+    return NAME_FIX.get(code or "", name)
+
+
 def place(db: Database, code: str, session: requests.Session | None = None) -> tuple[str, str]:
     """(nazwa po polsku, kod kraju) - z autouzupełniania Travelpayouts, zapamiętane w bazie."""
     cached = db.get(f"place:{code}")
     if cached:
         d = json.loads(cached)
-        return d["name"], d["country"]
+        return fix_name(code, d["name"]), d["country"]
     name, country = code, ""
     try:
         r = (session or requests).get("https://autocomplete.travelpayouts.com/places2",
@@ -64,7 +73,7 @@ def place(db: Database, code: str, session: requests.Session | None = None) -> t
             db.set(f"place:{code}", json.dumps({"name": name, "country": country}, ensure_ascii=False))
     except Exception as exc:  # noqa: BLE001 - bez nazwy pokażemy kod
         log.info("Nazwa %s niedostępna: %s", code, exc)
-    return name, country
+    return fix_name(code, name), country
 
 
 def to_offer(item: dict) -> Offer | None:

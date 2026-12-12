@@ -149,6 +149,11 @@ def _candidates(cfg: dict, db: Database, now: datetime, fallback: bool = True) -
         out.append(json.loads(payload))
     if not out and fallback:
         out = list(social.candidates(cfg, db, now, hours=72))
+    from .discover import fix_name
+    for p in out:
+        name = fix_name(p.get("dest"), p["city"])
+        if name != p["city"]:
+            p["city"], p["hashtag"] = name, social._tag(name)
     return out
 
 
