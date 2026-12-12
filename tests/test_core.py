@@ -1892,11 +1892,13 @@ def test_noon_tiktok_reel_and_carousel_slides_to_telegram(cfg, db):
                            lambda *a: "t", "tok", tg=TG())
     assert out == {"ig": 0, "threads": 0, "tiktok": 1} and not calls
     assert sent[0][0] == "sendMediaGroup" and len(sent[0][1]["media"]) == 6 and "TikToka" in sent[0][1]["media"][0]["caption"]
-    assert sent[1][0] == "sendMessage" and "#fyp" in sent[1][1]["text"] and "Malta 150 zł" in sent[1][1]["text"]
+    assert sent[1][1]["text"] == "Gdzie polecisz za mniej niż 200 zł? 👇"
+    assert sent[2][0] == "sendMessage" and "#fyp" in sent[2][1]["text"] and "Malta 150 zł" in sent[2][1]["text"]
+    assert carousel.tiktok_title(cfg, {**c, "kind": "city", "city": "KTW"}) == "Z Katowic na Maltę za 150 zł? Top 4 lotów 👇"
     assert all("\u2014" not in m[1].get("text", "") for m in sent)
     out = carousel.publish(cfg, db, {"INSTAGRAM_TOKEN": "x"}, NOW.replace(hour=19), lambda u: True, ig2,
                            lambda *a: "t", "tok", tg=TG())
-    assert out == {"ig": 1, "threads": 1, "tiktok": 0} and len(sent) == 2
+    assert out == {"ig": 1, "threads": 1, "tiktok": 0} and len(sent) == 3
 
 
 def test_reels_far_flight_every_few_days(cfg, db):

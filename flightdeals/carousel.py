@@ -283,11 +283,29 @@ def tiktok_text(cfg: dict, c: dict) -> str:
                       " ".join(f"#{t}" for t in tags)])
 
 
+def tiktok_title(cfg: dict, c: dict) -> str:
+    """Krótki, chwytliwy tytuł (pole „Dodaj chwytliwy tytuł” w trybie zdjęć TikToka)."""
+    first = c["items"][0]
+    price = social._price(first["price"])
+    if c["kind"] == "far":
+        return f"{first['city']} za {price} zł? Najtańsze dalekie loty z Polski 👇"
+    if c["kind"] == "city" and c.get("city"):
+        from .seo import DEST_GEN, to_dest
+        known = first.get("dest") and (first["city"] in DEST_GEN or to_dest(cfg, first["dest"]) != f"do {first['dest']}")
+        frm, n = name_from(cfg, c["city"]), len(c["items"])
+        if not known:  # nazwa spoza słownika odmian: bez ryzyka „do Gdzieś”
+            return f"Top {n} lotów z {frm}, od {price} zł w obie strony 👇"
+        return f"Z {frm} {to_dest(cfg, first['dest'])} za {price} zł? Top {n} lotów 👇"
+    return f"{c['title']} 👇"
+
+
 def send_tiktok(cfg: dict, tg, urls: list[str], c: dict) -> None:
     """Slajdy jako album na prywatny Telegram + gotowy opis: na TikToku wrzucasz je w trybie zdjęć."""
     media = [{"type": "photo", "media": u} for u in urls[:10]]
-    media[0]["caption"] = "📸 Na TikToka jako zdjęcia (Dodaj → Zdjęcia, zaznacz po kolei). Opis w następnej wiadomości."
+    media[0]["caption"] = ("📸 Na TikToka jako zdjęcia (Dodaj → Zdjęcia, zaznacz po kolei). "
+                           "Tytuł i opis w kolejnych wiadomościach.")
     tg._api("sendMediaGroup", chat_id=tg.chat_id, media=media)
+    tg._api("sendMessage", chat_id=tg.chat_id, text=tiktok_title(cfg, c))
     tg._api("sendMessage", chat_id=tg.chat_id, text=tiktok_text(cfg, c), disable_web_page_preview=True)
 
 
