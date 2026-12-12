@@ -132,6 +132,8 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   nie ma, aktualna cena z bazy: 🔥/👀 według progów, a gdy takiej nie ma, najwyżej 20% powyżej progu 👀 i podróż
   do 24 h w jedną stronę. Taki lot nie był na kanale, więc w opisie jest strona kierunku z ceną
   (kapitanokazja.pl/loty/...). `far_every_days`, `far_min_price`, `far_near` w `[reels]`.
+  Kierunki „marzeń” (`far_dream`: Tokio, Osaka, Bali, Malediwy, Nowy Jork, Cancún, Phuket, Seul) przy podobnej
+  cenie mają pierwszeństwo, ale tylko w tych samych granicach ceny.
 - **Drugi film na TikToka (południe):** między 10:00 a 13:00 powstaje drugi film z inną okazją niż wieczorna,
   tylko przy naprawdę dobrej cenie z ostatniej doby (🔥, 🎯 albo co najmniej 25% taniej niż zwykle). Przychodzi
   tylko na Twój prywatny Telegram z opisem i podpowiedzią „wrzuć 12:00-13:00”. Instagram i Threads dalej

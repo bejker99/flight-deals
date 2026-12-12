@@ -77,9 +77,12 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
         return None
     key = lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"])  # noqa: E731
     if slot == "evening" and far_due(cfg, db, now):  # raz na kilka dni daleki lot zamiast kolejnej Europy
-        far = [p for p in pool if is_far(cfg, p)] or [p for p in far_from_db(cfg, db, now) if p["city"] not in recent]
+        far = [p for p in pool if is_far(cfg, p)]
         if far:
             return min(far, key=key)
+        far = [p for p in far_from_db(cfg, db, now) if p["city"] not in recent]  # już w dobrej kolejności
+        if far:
+            return far[0]
     pool.sort(key=key)
     return pool[0] if pool else None
 
@@ -104,16 +107,20 @@ def far_due(cfg: dict, db: Database, now: datetime) -> bool:
 
 def far_from_db(cfg: dict, db: Database, now: datetime) -> list[dict]:
     """Gdy na kanale nie było dalekiej okazji: aktualne ceny z Azji/Daleko, które progi uznają za 🔥 albo 👀.
-    Gdy takich nie ma: najbliższe progu 👀 (najwyżej far_near razy powyżej), żeby nie wypaść z dalekich lotów."""
+    Gdy takich nie ma: najbliższe progu 👀 (najwyżej far_near razy powyżej), żeby nie wypaść z dalekich lotów.
+    Kolejność: kierunki „marzeń” (far_dream, np. Tokio, Bali) mają fory dream_bonus, ale tylko w tych samych
+    granicach ceny - droższe niż limit nie wchodzą nigdy."""
     from . import carousel
     from .deals import effective_price, is_valid, thresholds, too_long_for_steal
     rc = cfg.get("reels", {})
+    dream, bonus = set(rc.get("far_dream", [])), rc.get("dream_bonus", 0.1)
     deals, near = [], []
     for g in rc.get("far_groups", ["asia", "world"]):
         for dest in cfg["groups"].get(g, {}).get("destinations", []):
             d = carousel._best(cfg, db, g, dest, now, strict=True)
             if d is not None:
-                deals.append(d)
+                score = effective_price(cfg, d.offer) / (thresholds(cfg, g, dest, "economy").get("good") or d.offer.price)
+                deals.append((score - (bonus if dest in dream else 0), d))
                 continue
             d = carousel._best(cfg, db, g, dest, now)
             good = thresholds(cfg, g, dest, "economy").get("good")
@@ -121,8 +128,8 @@ def far_from_db(cfg: dict, db: Database, now: datetime) -> list[dict]:
                 continue
             ratio = effective_price(cfg, d.offer) / good
             if ratio <= rc.get("far_near", 1.1):
-                near.append((ratio, d))
-    picked = deals or [d for _, d in sorted(near, key=lambda x: x[0])]
+                near.append((ratio - (bonus if dest in dream else 0), d))
+    picked = [d for _, d in sorted(deals or near, key=lambda x: x[0])]
     from .seo import slug
     base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
     out = [social.deal_payload(cfg, d) for d in picked if d.offer.cabin == "economy"]
