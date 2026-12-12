@@ -127,6 +127,11 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   przebiegach), Threads jako wideo (gdy tej okazji nie było tam dziś jako karty) i MP4 na Twój prywatny
   Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
 - Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
+- **Daleki lot co najmniej co 3. dzień:** jeśli przez 2 dni reels pokazywał Europę, trzeciego dnia wieczorem
+  idzie daleki lot (Azja, Daleko albo odkrycie za co najmniej 700 zł). Najpierw z okazji z kanału; gdy tam nic
+  nie ma, aktualna cena z bazy: 🔥/👀 według progów, a gdy takiej nie ma, najwyżej 20% powyżej progu 👀 i podróż
+  do 24 h w jedną stronę. Taki lot nie był na kanale, więc w opisie jest strona kierunku z ceną
+  (kapitanokazja.pl/loty/...). `far_every_days`, `far_min_price`, `far_near` w `[reels]`.
 - **Drugi film na TikToka (południe):** między 10:00 a 13:00 powstaje drugi film z inną okazją niż wieczorna,
   tylko przy naprawdę dobrej cenie z ostatniej doby (🔥, 🎯 albo co najmniej 25% taniej niż zwykle). Przychodzi
   tylko na Twój prywatny Telegram z opisem i podpowiedzią „wrzuć 12:00-13:00”. Instagram i Threads dalej

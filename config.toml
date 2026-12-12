@@ -521,6 +521,12 @@ max_age_hours = 20
 threads = true
 telegram = true
 video_bg = true                      # tło: wideo z miasta z Pixabay/Pexels (sekret PIXABAY_API_KEY albo PEXELS_API_KEY); bez klucza zwykłe tło
+# Daleki lot co najmniej co `far_every_days` dni (Azja, Daleko albo odkrycie za co najmniej far_min_price zł).
+# Gdy na kanale nie było dalekiej okazji: aktualna cena, którą progi uznają za 🔥/👀, a gdy takiej też nie ma:
+# najwyżej `far_near` razy powyżej progu 👀 danego kierunku (i podróż do 24 h w jedną stronę).
+far_every_days = 3
+far_min_price = 700
+far_near = 1.2
 
 # Drugi film dziennie, tylko na TikToka: w południe (od `hour` do `until`) MP4 z inną okazją niż wieczorna
 # przychodzi na Twój prywatny Telegram. Tylko przy naprawdę dobrej cenie z ostatniej doby: 🔥, 🎯 albo co

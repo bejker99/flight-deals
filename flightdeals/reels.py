@@ -73,10 +73,63 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
     if slot == "noon":
         least = rc.get("noon", {}).get("min_discount", 0.25)
         pool = [p for p in pool if p["kind"] in ("steal", "discover") or _discount(p) >= least]
-    if not pool:
+    if not pool and slot == "noon":
         return None
-    pool.sort(key=lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"]))
-    return pool[0]
+    key = lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"])  # noqa: E731
+    if slot == "evening" and far_due(cfg, db, now):  # raz na kilka dni daleki lot zamiast kolejnej Europy
+        far = [p for p in pool if is_far(cfg, p)] or [p for p in far_from_db(cfg, db, now) if p["city"] not in recent]
+        if far:
+            return min(far, key=key)
+    pool.sort(key=key)
+    return pool[0] if pool else None
+
+
+def is_far(cfg: dict, p: dict) -> bool:
+    """Daleki lot: kierunek z grup Azja/Daleko albo odkrycie za co najmniej far_min_price (np. Wyspy Zielonego Przylądka)."""
+    rc = cfg.get("reels", {})
+    far = {d for g in rc.get("far_groups", ["asia", "world"]) for d in cfg["groups"].get(g, {}).get("destinations", [])}
+    return p.get("dest") in far or p["price"] >= rc.get("far_min_price", 700)
+
+
+def far_due(cfg: dict, db: Database, now: datetime) -> bool:
+    """Czy pora na daleki lot: przez ostatnie far_every_days - 1 dni żaden reels nie był daleki."""
+    n = cfg.get("reels", {}).get("far_every_days", 3)
+    if not n:
+        return False
+    _table(db)
+    since = (now.date() - timedelta(days=n - 1)).isoformat()
+    return not any(is_far(cfg, json.loads(p)) for (p,) in
+                   db.conn.execute("SELECT payload FROM reels WHERE day >= ? AND day < ?", (since, now.date().isoformat())))
+
+
+def far_from_db(cfg: dict, db: Database, now: datetime) -> list[dict]:
+    """Gdy na kanale nie było dalekiej okazji: aktualne ceny z Azji/Daleko, które progi uznają za 🔥 albo 👀.
+    Gdy takich nie ma: najbliższe progu 👀 (najwyżej far_near razy powyżej), żeby nie wypaść z dalekich lotów."""
+    from . import carousel
+    from .deals import effective_price, is_valid, thresholds, too_long_for_steal
+    rc = cfg.get("reels", {})
+    deals, near = [], []
+    for g in rc.get("far_groups", ["asia", "world"]):
+        for dest in cfg["groups"].get(g, {}).get("destinations", []):
+            d = carousel._best(cfg, db, g, dest, now, strict=True)
+            if d is not None:
+                deals.append(d)
+                continue
+            d = carousel._best(cfg, db, g, dest, now)
+            good = thresholds(cfg, g, dest, "economy").get("good")
+            if d is None or not good or not is_valid(cfg, d.offer, now.date()) or too_long_for_steal(cfg, d.offer):
+                continue
+            ratio = effective_price(cfg, d.offer) / good
+            if ratio <= rc.get("far_near", 1.1):
+                near.append((ratio, d))
+    picked = deals or [d for _, d in sorted(near, key=lambda x: x[0])]
+    from .seo import slug
+    base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
+    out = [social.deal_payload(cfg, d) for d in picked if d.offer.cabin == "economy"]
+    for p in out:  # tego lotu nie ma na kanale: w opisie strona kierunku z ceną i przyciskiem zakupu
+        if base:
+            p["site"] = f"{base.split('://')[-1]}/loty/{slug(p['city'])}.html"
+    return [p for p in out if not p.get("warn")]
 
 
 def _candidates(cfg: dict, db: Database, now: datetime, fallback: bool = True) -> list[dict]:
@@ -97,7 +150,7 @@ def enqueue(cfg: dict, db: Database, now: datetime, cands=None) -> str | None:
     p = pick(cfg, db, now, cands, slot)
     if not p:
         return None
-    rid = f"{now:%Y%m%d}-reel-{social._tag(p['city'])}-{p['price']}" + ("-poludnie" if slot == "noon" else "")
+    rid = f"{now:%Y%m%d}-reel-{social._slug(p['city'])}-{p['price']}" + ("-poludnie" if slot == "noon" else "")
     db.conn.execute("INSERT OR IGNORE INTO reels (id, day, ts, payload, status, slot) VALUES (?, ?, ?, ?, 'new', ?)",
                     (rid, now.date().isoformat(), now.isoformat(timespec="seconds"), json.dumps(p, ensure_ascii=False),
                      slot))
@@ -174,7 +227,9 @@ def tiktok_text(cfg: dict, p: dict) -> str:
     head = {"steal": "🔥", "good": "👀", "discover": "🎯"}.get(p["kind"], "✈️")
     tags = " ".join(f"#{t}" for t in dict.fromkeys(["tanieloty", "podróże", "wakacje", p.get("hashtag") or "", "fyp"]) if t)
     return (f"{head} {p['city']} {flag(p['country'])} za {social._price(p['price'])} zł w obie strony! "
-            f"{social.pl_dates(d1, d2)}, {p['from']}." + (f" Link do biletów: t.me/{ch} ✈️" if ch else "") + f"\n{tags}")
+            f"{social.pl_dates(d1, d2)}, {p['from']}." +
+            (f" Bilet i aktualna cena: {p['site']} ✈️" if p.get("site") else f" Link do biletów: t.me/{ch} ✈️" if ch else "")
+            + f"\n{tags}")
 
 
 def publish(cfg: dict, db: Database, env: dict, now: datetime, tg=None, ready=video_ready, ig=None, th=None) -> dict:

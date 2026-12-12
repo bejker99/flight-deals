@@ -43,7 +43,8 @@ def _table(db: Database) -> None:
 
 
 # --- wybór -----------------------------------------------------------------------------------------
-def _best(cfg: dict, db: Database, gkey: str, dest: str, now: datetime, origins: set | None = None) -> Deal | None:
+def _best(cfg: dict, db: Database, gkey: str, dest: str, now: datetime, origins: set | None = None,
+          strict: bool = False) -> Deal | None:
     """Najtańsza świeża oferta do kierunku (opcjonalnie tylko z tych lotnisk), jako Deal z oceną."""
     stale = cfg.get("freshness", {}).get("stale_hours", STALE_HOURS)
     offers = [o for o in db.latest_offers(dest, "economy")
@@ -54,7 +55,7 @@ def _best(cfg: dict, db: Database, gkey: str, dest: str, now: datetime, origins:
     baseline = db.baseline(dest, "economy", now.date(), hist["window_days"], hist["min_days"])
     typical = typical_price(cfg, db, dest, "economy", now.date())
     deal = find_deal(cfg, gkey, dest, "economy", offers, baseline, typical)
-    if deal is not None:
+    if deal is not None or strict:  # strict: tylko prawdziwa okazja (🔥/👀 wg progów)
         return deal
     o = min(offers, key=lambda x: (effective_price(cfg, x), x.depart))
     return Deal(level="good", offer=o, effective_price=effective_price(cfg, o), baseline=baseline, reason="",

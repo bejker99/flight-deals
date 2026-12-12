@@ -72,6 +72,12 @@ def _tag(text: str) -> str:
     return re.sub(r"[^\w]", "", t)
 
 
+def _slug(text: str) -> str:
+    """'Los Ángeles' → 'losangeles': do nazw plików (Instagram nie pobiera adresów z literami spoza ASCII)."""
+    t = unicodedata.normalize("NFKD", text.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", t.lower())
+
+
 # --- co trafia do kolejki ----------------------------------------------------------------
 
 def deal_payload(cfg: dict, deal: Deal, country: str | None = None) -> dict:
@@ -125,7 +131,7 @@ def enqueue(cfg: dict, db: Database, payload: dict, now: datetime) -> None:
     if payload["kind"] == "good" and payload.get("warn"):
         return  # 👀 z biletami łączonymi to słaba wizytówka - zostaje na kanale z pełnym ostrzeżeniem
     _table(db)
-    tail = f"-{_tag(payload['city'])[:20]}-{payload['price']}"
+    tail = f"-{_slug(payload['city'])[:20]}-{payload['price']}"
     since = (now - timedelta(hours=24)).strftime("%Y%m%d%H%M")
     if db.conn.execute("SELECT 1 FROM social WHERE id LIKE ? AND substr(id, 1, 12) >= ?",
                        (f"%{tail}", since)).fetchone():
@@ -155,7 +161,8 @@ def caption(cfg: dict, p: dict) -> str:
     if p["kind"] == "discover":
         lines.append("🧳 bagaż i dokładną trasę sprawdź przy zakupie")
     lines += ["", "⏱️ Takie ceny potrafią zniknąć w kilka godzin, więc sprawdź, póki są.",
-              "👉 Link do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)",
+              (f"👉 Bilet i aktualna cena: {p['site']}" if p.get("site") else
+               "👉 Link do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)"),
               "", "Zapisz 🔖 albo wyślij komuś, z kim chcesz polecieć ✈️", ""]
     # Instagram pozwala na najwyżej 5 hashtagów (od 12.2025) - nazwa miejsca + 4 ogólne
     tags = [p.get("hashtag", ""), "tanieloty", "tanielatanie", "podróże", "wakacje"]

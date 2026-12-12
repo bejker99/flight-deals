@@ -1897,3 +1897,40 @@ def test_noon_tiktok_reel_and_carousel_slides_to_telegram(cfg, db):
     out = carousel.publish(cfg, db, {"INSTAGRAM_TOKEN": "x"}, NOW.replace(hour=19), lambda u: True, ig2,
                            lambda *a: "t", "tok", tg=TG())
     assert out == {"ig": 1, "threads": 1, "tiktok": 0} and len(sent) == 2
+
+
+def test_reels_far_flight_every_few_days(cfg, db):
+    import json as _json
+    from dataclasses import replace
+    from flightdeals import reels, social
+
+    def pay(city, price, dest, kind="good", usual=None):
+        return {"kind": kind, "city": city, "country": "TH", "price": price, "from": "z Warszawy", "stops": "",
+                "pills": [["🗓️", "10-16 stycznia · 6 dni"]], "usual": usual, "warn": "", "depart": "2027-01-10",
+                "ret": "2027-01-16", "stay": 6, "hashtag": city.lower(), "url": "", "dest": dest}
+    ev = NOW.replace(hour=19)
+    europe = [pay("Malta", 150, "MLA", "steal", 320), pay("Rzym", 120, "ROM", usual=200), pay("Ateny", 140, "ATH", usual=180)]
+    # pierwszy dzień: daleki lot z kanału wygrywa z 🔥 Maltą
+    assert reels.far_due(cfg, db, ev)
+    assert reels.enqueue(cfg, db, ev, europe + [pay("Bangkok", 2500, "BKK")]) == "Bangkok"
+    # przez 2 kolejne dni zwykły wybór (🔥 przed 👀), potem znowu pora na daleki
+    d2, d3 = ev + timedelta(days=1), ev + timedelta(days=2)
+    assert not reels.far_due(cfg, db, d2) and reels.enqueue(cfg, db, d2, europe) == "Malta"
+    assert not reels.far_due(cfg, db, d3) and reels.enqueue(cfg, db, d3, europe) == "Rzym"
+    d4 = ev + timedelta(days=3)
+    assert reels.far_due(cfg, db, d4)
+    # na kanale nic dalekiego: aktualna cena z bazy blisko progu 👀 (Phuket 3000 przy progu 2600)
+    fresh = "2026-12-11T08:00:00Z"
+    db.add_observations(d4, [(o, o.price) for o in [replace(offer(3000, dest="HKT"), found_at=fresh),
+                                                    replace(offer(5000, dest="HAN"), found_at=fresh)]])
+    p = reels.pick(cfg, db, d4, europe)
+    assert p["city"] == "Phuket" and p["price"] == 3000 and p["site"] == "kapitanokazja.pl/loty/phuket.html"
+    assert "Bilet i aktualna cena: kapitanokazja.pl/loty/phuket.html" in reels.tiktok_text(cfg, p)
+    assert "Bilet i aktualna cena: kapitanokazja.pl/loty/phuket.html" in social.caption(cfg, p)
+    # far_every_days = 0 wyłącza
+    assert not reels.far_due({**cfg, "reels": {**cfg["reels"], "far_every_days": 0}}, db, d4)
+    # nazwy plików bez polskich i obcych liter (Instagram nie pobierał „losángeles”)
+    assert social._slug("Los Ángeles") == "losangeles" and social._slug("Łódź") == "lodz"
+    social.enqueue(cfg, db, {**pay("Los Ángeles", 2371, "LAX", "discover")}, ev)
+    assert db.conn.execute("SELECT id FROM social").fetchone()[0].endswith("-losangeles-2371")
+    _json.dumps(p)
