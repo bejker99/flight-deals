@@ -31,6 +31,15 @@ def duration(voice_seconds: float = 0) -> float:
     return max(MIN_LEN, voice_seconds + 1.6)
 
 
+def _endbox(cfg: dict, ch: str) -> str:
+    """Plansza końcowa: strona do wpisania (bez Telegrama też działa), mniejszym drukiem kanał."""
+    e = html.escape
+    url = (cfg.get("site", {}).get("public_url") or "").rstrip("/").split("://")[-1]
+    if not url:
+        return f"<div>Linki do biletów na Telegramie</div><b>t.me/{e(ch)}</b>"
+    return f"<div>Bilety i aktualne ceny</div><b>{e(url)}</b><small>alerty na Telegramie: t.me/{e(ch)}</small>"
+
+
 def reel_html(cfg: dict, p: dict, total: float = MIN_LEN, video: bool = False) -> str:
     """video=True: przezroczyste tło (pod spodem wideo z miasta) z barwnym, przyciemnionym filtrem."""
     bg, accent, badge = THEMES[p["kind"]]
@@ -128,6 +137,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
  box-shadow:0 12px 34px rgba(0,0,0,.2);animation:rise .5s cubic-bezier(.2,.9,.3,1.15) {end + .75:.2f}s both}}
 .endcard .box div{{font-size:46px;font-weight:650;line-height:1.3}}
 .endcard .box b{{display:block;font-size:66px;font-weight:900;color:{accent};margin-top:6px}}
+.endcard .box small{{display:block;font-size:36px;font-weight:650;margin-top:14px;opacity:.75}}
 .endcard p{{font-size:52px;font-weight:800;margin-top:56px;animation:fade .5s ease-out {end + 1.1:.2f}s both}}
 </style></head><body>
 <div class="bg"></div>{'<div class="shade"></div>' if video else ''}
@@ -144,7 +154,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
 </div>
 <div class="endcard"><img src="{_logo()}"><h2>Lecisz? <i>✈️</i></h2>
  <div class="deal">{e(city)} <i>{flag(p["country"])}</i> za {price} zł</div>
- <div class="box"><div>Linki do biletów na Telegramie</div><b>t.me/{e(ch)}</b></div>
+ <div class="box">{_endbox(cfg, ch)}</div>
  <p><i>📤</i> Wyślij temu, z kim lecisz</p></div>
 </body></html>"""
 

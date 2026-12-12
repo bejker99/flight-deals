@@ -254,7 +254,9 @@ def tiktok_text(cfg: dict, p: dict) -> str:
     tags = " ".join(f"#{t}" for t in dict.fromkeys(["tanieloty", "podróże", "wakacje", p.get("hashtag") or "", "fyp"]) if t)
     return (f"{head} {p['city']} {flag(p['country'])} za {social._price(p['price'])} zł w obie strony! "
             f"{social.pl_dates(d1, d2)}, {p['from']}." +
-            (f" Bilet i aktualna cena: {p['site']} ✈️" if p.get("site") else f" Link do biletów: t.me/{ch} ✈️" if ch else "")
+            (f" Bilet i aktualna cena: {p['site']} ✈️" if p.get("site") else
+             f" Bilety i aktualne ceny: {social.site(cfg)} ✈️" if social.site(cfg) else f" Link do biletów: t.me/{ch} ✈️" if ch else "")
+            + (f" Alerty: t.me/{ch}" if ch and (p.get("site") or social.site(cfg)) else "")
             + f"\n{tags}")
 
 

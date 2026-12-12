@@ -204,7 +204,7 @@ h1{{font-family:"Inter Display","Inter";font-weight:900;font-size:110px;line-hei
 <div class="top"><img src="{social._logo()}"><div class="brand">Kapitan Okazja<small>tanie loty z Polski</small></div></div>
 <div class="mid"><h1>Lecicie razem? <i>✈️</i></h1>
 <div class="lead">Wyślij to osobie, z którą chcesz polecieć, i zapisz na później.</div>
-<div class="box"><i>👉</i><div>Linki do biletów na Telegramie<br><b>t.me/{ch}</b> · link w bio</div></div>
+<div class="box"><i>👉</i><div>{social._cta(cfg, ch)}</div></div>
 {bot_row}
 <div class="box"><i>🔔</i><div>Obserwuj, żeby nie przegapić<br><b>nowe okazje codziennie</b></div></div></div>
 </div></body></html>"""
@@ -261,7 +261,9 @@ def caption(cfg: dict, c: dict) -> str:
     ch = cfg.get("channel", {}).get("username", "")
     lines = [f"✈️ {c['title']}", "", *[_line(i, p, not c.get("city")) for i, p in enumerate(c["items"], 1)], "",
              "Ceny w obie strony za 1 osobę. Takie ceny potrafią zniknąć w kilka godzin.",
-             "👉 Linki do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)",
+             (f"👉 Bilety i aktualne ceny: {social.site(cfg)} (link w bio)" if social.site(cfg) else
+              "👉 Linki do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)"),
+             *([f"🔔 Alerty na bieżąco na Telegramie: t.me/{ch}"] if social.site(cfg) and ch else []),
              "📤 Wyślij temu, z kim chcesz polecieć", ""]
     tags = {"far": "dalekiepodróże"}
     lines.append(" ".join(f"#{t}" for t in dict.fromkeys([tags.get(c["kind"], "tanieloty"), "tanielatanie", "podróże",
@@ -275,7 +277,9 @@ def tiktok_text(cfg: dict, c: dict) -> str:
     items = [_line(i, p, not c.get("city")) for i, p in enumerate(c["items"], 1)]
     tags = ["tanieloty", "podróże", "wakacje", "dalekiepodróże" if c["kind"] == "far" else "tanielatanie", "fyp"]
     return "\n".join([f"✈️ {c['title']}", *items, "",
-                      "Zapisz i wyślij temu, z kim lecisz 📤" + (f" Linki do biletów: t.me/{ch}" if ch else ""),
+                      "Zapisz i wyślij temu, z kim lecisz 📤" +
+                      (f" Bilety i ceny: {social.site(cfg)}" if social.site(cfg) else "") +
+                      (f" Alerty: t.me/{ch}" if ch else ""),
                       " ".join(f"#{t}" for t in tags)])
 
 

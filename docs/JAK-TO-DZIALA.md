@@ -127,6 +127,8 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   przebiegach), Threads jako wideo (gdy tej okazji nie było tam dziś jako karty) i MP4 na Twój prywatny
   Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
 - Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
+- Karty, slajdy, plansza końcowa reelsa i opisy (Instagram, TikTok) kierują najpierw na stronę
+  (kapitanokazja.pl, `[site] public_url`), bo nie każdy ma Telegrama; kanał jest linijkę niżej jako alerty.
 - **Daleki lot co najmniej co 3. dzień:** jeśli przez 2 dni reels pokazywał Europę, trzeciego dnia wieczorem
   idzie daleki lot (Azja, Daleko albo odkrycie z szeroko znanych miejsc, np. Los Angeles, Zanzibar, Mauritius;
   mniej znane, jak Wyspy Zielonego Przylądka, się nie liczą i w ogóle nie idą do reelsów, tylko na kanał). Najpierw z okazji z kanału; gdy tam nic

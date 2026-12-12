@@ -72,6 +72,12 @@ def _tag(text: str) -> str:
     return re.sub(r"[^\w]", "", t)
 
 
+def site(cfg: dict) -> str:
+    """Adres strony do wpisania z palca (np. kapitanokazja.pl) - dla tych, którzy nie mają Telegrama."""
+    url = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
+    return url.split("://")[-1]
+
+
 def _slug(text: str) -> str:
     """'Los Ángeles' → 'losangeles': do nazw plików (Instagram nie pobiera adresów z literami spoza ASCII)."""
     t = unicodedata.normalize("NFKD", text.replace("ł", "l").replace("Ł", "L")).encode("ascii", "ignore").decode()
@@ -162,7 +168,9 @@ def caption(cfg: dict, p: dict) -> str:
         lines.append("🧳 bagaż i dokładną trasę sprawdź przy zakupie")
     lines += ["", "⏱️ Takie ceny potrafią zniknąć w kilka godzin, więc sprawdź, póki są.",
               (f"👉 Bilet i aktualna cena: {p['site']}" if p.get("site") else
+               f"👉 Bilety i aktualne ceny: {site(cfg)} (link w bio)" if site(cfg) else
                "👉 Link do biletów: kanał na Telegramie" + (f" t.me/{ch}" if ch else "") + " (link w bio)"),
+              *([f"🔔 Alerty na bieżąco na Telegramie: t.me/{ch}"] if site(cfg) and ch else []),
               "", "Zapisz 🔖 albo wyślij komuś, z kim chcesz polecieć ✈️", ""]
     # Instagram pozwala na najwyżej 5 hashtagów (od 12.2025) - nazwa miejsca + 4 ogólne
     tags = [p.get("hashtag", ""), "tanieloty", "tanielatanie", "podróże", "wakacje"]
@@ -182,6 +190,14 @@ THEMES = {  # tło, kolor akcentu, napis na plakietce
 def _logo() -> str:
     svg = (ROOT / "web" / "logo.svg").read_bytes()
     return "data:image/svg+xml;base64," + base64.b64encode(svg).decode()
+
+
+def _cta(cfg: dict, ch: str, accent: str = "") -> str:
+    """Dół karty: strona (działa bez Telegrama), pod nią kanał."""
+    e = html.escape
+    if site(cfg):
+        return f'Bilety i aktualne ceny: <b>{e(site(cfg))}</b><br>alerty na Telegramie: t.me/{e(ch)}'
+    return f'Linki do biletów na Telegramie:<br><b>t.me/{e(ch)}</b> · link w bio'
 
 
 def card_html(cfg: dict, p: dict) -> str:
@@ -256,7 +272,7 @@ i{{font-style:normal;font-family:"Noto Color Emoji"}}
   <div class="city">{e(city)}</div><div class="from">{sub}</div></div>
  <div class="pricebox"><div><div class="price">{price.replace(" ", '<span class="sp"></span>')}<small>zł</small></div><div class="rt">w obie strony</div></div>{sticker}</div>
  <div class="pills">{pills}{warn}</div>
- <div class="cta"><i>👉</i><div>Linki do biletów na Telegramie:<br><b>t.me/{e(ch)}</b> · link w bio</div></div>
+ <div class="cta"><i>👉</i><div>{_cta(cfg, ch, accent)}</div></div>
 </div></body></html>"""
 
 
