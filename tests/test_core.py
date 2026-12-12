@@ -1944,6 +1944,7 @@ def test_reels_far_prefers_dream_destination_only_within_price_limit(cfg, db):
     # Bangkok 2700 (4% nad progiem 2600) vs Tokio 3150 (12,5% nad progiem 2800, ale to kierunek „marzeń”)
     db.add_observations(ev, [(replace(offer(2700, dest="BKK"), found_at=fresh), 2700),
                              (replace(offer(3150, dest="TYO"), found_at=fresh), 3150)])
+    cfg["reels"]["far_dream"] = ["TYO"]  # tu Bangkok bez forów, żeby sprawdzić samą przewagę Tokio
     assert [p["city"] for p in reels.far_from_db(cfg, db, ev)][:2] == ["Tokio", "Bangkok"]
     # Tokio za drogie (25% nad progiem): nie wchodzi wcale, mimo forów
     db.add_observations(ev + timedelta(minutes=30), [(replace(offer(3500, dest="TYO"), found_at=fresh), 3500),

@@ -529,7 +529,7 @@ far_min_price = 700
 far_near = 1.2
 # Kierunki „marzeń”: przy podobnej cenie mają pierwszeństwo (dream_bonus = o tyle bliżej progu je liczymy),
 # ale tylko w granicach powyżej - za drogie nie wchodzą nigdy.
-far_dream = ["TYO", "OSA", "DPS", "MLE", "NYC", "CUN", "HKT", "SEL"]
+far_dream = ["TYO", "OSA", "BKK", "DPS", "MLE", "NYC", "CUN", "HKT", "SEL"]
 dream_bonus = 0.1
 
 # Drugi film dziennie, tylko na TikToka: w południe (od `hour` do `until`) MP4 z inną okazją niż wieczorna
