@@ -724,7 +724,7 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         except Exception:  # noqa: BLE001
             log.exception("Reels: błąd")
         try:  # karuzele: rano zestawienie (slajdy narysuje krok workflow), wieczorem publikacja
-            log.info("Karuzela: %s / %s", carousel.enqueue(cfg, db, now), carousel.publish(cfg, db, env, now))
+            log.info("Karuzela: %s / %s", carousel.enqueue(cfg, db, now), carousel.publish(cfg, db, env, now, tg=tg))
         except Exception:  # noqa: BLE001
             log.exception("Karuzela: błąd")
         left = threads.days_left(db, now)

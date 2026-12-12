@@ -26,13 +26,26 @@ log = logging.getLogger(__name__)
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS reels (
     id TEXT PRIMARY KEY, day TEXT, ts TEXT, payload TEXT, status TEXT, video TEXT, container TEXT,
-    tries INTEGER DEFAULT 0, media_id TEXT, info TEXT, th_status TEXT, th_info TEXT, tg_status TEXT)"""
+    tries INTEGER DEFAULT 0, media_id TEXT, info TEXT, th_status TEXT, th_info TEXT, tg_status TEXT, slot TEXT)"""
 THUMB_MS = 5700  # okładka: klatka z pełną kartą (bez samolotu na treści)
 SLEEP = time.sleep  # testy podmieniają
 
 
 def _table(db: Database) -> None:
     db.conn.execute(SCHEMA)
+    if "slot" not in {r[1] for r in db.conn.execute("PRAGMA table_info(reels)")}:
+        db.conn.execute("ALTER TABLE reels ADD COLUMN slot TEXT")  # starsze bazy: NULL = wieczorny
+
+
+def slot_for(cfg: dict, now: datetime) -> str | None:
+    """Wieczór (Instagram, Threads, TikTok) albo południe (tylko TikTok: drugi film dziennie)."""
+    rc = cfg.get("reels", {})
+    if now.hour >= rc.get("hour", 18):
+        return "evening"
+    noon = rc.get("noon", {})
+    if noon.get("enabled") and noon.get("hour", 10) <= now.hour < noon.get("until", 13):
+        return "noon"
+    return None
 
 
 def _discount(p: dict) -> float:
@@ -41,27 +54,32 @@ def _discount(p: dict) -> float:
 
 # --- wybór -----------------------------------------------------------------------------------
 
-def pick(cfg: dict, db: Database, now: datetime, cands=None) -> dict | None:
-    """Okazja na dzisiejszy reels albo None (już jest / za wcześnie / nic aktualnego)."""
+def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = None) -> dict | None:
+    """Okazja na reels w tej porze dnia albo None (już jest / nie ta pora / nic aktualnego).
+    Południowy film (TikTok) powstaje tylko przy naprawdę dobrej okazji z ostatniej doby."""
     rc = cfg.get("reels", {})
-    if not rc.get("enabled") or now.hour < rc.get("hour", 18):
+    slot = slot or slot_for(cfg, now)
+    if not rc.get("enabled") or slot is None:
         return None
     _table(db)
     day = now.date().isoformat()
-    if db.conn.execute("SELECT 1 FROM reels WHERE day = ?", (day,)).fetchone():
+    if db.conn.execute("SELECT 1 FROM reels WHERE day = ? AND COALESCE(slot, 'evening') = ?", (day, slot)).fetchone():
         return None
     since = (now.date() - timedelta(days=rc.get("avoid_days", 3))).isoformat()
     recent = {json.loads(p)["city"] for (p,) in db.conn.execute("SELECT payload FROM reels WHERE day >= ?", (since,))}
     if cands is None:
-        cands = _candidates(cfg, db, now)
+        cands = _candidates(cfg, db, now, fallback=slot == "evening")
     pool = [p for p in cands if p["city"] not in recent and not p.get("warn")]
+    if slot == "noon":
+        least = rc.get("noon", {}).get("min_discount", 0.25)
+        pool = [p for p in pool if p["kind"] in ("steal", "discover") or _discount(p) >= least]
     if not pool:
         return None
     pool.sort(key=lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"]))
     return pool[0]
 
 
-def _candidates(cfg: dict, db: Database, now: datetime) -> list[dict]:
+def _candidates(cfg: dict, db: Database, now: datetime, fallback: bool = True) -> list[dict]:
     """Okazje z kanału z dziś (aktualna cena), odkrycia z dziś; gdy pusto - z ostatnich 3 dni."""
     out = list(social.candidates(cfg, db, now, hours=24))
     social._table(db)
@@ -69,20 +87,22 @@ def _candidates(cfg: dict, db: Database, now: datetime) -> list[dict]:
     for (payload,) in db.conn.execute("SELECT payload FROM social WHERE kind = 'discover' AND ts >= ? "
                                       "AND status != 'failed'", (since,)):
         out.append(json.loads(payload))
-    if not out:
+    if not out and fallback:
         out = list(social.candidates(cfg, db, now, hours=72))
     return out
 
 
 def enqueue(cfg: dict, db: Database, now: datetime, cands=None) -> str | None:
-    p = pick(cfg, db, now, cands)
+    slot = slot_for(cfg, now)
+    p = pick(cfg, db, now, cands, slot)
     if not p:
         return None
-    rid = f"{now:%Y%m%d}-reel-{social._tag(p['city'])}-{p['price']}"
-    db.conn.execute("INSERT OR IGNORE INTO reels (id, day, ts, payload, status) VALUES (?, ?, ?, ?, 'new')",
-                    (rid, now.date().isoformat(), now.isoformat(timespec="seconds"), json.dumps(p, ensure_ascii=False)))
+    rid = f"{now:%Y%m%d}-reel-{social._tag(p['city'])}-{p['price']}" + ("-poludnie" if slot == "noon" else "")
+    db.conn.execute("INSERT OR IGNORE INTO reels (id, day, ts, payload, status, slot) VALUES (?, ?, ?, ?, 'new', ?)",
+                    (rid, now.date().isoformat(), now.isoformat(timespec="seconds"), json.dumps(p, ensure_ascii=False),
+                     slot))
     db.conn.commit()
-    log.info("Reels: na dziś %s za %s zł", p["city"], p["price"])
+    log.info("Reels (%s): %s za %s zł", "południe" if slot == "noon" else "wieczór", p["city"], p["price"])
     return p["city"]
 
 
@@ -172,12 +192,15 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, tg=None, ready=vi
     base = cfg.get("instagram", {}).get("image_base", "").rstrip("/") + "/"
     start, end = rc.get("hours", [17, 23])
     in_hours = start <= now.hour < end
-    rows = db.conn.execute("SELECT id, payload, status, video, container, tries, th_status, tg_status FROM reels "
+    rows = db.conn.execute("SELECT id, payload, status, video, container, tries, th_status, tg_status, slot FROM reels "
                            "WHERE video IS NOT NULL AND ts >= ? ORDER BY ts", (limit,)).fetchall()
-    for rid, payload, status, video, cid, tries, th_status, tg_status in rows:
+    for rid, payload, status, video, cid, tries, th_status, tg_status, slot in rows:
         p, url = json.loads(payload), base + video
         if not ready(url):
             continue
+        noon = slot == "noon"
+        if noon:  # południowy film jest tylko na TikToka (Instagram i Threads dostają jeden dziennie)
+            status = th_status = "tiktok"
         # Instagram Reels
         token = env.get("INSTAGRAM_TOKEN", "")
         if rc.get("publish") and token and in_hours and status in ("rendered", "container"):
@@ -214,9 +237,12 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, tg=None, ready=vi
         # Prywatny Telegram: MP4 + gotowy opis do TikToka
         if rc.get("telegram", True) and tg_status is None and tg is not None and getattr(tg, "enabled", False):
             try:
+                head = ("🎬 TikTok na południe - wrzuć najlepiej 12:00-13:00. Opis:" if noon else
+                        "🎬 Reels na dziś - na TikToka wrzuć najlepiej 19:00-21:00. Opis:")
                 tg._api("sendVideo", chat_id=tg.chat_id, video=url, supports_streaming=True,
-                        caption="🎬 Reels na dziś - do wrzucenia na TikToka. Opis:\n\n" + tiktok_text(cfg, p))
-                db.conn.execute("UPDATE reels SET tg_status = 'sent' WHERE id = ?", (rid,))
+                        caption=head + "\n\n" + tiktok_text(cfg, p))
+                db.conn.execute("UPDATE reels SET tg_status = 'sent'" + (", status = 'tiktok'" if noon else "") +
+                                " WHERE id = ?", (rid,))
                 done["telegram"] += 1
             except Exception as exc:  # noqa: BLE001
                 log.warning("Reels %s: Telegram: %s", rid, exc)
@@ -269,7 +295,8 @@ def prune(db: Database, out: Path, now: datetime, keep_days: int = 7) -> None:
 
 
 STATUS_PL = {"new": "czeka na wideo", "rendered": "gotowy, czeka na publikację", "container": "Instagram przetwarza",
-             "posted": "✅ opublikowany", "expired": "przeterminowany", "failed": "❌ błąd"}
+             "posted": "✅ opublikowany", "expired": "przeterminowany", "failed": "❌ błąd",
+             "tiktok": "tylko TikTok (południe)"}
 
 
 def index_html(db: Database) -> str:

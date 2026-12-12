@@ -127,6 +127,10 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   przebiegach), Threads jako wideo (gdy tej okazji nie było tam dziś jako karty) i MP4 na Twój prywatny
   Telegram z gotowym opisem do TikToka. Podgląd: bejkerlata.pl/ig/.
 - Hashtagi: najwyżej 5 (limit Instagrama od grudnia 2025), także w opisach kart.
+- **Drugi film na TikToka (południe):** między 10:00 a 13:00 powstaje drugi film z inną okazją niż wieczorna,
+  tylko przy naprawdę dobrej cenie z ostatniej doby (🔥, 🎯 albo co najmniej 25% taniej niż zwykle). Przychodzi
+  tylko na Twój prywatny Telegram z opisem i podpowiedzią „wrzuć 12:00-13:00”. Instagram i Threads dalej
+  dostają jeden reels wieczorem. `[reels.noon]` w `config.toml`.
 
 - **Tło wideo:** z sekretem `PIXABAY_API_KEY` (albo `PEXELS_API_KEY`) reels ma pod spodem nagranie z miasta
   z Pixabay/Pexels (darmowa licencja, także komercyjna, bez wymogu podpisu; `flightdeals/stock.py`). Poziome
@@ -145,6 +149,8 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   → slajd „Lecicie razem?” z prośbą o wysłanie znajomemu, linkiem do kanału i bota.
 - Od 15:00 zestawienie trafia do kolejki, slajdy rysuje krok „Karty na Instagram”, a przebieg między 18:00 a 22:00
   publikuje (gdy slajdy są już na bejkerlata.pl/ig/). Podgląd: bejkerlata.pl/ig/ (sekcja 🎠 Karuzele).
+- Gdy slajdy są gotowe (zwykle ok. 15:30), od razu przychodzą na Twój prywatny Telegram jako album z gotowym
+  opisem: na TikToku wrzucasz je w trybie zdjęć (Dodaj → Zdjęcia, po kolei). `[carousel] tiktok = false` wyłącza.
 
 ## 📊 Raport tygodniowy
 

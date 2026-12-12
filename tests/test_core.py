@@ -1199,7 +1199,8 @@ def test_reels_pick_publish_and_extras(cfg, db):
                 "ret": "2027-01-16", "stay": 6, "hashtag": _json.dumps(city)[1:-1].lower(), "url": "", "dest": "MLA"}
     cands = [pay("Rzym", 120, usual=200), pay("Malta", 150, "steal", 320), pay("Ateny", 180, "steal", 250),
              {**pay("Lizbona", 90), "warn": "bilety łączone"}]
-    assert reels.pick(cfg, db, NOW.replace(hour=10), cands) is None  # za wcześnie
+    assert reels.pick(cfg, db, NOW.replace(hour=9), cands) is None  # za wcześnie
+    assert reels.pick(cfg, db, NOW.replace(hour=14), cands) is None  # po południu, przed wieczorem
     assert reels.pick(cfg, db, ev, cands)["city"] == "Malta"  # 🔥 przed 👀, potem największy rabat
     assert reels.enqueue(cfg, db, ev, cands) == "Malta" and reels.enqueue(cfg, db, ev, cands) is None  # raz dziennie
     jutro = ev + timedelta(days=1)
@@ -1734,13 +1735,13 @@ def test_carousel_pick_render_html_and_publish(cfg, db):
     db.set("ig_account_id", "acc")
     cfg["instagram"]["account_id"] = "acc"
     # za wcześnie na publikację
-    assert carousel.publish(cfg, db, env, NOW.replace(hour=16), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0}
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=16), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0, "tiktok": 0}
     # slajdów jeszcze nie ma na stronie
-    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: False, ig, th, "tok") == {"ig": 0, "threads": 0}
-    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: True, ig, th, "tok") == {"ig": 1, "threads": 1}
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: False, ig, th, "tok") == {"ig": 0, "threads": 0, "tiktok": 0}
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=19), lambda u: True, ig, th, "tok") == {"ig": 1, "threads": 1, "tiktok": 0}
     assert calls["ig"][0][0][0] == "https://bejkerlata.pl/ig/20261208-car-cheap-1.jpg" and len(calls["ig"][0][0]) == len(slides)
     # bez powtórek
-    assert carousel.publish(cfg, db, env, NOW.replace(hour=20), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0}
+    assert carousel.publish(cfg, db, env, NOW.replace(hour=20), lambda u: True, ig, th, "tok") == {"ig": 0, "threads": 0, "tiktok": 0}
     assert "🎠 Karuzele" in carousel.index_html(db)
     # niewyrenderowana karuzela z wczoraj przepada
     db.conn.execute("INSERT INTO carousels (id, ts, kind, payload, status) VALUES ('old', '2026-12-07T16:00:00+01:00', "
@@ -1842,3 +1843,57 @@ def test_seo_preview_noindex_and_failure_safe(cfg, db, tmp_path, monkeypatch):
     out = tmp_path / "b"
     assert kapitan.write_all(cfg, db, out, NOW) == ["index.html", "europa.html", "daleko.html"]
     assert 'href="loty/"' not in (out / "index.html").read_text()  # bez stron kierunków bez linku do nich
+
+
+def test_noon_tiktok_reel_and_carousel_slides_to_telegram(cfg, db):
+    import json as _json
+    from flightdeals import carousel, reels
+    reels.SLEEP = lambda s: None
+
+    def pay(city, price, kind="good", usual=None):
+        return {"kind": kind, "city": city, "country": "MT", "price": price, "from": "z Katowic", "stops": "",
+                "pills": [["🗓️", "10-16 stycznia · 6 dni"]], "usual": usual, "warn": "", "depart": "2027-01-10",
+                "ret": "2027-01-16", "stay": 6, "hashtag": city.lower(), "url": "", "dest": "MLA"}
+    sent = []
+
+    class TG:
+        enabled, chat_id = True, "me"
+
+        def _api(self, method, **kw):
+            sent.append((method, kw))
+    noon = NOW.replace(hour=11)
+    # w południe tylko naprawdę dobra okazja: zwykłe 👀 bez rabatu nie wystarczy
+    assert reels.pick(cfg, db, noon, [pay("Rzym", 120, usual=130)]) is None
+    cands = [pay("Rzym", 120, usual=200), pay("Malta", 150, "steal", 320)]
+    assert reels.enqueue(cfg, db, noon, cands) == "Malta" and reels.enqueue(cfg, db, noon, cands) is None
+    # wieczorem drugi film, z innym miastem
+    assert reels.enqueue(cfg, db, NOW.replace(hour=19), cands) == "Rzym"
+    rows = dict(db.conn.execute("SELECT slot, id FROM reels").fetchall())
+    assert set(rows) == {"noon", "evening"} and rows["noon"].endswith("-poludnie")
+    db.conn.execute("UPDATE reels SET status = 'rendered', video = id || '.mp4' WHERE slot = 'noon'")
+    ig = {"create": lambda *a: 1 / 0, "status": lambda *a: 1 / 0, "publish": lambda *a: 1 / 0}
+    r = reels.publish(cfg, db, {"INSTAGRAM_TOKEN": "x", "THREADS_APP_SECRET": "s"}, noon.replace(minute=30), TG(),
+                      ready=lambda u: True, ig=ig)
+    assert r == {"ig": 0, "threads": 0, "telegram": 1}  # tylko TikTok (Telegram), bez Instagrama i Threads
+    assert "TikTok na południe" in sent[0][1]["caption"] and "12:00-13:00" in sent[0][1]["caption"]
+    assert db.conn.execute("SELECT status FROM reels WHERE slot = 'noon'").fetchone()[0] == "tiktok"
+    assert reels.publish(cfg, db, {}, noon.replace(hour=19), TG(), ready=lambda u: True, ig=ig)["telegram"] == 0
+    # karuzela: slajdy od razu na Telegram jako album + opis, Instagram dopiero wieczorem
+    sent.clear()
+    c = {"kind": "cheap", "title": "Gdzie polecisz za mniej niż 200 zł?", "sub": "", "city": "",
+         "items": [{**pay("Malta", 150), "badge": "🏆 #1 z 4"}] * 4}
+    carousel._table(db)
+    names = [f"c-{i}.jpg" for i in range(1, 7)]
+    db.conn.execute("INSERT INTO carousels (id, ts, kind, payload, status, images) VALUES ('c', ?, 'cheap', ?, "
+                    "'rendered', ?)", (NOW.replace(hour=15).isoformat(), _json.dumps(c), _json.dumps(names)))
+    calls = []
+    ig2 = lambda *a: calls.append(a) or "m"  # noqa: E731
+    out = carousel.publish(cfg, db, {"INSTAGRAM_TOKEN": "x"}, NOW.replace(hour=15, minute=30), lambda u: True, ig2,
+                           lambda *a: "t", "tok", tg=TG())
+    assert out == {"ig": 0, "threads": 0, "tiktok": 1} and not calls
+    assert sent[0][0] == "sendMediaGroup" and len(sent[0][1]["media"]) == 6 and "TikToka" in sent[0][1]["media"][0]["caption"]
+    assert sent[1][0] == "sendMessage" and "#fyp" in sent[1][1]["text"] and "Malta 150 zł" in sent[1][1]["text"]
+    assert all("\u2014" not in m[1].get("text", "") for m in sent)
+    out = carousel.publish(cfg, db, {"INSTAGRAM_TOKEN": "x"}, NOW.replace(hour=19), lambda u: True, ig2,
+                           lambda *a: "t", "tok", tg=TG())
+    assert out == {"ig": 1, "threads": 1, "tiktok": 0} and len(sent) == 2

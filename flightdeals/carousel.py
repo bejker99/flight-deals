@@ -31,13 +31,15 @@ log = logging.getLogger(__name__)
 W, H = social.W, social.H
 SCHEMA = """CREATE TABLE IF NOT EXISTS carousels (
     id TEXT PRIMARY KEY, ts TEXT, kind TEXT, payload TEXT, status TEXT, images TEXT, tries INTEGER DEFAULT 0,
-    media_id TEXT, info TEXT, th_status TEXT, th_media TEXT, th_info TEXT)"""
+    media_id TEXT, info TEXT, th_status TEXT, th_media TEXT, th_info TEXT, tg_status TEXT)"""
 DAYS = {"1": "cheap", "3": "far", "5": "city"}  # wtorek, czwartek, sobota
 CITY_ORDER = ["WAW", "KRK", "KTW", "GDN", "WRO", "POZ"]
 
 
 def _table(db: Database) -> None:
     db.conn.execute(SCHEMA)
+    if "tg_status" not in {r[1] for r in db.conn.execute("PRAGMA table_info(carousels)")}:
+        db.conn.execute("ALTER TABLE carousels ADD COLUMN tg_status TEXT")
 
 
 # --- wybór -----------------------------------------------------------------------------------------
@@ -266,6 +268,24 @@ def caption(cfg: dict, c: dict) -> str:
     return "\n".join(lines)
 
 
+def tiktok_text(cfg: dict, c: dict) -> str:
+    """Opis do pokazu zdjęć na TikToku (tryb zdjęć)."""
+    ch = cfg.get("channel", {}).get("username", "")
+    items = [_line(i, p, not c.get("city")) for i, p in enumerate(c["items"], 1)]
+    tags = ["tanieloty", "podróże", "wakacje", "dalekiepodróże" if c["kind"] == "far" else "tanielatanie", "fyp"]
+    return "\n".join([f"✈️ {c['title']}", *items, "",
+                      "Zapisz i wyślij temu, z kim lecisz 📤" + (f" Linki do biletów: t.me/{ch}" if ch else ""),
+                      " ".join(f"#{t}" for t in tags)])
+
+
+def send_tiktok(cfg: dict, tg, urls: list[str], c: dict) -> None:
+    """Slajdy jako album na prywatny Telegram + gotowy opis: na TikToku wrzucasz je w trybie zdjęć."""
+    media = [{"type": "photo", "media": u} for u in urls[:10]]
+    media[0]["caption"] = "📸 Na TikToka jako zdjęcia (Dodaj → Zdjęcia, zaznacz po kolei). Opis w następnej wiadomości."
+    tg._api("sendMediaGroup", chat_id=tg.chat_id, media=media)
+    tg._api("sendMessage", chat_id=tg.chat_id, text=tiktok_text(cfg, c), disable_web_page_preview=True)
+
+
 def threads_text(cfg: dict, c: dict) -> str:
     from .threads import LIMIT, length
     ch = cfg.get("channel", {}).get("username", "")
@@ -311,10 +331,10 @@ def th_carousel(token: str, uid: str, urls: list[str], text: str, wait: float = 
 
 
 def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.image_ready, ig=ig_carousel,
-            th=th_carousel, th_token=None) -> dict:
-    """Wieczorem: gotowe karuzele z dziś → Instagram, potem Threads. Zwraca, co się stało."""
+            th=th_carousel, th_token=None, tg=None) -> dict:
+    """Gotowe karuzele z dziś: od razu na prywatny Telegram (do TikToka), wieczorem Instagram, potem Threads."""
     cc = cfg.get("carousel", {})
-    done = {"ig": 0, "threads": 0}
+    done = {"ig": 0, "threads": 0, "tiktok": 0}
     if not cc.get("enabled"):
         return done
     _table(db)
@@ -323,15 +343,30 @@ def publish(cfg: dict, db: Database, env: dict, now: datetime, ready=social.imag
                     (day,))
     db.conn.commit()
     start, end = cc.get("hours", [17, 22])
-    if not start <= now.hour < end:
+    in_hours = start <= now.hour < end
+    want_tg = cc.get("tiktok", True) and tg is not None and getattr(tg, "enabled", False)
+    if not in_hours and not want_tg:
         return done
     base = cfg.get("instagram", {}).get("image_base", "").rstrip("/") + "/"
-    rows = db.conn.execute("SELECT id, payload, images, status, th_status FROM carousels WHERE substr(ts, 1, 10) = ? "
-                           "AND images IS NOT NULL", (day,)).fetchall()
-    for cid, payload, images, status, th_status in rows:
+    rows = db.conn.execute("SELECT id, payload, images, status, th_status, tg_status FROM carousels "
+                           "WHERE substr(ts, 1, 10) = ? AND images IS NOT NULL", (day,)).fetchall()
+    for cid, payload, images, status, th_status, tg_status in rows:
         c, urls = json.loads(payload), [base + x for x in json.loads(images)]
+        if not (in_hours or (want_tg and tg_status is None)):
+            continue
         if not all(ready(u) for u in urls[:1] + urls[-1:]):
             log.info("Karuzela %s: slajdów jeszcze nie ma na stronie", cid)
+            continue
+        if want_tg and tg_status is None:
+            try:
+                send_tiktok(cfg, tg, urls, c)
+                db.conn.execute("UPDATE carousels SET tg_status = 'sent' WHERE id = ?", (cid,))
+                done["tiktok"] += 1
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Karuzela %s: Telegram: %s", cid, exc)
+                db.conn.execute("UPDATE carousels SET tg_status = 'failed' WHERE id = ?", (cid,))
+            db.conn.commit()
+        if not in_hours:
             continue
         token = env.get("INSTAGRAM_TOKEN", "")
         if status == "rendered" and cfg.get("instagram", {}).get("publish") and token:

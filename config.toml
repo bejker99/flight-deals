@@ -477,6 +477,7 @@ prepare_hour = 15
 hours = [18, 22]
 items = 5
 min_items = 4                         # mniej ofert = tego dnia karuzeli nie ma
+tiktok = true                         # slajdy + opis od razu na Twój prywatny Telegram (TikTok, tryb zdjęć)
 cheap_max = 300
 
 [threads]
@@ -520,6 +521,15 @@ max_age_hours = 20
 threads = true
 telegram = true
 video_bg = true                      # tło: wideo z miasta z Pixabay/Pexels (sekret PIXABAY_API_KEY albo PEXELS_API_KEY); bez klucza zwykłe tło
+
+# Drugi film dziennie, tylko na TikToka: w południe (od `hour` do `until`) MP4 z inną okazją niż wieczorna
+# przychodzi na Twój prywatny Telegram. Tylko przy naprawdę dobrej cenie z ostatniej doby: 🔥, 🎯 albo co
+# najmniej `min_discount` taniej niż zwykle. Instagram i Threads dostają jak dotąd jeden reels wieczorem.
+[reels.noon]
+enabled = true
+hour = 10
+until = 13
+min_discount = 0.25
 
 # Dodatki pod okazją na kanale i na Threads: 📶 eSIM (Yesim) do krajów spoza roamingu UE
 # i 🎟️ atrakcje (Klook) w Azji i dalekich kierunkach. Linki partnerskie z API Travelpayouts
