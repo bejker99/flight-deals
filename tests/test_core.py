@@ -1934,6 +1934,8 @@ def test_reels_far_flight_every_few_days(cfg, db):
     assert not reels.obscure(cfg, pay("Poprad", 96, "TAT", "discover"))
     assert reels.pick(cfg, db, d4.replace(day=20), [pay("Wyspa Sal", 1391, "SID", "discover"), pay("Rzym", 120, "ROM")],
                       "noon") is None  # w południe bez rabatu Rzym nie wchodzi, a Wyspa Sal w ogóle
+    # ręcznie pominięty wieczór
+    assert reels.pick({**cfg, "reels": {**cfg["reels"], "skip_evening": [d4.date().isoformat()]}}, db, d4, europe) is None
     # far_every_days = 0 wyłącza
     assert not reels.far_due({**cfg, "reels": {**cfg["reels"], "far_every_days": 0}}, db, d4)
     # nazwy plików bez polskich i obcych liter (Instagram nie pobierał „losángeles”)

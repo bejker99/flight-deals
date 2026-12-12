@@ -63,6 +63,8 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
         return None
     _table(db)
     day = now.date().isoformat()
+    if slot == "evening" and day in rc.get("skip_evening", []):  # ręcznie: tego dnia bez wieczornego reelsa
+        return None
     if db.conn.execute("SELECT 1 FROM reels WHERE day = ? AND COALESCE(slot, 'evening') = ?", (day, slot)).fetchone():
         return None
     since = (now.date() - timedelta(days=rc.get("avoid_days", 3))).isoformat()

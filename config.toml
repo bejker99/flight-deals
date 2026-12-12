@@ -525,6 +525,7 @@ video_bg = true                      # tło: wideo z miasta z Pixabay/Pexels (se
 # (lista FAR_KNOWN w flightdeals/reels.py, np. Los Angeles, Zanzibar, Mauritius; własną można dać jako far_known).
 # Gdy na kanale nie było dalekiej okazji: aktualna cena, którą progi uznają za 🔥/👀, a gdy takiej też nie ma:
 # najwyżej `far_near` razy powyżej progu 👀 danego kierunku (i podróż do 24 h w jedną stronę).
+skip_evening = ["2026-12-12"]          # dni bez wieczornego reelsa (np. gdy wieczorem idzie karuzela)
 far_every_days = 3
 obscure_price = 700                  # odkrycia od tej ceny spoza listy znanych miejsc nie idą do reelsów
 far_near = 1.2
