@@ -138,7 +138,9 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
   Kierunki „marzeń” (`far_dream`: Tokio, Osaka, Bangkok, Bali, Malediwy, Nowy Jork, Cancún, Phuket, Seul) przy podobnej
   cenie mają pierwszeństwo, ale tylko w tych samych granicach ceny.
 - **Drugi film na TikToka (południe):** między 10:00 a 13:00 powstaje drugi film z inną okazją niż wieczorna,
-  tylko przy naprawdę dobrej cenie z ostatniej doby (🔥, 🎯 albo co najmniej 25% taniej niż zwykle). Przychodzi
+  na zmianę daleki lot i Europa. Najpierw mocna okazja z kanału z ostatniej doby (🔥, 🎯 albo co najmniej 25%
+  taniej niż zwykle), a gdy jej nie ma: aktualne ceny (w Europie tylko 🔥 według progów, daleki lot w tych samych
+  granicach co wieczorem; w opisie strona kierunku). `[reels.noon] from_prices = false` wyłącza ceny. Przychodzi
   tylko na Twój prywatny Telegram z opisem i podpowiedzią „wrzuć 12:00-13:00”. Instagram i Threads dalej
   dostają jeden reels wieczorem. `[reels.noon]` w `config.toml`.
 

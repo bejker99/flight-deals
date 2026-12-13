@@ -1970,3 +1970,22 @@ def test_discover_name_fixes(cfg, db):
     assert discover.place(db, "SID") == ("Wyspa Sal", "CV")
     assert discover.fix_name("WAW", "Warszawa") == "Warszawa"
     assert stock.queries({"dest": "SID", "city": "Wyspa Sal"})[0] == "Cape Verde beach"
+
+
+def test_noon_reel_from_current_prices_alternates_far_and_europe(cfg, db):
+    from dataclasses import replace
+    from flightdeals import reels
+    fresh = "2026-12-08T08:00:00Z"
+    noon = NOW.replace(hour=11)
+    db.add_observations(noon, [(replace(offer(2796, dest="SEL"), found_at=fresh), 2796),
+                               (replace(offer(3293, dest="TYO"), found_at=fresh), 3293),
+                               (replace(offer(80, dest="ROM", group="europe"), found_at=fresh), 80)])
+    # na kanale nic: pierwszy film z aktualnych cen - daleki (Tokio/Seul), ze stroną kierunku w opisie
+    p = reels.pick(cfg, db, noon, [], "noon")
+    assert p["city"] in ("Seul", "Tokio") and p["site"].startswith("kapitanokazja.pl/loty/")
+    assert reels.enqueue(cfg, db, noon, []) == p["city"]
+    # następnego dnia Europa (🔥 Rzym za 80 zł z aktualnych cen), potem znowu daleki
+    d2 = noon + timedelta(days=1)
+    assert reels.enqueue(cfg, db, d2, []) == "Rzym"
+    d3 = noon + timedelta(days=2)
+    assert reels.pick(cfg, db, d3, [], "noon")["city"] in ("Seul", "Tokio")

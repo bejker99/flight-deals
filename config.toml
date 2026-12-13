@@ -542,6 +542,7 @@ enabled = true
 hour = 10
 until = 13
 min_discount = 0.25
+from_prices = true                   # gdy na kanale nic mocnego: z aktualnych cen, na zmianę daleki i Europa
 
 # Dodatki pod okazją na kanale i na Threads: 📶 eSIM (Yesim) do krajów spoza roamingu UE
 # i 🎟️ atrakcje (Klook) w Azji i dalekich kierunkach. Linki partnerskie z API Travelpayouts

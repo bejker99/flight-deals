@@ -56,7 +56,7 @@ def _discount(p: dict) -> float:
 
 def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = None) -> dict | None:
     """Okazja na reels w tej porze dnia albo None (już jest / nie ta pora / nic aktualnego).
-    Południowy film (TikTok) powstaje tylko przy naprawdę dobrej okazji z ostatniej doby."""
+    Południowy film (TikTok): mocna okazja z kanału albo z aktualnych cen, na zmianę daleki lot i Europa."""
     rc = cfg.get("reels", {})
     slot = slot or slot_for(cfg, now)
     if not rc.get("enabled") or slot is None:
@@ -72,12 +72,11 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
     if cands is None:
         cands = _candidates(cfg, db, now, fallback=slot == "evening")
     pool = [p for p in cands if p["city"] not in recent and not p.get("warn") and not obscure(cfg, p)]
+    key = lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"])  # noqa: E731
     if slot == "noon":
         least = rc.get("noon", {}).get("min_discount", 0.25)
         pool = [p for p in pool if p["kind"] in ("steal", "discover") or _discount(p) >= least]
-    if not pool and slot == "noon":
-        return None
-    key = lambda p: (social.KIND_ORDER.get(p["kind"], 9), -_discount(p), p["price"])  # noqa: E731
+        return _noon(cfg, db, now, pool, recent, key)
     if slot == "evening" and far_due(cfg, db, now):  # raz na kilka dni daleki lot zamiast kolejnej Europy
         far = [p for p in pool if is_far(cfg, p)]
         if far:
@@ -87,6 +86,56 @@ def pick(cfg: dict, db: Database, now: datetime, cands=None, slot: str | None = 
             return far[0]
     pool.sort(key=key)
     return pool[0] if pool else None
+
+
+def _noon(cfg: dict, db: Database, now: datetime, pool: list[dict], recent: set, key) -> dict | None:
+    """Południe (TikTok): na zmianę daleki lot i Europa. Najpierw mocne okazje z kanału, a gdy ich brak -
+    aktualne ceny z bazy (🔥 w Europie według progów; daleki lot w granicach far_from_db)."""
+    if not cfg.get("reels", {}).get("noon", {}).get("from_prices", True):
+        pool.sort(key=key)
+        return pool[0] if pool else None
+    last = db.conn.execute("SELECT payload FROM reels WHERE slot = 'noon' AND day < ? ORDER BY day DESC LIMIT 1",
+                           (now.date().isoformat(),)).fetchone()
+    want_far = not (last and is_far(cfg, json.loads(last[0])))
+
+    def far_opts():
+        ch = sorted([p for p in pool if is_far(cfg, p)], key=key)
+        return ch + [p for p in far_from_db(cfg, db, now) if p["city"] not in recent]
+
+    def near_opts():
+        ch = sorted([p for p in pool if not is_far(cfg, p)], key=key)
+        return ch + sorted([p for p in near_from_db(cfg, db, now) if p["city"] not in recent], key=key)
+
+    for opts in ((far_opts, near_opts) if want_far else (near_opts, far_opts)):
+        got = opts()
+        if got:
+            return got[0]
+    return None
+
+
+def _with_site(cfg: dict, p: dict) -> dict:
+    """Lot z aktualnych cen (mógł nie być na kanale): w opisie strona kierunku z ceną i przyciskiem zakupu."""
+    from .seo import slug
+    base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
+    if base:
+        p["site"] = f"{base.split('://')[-1]}/loty/{slug(p['city'])}.html"
+    return p
+
+
+def near_from_db(cfg: dict, db: Database, now: datetime) -> list[dict]:
+    """Europa z aktualnych cen: tylko to, co progi uznają za 🔥."""
+    from . import carousel
+    out = []
+    for g, grp in cfg["groups"].items():
+        if g in cfg.get("reels", {}).get("far_groups", ["asia", "world"]):
+            continue
+        for dest in grp.get("destinations", []):
+            d = carousel._best(cfg, db, g, dest, now, strict=True)
+            if d is not None and d.level == "steal" and d.offer.cabin == "economy":
+                p = _with_site(cfg, social.deal_payload(cfg, d))
+                if not p.get("warn"):
+                    out.append(p)
+    return out
 
 
 # Odkrycia (spoza naszych kierunków), które liczą się jako daleki lot: tylko miejsca, które każdy kojarzy.
@@ -146,12 +195,7 @@ def far_from_db(cfg: dict, db: Database, now: datetime) -> list[dict]:
             if ratio <= rc.get("far_near", 1.1):
                 near.append((ratio - (bonus if dest in dream else 0), d))
     picked = [d for _, d in sorted(deals or near, key=lambda x: x[0])]
-    from .seo import slug
-    base = (cfg.get("site", {}).get("public_url") or "").rstrip("/")
-    out = [social.deal_payload(cfg, d) for d in picked if d.offer.cabin == "economy"]
-    for p in out:  # tego lotu nie ma na kanale: w opisie strona kierunku z ceną i przyciskiem zakupu
-        if base:
-            p["site"] = f"{base.split('://')[-1]}/loty/{slug(p['city'])}.html"
+    out = [_with_site(cfg, social.deal_payload(cfg, d)) for d in picked if d.offer.cabin == "economy"]
     return [p for p in out if not p.get("warn")]
 
 
