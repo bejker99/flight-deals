@@ -11,6 +11,7 @@ import logging
 from datetime import datetime, timedelta
 from urllib.parse import quote
 
+from . import links
 from .db import Database
 from .models import Deal
 
@@ -193,3 +194,84 @@ def weekly_poll(cfg: dict, db: Database, channel, tg, now: datetime) -> bool:
     db.set("poll_week", week)
     db.set("poll_msg", str(r["result"]["message_id"]))
     return True
+
+
+# --- „Nadal aktualne”: gdy przez dobę nic nowego nie weszło na kanał ---------------------------------
+def still_picks(cfg: dict, db: Database, now: datetime) -> list[Deal]:
+    """Najlepsze ceny, które wciąż są w systemie (świeże, 🔥/👀 według progów): najwyżej `far` dalekich
+    i reszta z Europy, po 1 kierunku z kraju, najpierw 🔥, potem najbliżej progu."""
+    from . import carousel
+    from .deals import thresholds
+    from .public import COUNTRY
+    sc = cfg.get("channel", {}).get("still", {})
+    far_groups = cfg.get("reels", {}).get("far_groups", ["asia", "world"])
+    cands = []
+    for g, grp in cfg["groups"].items():
+        for dest in grp.get("destinations", []):
+            d = carousel._best(cfg, db, g, dest, now, strict=True)
+            if d is None or d.offer.cabin != "economy":
+                continue
+            good = thresholds(cfg, g, dest, "economy").get("good") or d.offer.price
+            cands.append((d.level != "steal", d.effective_price / good, g in far_groups, d))
+    cands.sort(key=lambda x: (x[0], x[1]))
+    out, countries, n_far = [], set(), 0
+    for _, _, far, d in cands:
+        c = COUNTRY.get(d.offer.destination, d.offer.destination)
+        if c in countries or (far and n_far >= sc.get("far", 2)):
+            continue
+        out.append(d)
+        countries.add(c)
+        n_far += far
+        if len(out) >= sc.get("items", 5):
+            break
+    return sorted(out, key=lambda d: d.offer.price)  # wybór wg jakości, na liście od najtańszej
+
+
+def still_post(cfg: dict, deals: list[Deal], now: datetime) -> str:
+    from . import public
+    from .notify import name, name_from
+    lines = ["🔁 <b>Nadal aktualne</b> - te ceny wciąż są w systemie (w obie strony, za osobę):", ""]
+    for d in deals:
+        o = d.offer
+        mark = "🔥" if d.level == "steal" else "👀"
+        with links.subid("kanal"):
+            url = links.aviasales(o)
+        lines.append(f"{mark} {public.flag(public.COUNTRY.get(o.destination))} <b>{html.escape(name(cfg, o.destination))} "
+                     f"{o.price:.0f} zł</b> · {o.depart:%d.%m}-{o.ret:%d.%m} · z {html.escape(name_from(cfg, o.origin))} · "
+                     f'<a href="{html.escape(url)}">kup</a>')
+    lines += ["", "Ceny z ostatnich dni - przed zakupem sprawdź w linku."]
+    foot = public.footer(cfg)
+    if foot:
+        lines.append(foot)
+    lines.append(public.AD_NOTE)
+    return "\n".join(lines)
+
+
+def still_valid(cfg: dict, db: Database, channel, now: datetime) -> int:
+    """Raz dziennie (w `hours`), gdy przez ostatnią dobę na kanał nie weszła żadna nowa okazja: jeden cichy wpis
+    z najlepszymi cenami, które wciąż obowiązują. Zwraca liczbę kierunków we wpisie (0 = nic)."""
+    sc = cfg.get("channel", {}).get("still", {})
+    if not sc.get("enabled") or channel is None or not getattr(channel, "enabled", False):
+        return 0
+    start, end = sc.get("hours", [12, 15])
+    day = now.date().isoformat()
+    if not start <= now.hour < end or db.get("still_day") == day:
+        return 0
+    _table(db)
+    since = (now - timedelta(hours=24)).isoformat(timespec="seconds")
+    if db.conn.execute("SELECT 1 FROM channel_posts WHERE ts >= ? AND kind IN ('deal', 'discover')", (since,)).fetchone():
+        db.set("still_day", day)  # dziś coś weszło - nie trzeba
+        return 0
+    deals = still_picks(cfg, db, now)
+    if len(deals) < sc.get("min_items", 3):
+        return 0
+    text = still_post(cfg, deals, now)
+    if not channel.send(text, silent=True):
+        return 0
+    db.set("still_day", day)
+    msg_id = getattr(channel, "last_id", None)
+    from .public import title
+    track(db, msg_id, text, [(d, title(cfg, d)) for d in deals], now, kind="still")
+    share_button(cfg, channel, msg_id, "Tanie loty z Polski ✈️ " + ", ".join(
+        f"{d.offer.destination} {d.offer.price:.0f} zł" for d in deals[:3]))
+    return len(deals)

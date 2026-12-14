@@ -329,6 +329,15 @@ enabled = true
 weekday = 6                          # 6 = niedziela
 hour = 12
 
+[channel.still]
+# „🔁 Nadal aktualne”: gdy przez 24 h na kanał nie weszła żadna nowa okazja, raz dziennie w tych godzinach
+# jeden cichy wpis z najlepszymi cenami, które wciąż są w systemie (🔥/👀 wg progów, świeże, bez biletów łączonych)
+enabled = true
+hours = [12, 15]
+items = 5                            # najwyżej tyle kierunków
+min_items = 3                        # mniej = nie wysyłamy
+far = 2                              # w tym najwyżej tyle dalekich
+
 [error_fare]
 # ⚡ BŁĄD CENOWY?: STEAL co najmniej o `drop` taniej niż zwykle (z historii cen) i oszczędność >= min_saving_pln.
 # Idzie pierwszy (limit Google), dzwoni na kanale zawsze i ma instrukcję, jak bezpiecznie kupić.

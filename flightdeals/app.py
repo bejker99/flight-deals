@@ -696,6 +696,10 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
         text = channel_summary(cfg, db, now)
         if text and channel.send(text, silent=True):  # bez dźwięku - to nie jest pilna okazja
             db.set("channel_summary_day", today)
+    try:  # „Nadal aktualne”: gdy przez dobę nic nowego nie weszło na kanał
+        posts.still_valid(cfg, db, channel, now)
+    except Exception:  # noqa: BLE001
+        log.exception("Nadal aktualne")
     try:  # niedzielna ankieta na kanale (zaangażowanie + wiemy, czego ludzie szukają)
         posts.weekly_poll(cfg, db, channel, tg, now)
     except Exception:  # noqa: BLE001

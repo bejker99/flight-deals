@@ -1989,3 +1989,45 @@ def test_noon_reel_from_current_prices_alternates_far_and_europe(cfg, db):
     assert reels.enqueue(cfg, db, d2, []) == "Rzym"
     d3 = noon + timedelta(days=2)
     assert reels.pick(cfg, db, d3, [], "noon")["city"] in ("Seul", "Tokio")
+
+
+def test_still_valid_post_when_channel_quiet(cfg, db):
+    from dataclasses import replace
+    from flightdeals import posts
+
+    class Ch:
+        enabled, last_id = True, 77
+
+        def __init__(self):
+            self.sent = []
+
+        def send(self, text, silent=False):
+            self.sent.append((text, silent))
+            return True
+
+        def _api(self, method, **params):
+            return {}
+
+    cfg["channel"]["still"] = {"enabled": True, "hours": [12, 15], "items": 5, "min_items": 3, "far": 2}
+    fresh = "2026-12-08T08:00:00Z"
+    noon = NOW.replace(hour=12, minute=30)
+    db.add_observations(noon, [(replace(offer(80, dest="ROM", group="europe"), found_at=fresh), 80),
+                               (replace(offer(90, dest="BCN", group="europe"), found_at=fresh), 90),
+                               (replace(offer(85, dest="AGP", group="europe"), found_at=fresh), 85),
+                               (replace(offer(1500, dest="TYO"), found_at=fresh), 1500)])
+    ch = Ch()
+    # nowa okazja na kanale w ostatniej dobie - nic nie wysyłamy
+    posts.track(db, 5, "x", [(find_deal(cfg, "europe", "ROM", "economy", [offer(80, dest="ROM", group="europe")], None), "t")],
+                noon - timedelta(hours=3))
+    assert posts.still_valid(cfg, db, ch, noon) == 0 and not ch.sent
+    # dzień później cisza: jeden cichy wpis, max 1 kierunek z kraju (Hiszpania), od najtańszego
+    d2 = noon + timedelta(days=1)
+    assert posts.still_valid(cfg, db, ch, d2 - timedelta(hours=2)) == 0  # przed 12
+    n = posts.still_valid(cfg, db, ch, d2)
+    text, silent = ch.sent[0]
+    assert n == 3 and silent and "Nadal aktualne" in text and "Tokio" in text
+    assert text.index("Rzym") < text.index("Malaga") < text.index("Tokio") and "Barcelona" not in text
+    assert "\u2014" not in text and "\u2013" not in text
+    # raz dziennie, a sam wpis nie blokuje kolejnego dnia
+    assert posts.still_valid(cfg, db, ch, d2 + timedelta(hours=1)) == 0
+    assert posts.still_valid(cfg, db, ch, d2 + timedelta(days=1)) == 3

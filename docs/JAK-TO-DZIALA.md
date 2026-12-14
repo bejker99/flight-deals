@@ -239,6 +239,11 @@ Te same karty co na Instagram, ale z krótszym tekstem (limit 500 znaków) i kli
 - **📤 Wyślij znajomemu**: pod każdym wpisem z okazją przycisk, który otwiera wybór czatu z linkiem do wpisu.
 - **Ankieta** (`[channel.poll]`): w niedzielę po 12:00 „Dokąd najchętniej polecisz (pora roku)?”, wielokrotny wybór.
   Tydzień później bot ją zamyka, a wyniki dostajesz prywatnie.
+- **🔁 Nadal aktualne** (`[channel.still]`, `posts.still_valid`): gdy przez 24 h na kanał nie weszła żadna nowa okazja
+  ani odkrycie, raz dziennie między 12 a 15 idzie jeden cichy wpis z 3-5 najlepszymi cenami, które wciąż są
+  w systemie (🔥/👀 według progów, świeże, bez biletów łączonych, max 1 kierunek z kraju, max 2 dalekie),
+  od najtańszej, z linkiem do zakupu przy każdej. Sam ten wpis nie liczy się jako „nowa okazja”, więc przy dłuższej
+  ciszy pójdzie też następnego dnia. Mniej niż 3 ceny = nic nie wysyłamy.
 - **Dodatki:** 🚗 auto na miejscu (DiscoverCars) przy wyspach i regionach, gdzie bez auta trudno (`extras.CAR_DEST`);
   ✈️ AirHelp (odszkodowanie 250-600 € za opóźniony lub odwołany lot) na stronie i w poniedziałkowym zestawieniu.
   Działają, gdy programy DiscoverCars i AirHelp są dołączone w Travelpayouts (inaczej po prostu ich nie ma).
