@@ -1283,8 +1283,19 @@ def test_weekly_report(cfg, db):
             sent.append(text)
             return True
     db.set("ig_posts:2026-12-09", "3")
+
+    class Ch:
+        enabled, chat_id = True, "-100"
+
+        def _api(self, method, **params):
+            assert method == "getChatMemberCount" and params["chat_id"] == "-100"
+            return {"result": 57}
+    db.set("members:2026-12-07", "40")
     assert not report.weekly(cfg, db, {}, mon.replace(hour=8), TG())  # przed 9:00
-    assert report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon, TG(), S())
+    assert report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon, TG(), S(), channel=Ch())
+    assert "👥 Kanał: 57 obserwujących (+17 w tydzień)" in sent[0]
+    assert db.get("report_sales:2026-51") == "rezerwacje: 1, prowizja: 12.50 EUR" and db.get("members:2026-12-14") == "57"
+    assert report.members(db, date(2026, 12, 14), date(2026, 12, 21)) == (57, None, None)
     assert not report.weekly(cfg, db, {"TRAVELPAYOUTS_TOKEN": "tok"}, mon.replace(hour=12), TG(), S())  # raz
     t = sent[0]
     assert "Tydzień 07.12-13.12" in t and "Instagram: 3 kart" in t and "Aviasales · kanał: 12.50 €" in t and "czeka na potwierdzenie: 1" in t

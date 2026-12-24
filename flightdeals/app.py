@@ -745,7 +745,8 @@ def run(cfg: dict, db: Database, env: dict, now: datetime, status_path: Path,
 
     try:  # raport tygodniowy (poniedziałek rano) + jednorazowe sprawdzenie API statystyk Travelpayouts
         report.probe(db, env)
-        report.weekly(cfg, db, env, now, tg)
+        report.snapshot(db, channel, now)
+        report.weekly(cfg, db, env, now, tg, channel=channel)
     except Exception:  # noqa: BLE001
         log.exception("Raport: błąd")
 

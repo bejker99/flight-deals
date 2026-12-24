@@ -126,11 +126,41 @@ SUB_PL = {"kanal": "kanał", "threads": "Threads", "strona": "bejkerlata.pl", "w
           "szukaj": "wyszukiwarka", "osobisty": "bot Kapitana (osobiste alerty)", "-": "bez SubID"}
 
 
-def text(o: dict, s: list[dict] | None, since: date, until: date) -> str:
+def snapshot(db: Database, channel, now: datetime) -> int | None:
+    """Raz dziennie liczba obserwujących kanał (kv members:RRRR-MM-DD), do zmiany tydzień do tygodnia w raporcie."""
+    key = f"members:{now.date().isoformat()}"
+    if db.get(key):
+        return int(db.get(key))
+    if channel is None or not getattr(channel, "enabled", False):
+        return None
+    try:
+        n = int(channel._api("getChatMemberCount", chat_id=channel.chat_id)["result"])
+    except Exception as exc:  # noqa: BLE001 - to tylko statystyka
+        log.warning("Obserwujący kanał: %s", exc)
+        return None
+    db.set(key, str(n))
+    return n
+
+
+def members(db: Database, since: date, until: date) -> tuple[int, int | None, date | None] | None:
+    """(stan na koniec okresu, zmiana od najstarszego zapisu w okresie, dzień tego zapisu) albo None."""
+    days = [since + timedelta(d) for d in range((until - since).days + 1)]
+    have = [(d, int(db.get(f"members:{d.isoformat()}"))) for d in days if db.get(f"members:{d.isoformat()}")]
+    if not have:
+        return None
+    (d0, n0), (_, n1) = have[0], have[-1]
+    return (n1, n1 - n0, d0) if d0 != have[-1][0] else (n1, None, None)
+
+
+def text(o: dict, s: list[dict] | None, since: date, until: date, m: tuple | None = None) -> str:
     end = until - timedelta(days=1)
-    lines = [f"📊 <b>Tydzień {since:%d.%m}-{end:%d.%m}</b>", "",
-             f"✈️ Okazje: 🔥 {o['steal']} · 👀 {o['good']} · 🎯 {o['discover']}",
-             f"📸 Instagram: {o['ig']} kart, {o['reels']} reelsów · 🧵 Threads: {o['threads']}"]
+    lines = [f"📊 <b>Tydzień {since:%d.%m}-{end:%d.%m}</b>", ""]
+    if m:
+        n, diff, d0 = m
+        lines.append(f"👥 Kanał: {n} obserwujących" + ("" if diff is None else
+                     f" ({diff:+d} {'w tydzień' if d0 == since else f'od {d0:%d.%m}'})"))
+    lines += [f"✈️ Okazje: 🔥 {o['steal']} · 👀 {o['good']} · 🎯 {o['discover']}",
+              f"📸 Instagram: {o['ig']} kart, {o['reels']} reelsów · 🧵 Threads: {o['threads']}"]
     if s is None:
         lines += ["", "💰 Sprzedaż: brak danych z Travelpayouts (sprawdź panel)."]
     elif not s:
@@ -150,7 +180,7 @@ def text(o: dict, s: list[dict] | None, since: date, until: date) -> str:
     return "\n".join(lines)
 
 
-def weekly(cfg: dict, db: Database, env: dict, now: datetime, tg, session=None) -> bool:
+def weekly(cfg: dict, db: Database, env: dict, now: datetime, tg, session=None, channel=None) -> bool:
     """W poniedziałek od 9:00 raport za poprzedni tydzień (pon-niedz), raz. Zwraca, czy wysłano."""
     rc = cfg.get("report", {})
     if not rc.get("enabled", True) or tg is None or not getattr(tg, "enabled", False):
@@ -164,7 +194,11 @@ def weekly(cfg: dict, db: Database, env: dict, now: datetime, tg, session=None) 
     since = until - timedelta(days=7)
     token = env.get("TRAVELPAYOUTS_TOKEN", "")
     s = sales(db, token, since, until, session) if token else None
-    if tg.send(text(ours(db, since, until), s, since, until), silent=True):
+    # wynik sprzedaży zostaje też w bazie (podgląd bez Telegrama)
+    db.set(f"report_sales:{now:%G-%V}", "brak danych" if s is None else
+           f"rezerwacje: {len(s)}, prowizja: {sum(x['profit'] for x in s if x['state'] != 'cancelled'):.2f} EUR")
+    snapshot(db, channel, now)
+    if tg.send(text(ours(db, since, until), s, since, until, members(db, since, until)), silent=True):
         db.set(key, now.isoformat(timespec="seconds"))
         return True
     return False

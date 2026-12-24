@@ -169,6 +169,9 @@ Token: sekret `INSTAGRAM_TOKEN`. Sprawdzenie bez publikowania: Actions → Track
 - W poniedziałek od 9:00 na Twój prywatny Telegram: okazje, posty, reelsy i sprzedaż z API statystyk
   Travelpayouts (prowizja wg programu i SubID). Pola API sprawdzane raz i zapisane w bazie
   (`tp_stats_fields`); gdy API odmówi, powód jest w `tp_stats_err`, a raport idzie bez sprzedaży.
+  Wynik sprzedaży zostaje też w bazie (`report_sales:RRRR-TT`).
+- 👥 Liczba obserwujących kanał: zapisywana raz dziennie (`members:RRRR-MM-DD`, Telegram getChatMemberCount),
+  w raporcie stan i zmiana tydzień do tygodnia. Kliknięć w linki API Travelpayouts nie podaje, są tylko w panelu.
 - Na każdej zakładce strony jest przycisk „Dołącz” do kanału na Telegramie.
 
 ## 🧵 Threads
